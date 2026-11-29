@@ -6,62 +6,6 @@
     "ogerpon-cornerstone": "ogerpon-cornerstone-mask"
   },
   "varietyIconIdOverrides": {},
-  "cosmeticSpriteStems": {
-    "burmy": {
-      "burmy-sandy": "412-sandy",
-      "burmy-trash": "412-trash"
-    },
-    "wormadam": {
-      "wormadam-sandy": "413-sandy",
-      "wormadam-trash": "413-trash"
-    },
-    "shellos": {
-      "shellos-east": "422-east"
-    },
-    "gastrodon": {
-      "gastrodon-east": "423-east"
-    },
-    "deerling": {
-      "deerling-summer": "585-summer",
-      "deerling-autumn": "585-autumn",
-      "deerling-winter": "585-winter"
-    },
-    "sawsbuck": {
-      "sawsbuck-summer": "586-summer",
-      "sawsbuck-autumn": "586-autumn",
-      "sawsbuck-winter": "586-winter"
-    },
-    "unown": {
-      "unown-a": "201-a",
-      "unown-b": "201-b",
-      "unown-c": "201-c",
-      "unown-d": "201-d",
-      "unown-e": "201-e",
-      "unown-f": "201-f",
-      "unown-g": "201-g",
-      "unown-h": "201-h",
-      "unown-i": "201-i",
-      "unown-j": "201-j",
-      "unown-k": "201-k",
-      "unown-l": "201-l",
-      "unown-m": "201-m",
-      "unown-n": "201-n",
-      "unown-o": "201-o",
-      "unown-p": "201-p",
-      "unown-q": "201-q",
-      "unown-r": "201-r",
-      "unown-s": "201-s",
-      "unown-t": "201-t",
-      "unown-u": "201-u",
-      "unown-v": "201-v",
-      "unown-w": "201-w",
-      "unown-x": "201-x",
-      "unown-y": "201-y",
-      "unown-z": "201-z",
-      "unown-exclamation": "201-exclamation",
-      "unown-question": "201-question"
-    }
-  },
   "abilityGatingRules": {
     "aegislash-blade": "stance-change",
     "darmanitan-zen": "zen-mode",
@@ -669,27 +613,6 @@
     "9": [
       "scarlet-violet"
     ]
-  },
-  "gameIdToVersionPath": {
-    "rb": "generation-i/red-blue",
-    "yellow": "generation-i/yellow",
-    "gs": "generation-ii/gold",
-    "crystal": "generation-ii/crystal",
-    "rs": "generation-iii/ruby-sapphire",
-    "emerald": "generation-iii/emerald",
-    "frlg": "generation-iii/firered-leafgreen",
-    "dp": "generation-iv/diamond-pearl",
-    "platinum": "generation-iv/platinum",
-    "hgss": "generation-iv/heartgold-soulsilver",
-    "bw": "generation-v/black-white",
-    "b2w2": "generation-v/black-white"
-  },
-  "genToDefaultGameId": {
-    "1": "yellow",
-    "2": "crystal",
-    "3": "emerald",
-    "4": "hgss",
-    "5": "bw"
   },
   "vgToSubpath": {
     "red-blue": "versions/generation-i/red-blue",
