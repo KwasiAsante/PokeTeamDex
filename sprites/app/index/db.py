@@ -13,6 +13,8 @@ the previous index while a rebuild runs in one transaction.
                  expected (known = an egg, a CAP Pokémon…)
     manual_key   assignments made by hand (admin UI, #359), by source + path so
                  they survive every rebuild; the build copies them into asset_key
+    ignored_file unmatched files an admin marked as not needed (#359), by
+                 source + path; they leave the unmatched queue
     pref_rule    ordered candidates per slot and gen, global or for one Pokémon
                  (#357, app/lookup/prefs.py). A build never touches them.
     pref_pin     an exact file for one Pokémon's field, by source + path (#357)
@@ -26,7 +28,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359)
+SCHEMA_VERSION = 4  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359);
+#                    4: ignored_file (#359)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -86,6 +89,12 @@ CREATE TABLE IF NOT EXISTS manual_key (
     path        TEXT NOT NULL,
     pokemon_key TEXT NOT NULL,
     PRIMARY KEY (source_id, path, pokemon_key)
+);
+CREATE TABLE IF NOT EXISTS ignored_file (
+    source_id TEXT NOT NULL,
+    path      TEXT NOT NULL,
+    note      TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (source_id, path)
 );
 -- pokemon_key '' = the global rules. scope = 'any', 'none' (no gen asked)
 -- or '1'..'9'. Filters left NULL match anything; '' matches an empty value.

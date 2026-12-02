@@ -2,7 +2,7 @@
 
 Self-hosted Pokémon sprites and artwork for PokeTeamDex (#244). Design and task list: [`docs/investigation/244-backend-sprite-url-consolidation.md`](../docs/investigation/244-backend-sprite-url-consolidation.md).
 
-Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). The admin API (#357) edits preferences and starts imports; the admin UI (#359) at `/admin` browses every Pokémon's files and pins them (its preferences, unmatched and imports pages come in later PRs).
+Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). The admin API (#357) edits preferences and starts imports; the admin UI (#359) at `/admin` browses every Pokémon's files and pins them, sets global defaults and rules, works through unmatched files and runs imports.
 
 ---
 
@@ -24,7 +24,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/index/matchers.py` | One matcher per source: folder layout → kind/gen/game/style/shiny/female, file name → keys; alias and known-extra tables |
 | `app/index/imagesize.py` | Width/height from PNG, GIF, WebP and SVG headers |
 | `app/index/db.py` | SQLite schema of `index.sqlite` |
-| `app/index/build.py` | Index build, coverage and unmatched queries |
+| `app/index/build.py` | Index build, coverage and the unmatched queue (to do, expected, ignored, assigned) |
 | `app/index/__main__.py` | CLI: `build`, `unmatched`, `coverage`, `show` |
 | `app/lookup/prefs.py` | Preferences: rules per slot/field and gen, per-Pokémon rules and pins; YAML and database load/save |
 | `app/lookup/chooser.py` | `Chooser`: pins, then rules, applied to one key's indexed files → one file per `SpriteUrlsFull` field |
@@ -32,15 +32,17 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
 | `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
-| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits, YAML export/import, imports, unmatched list |
+| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits, YAML export/import, imports, the unmatched queue (assign, ignore) |
 | `app/admin/jobs.py` | One background import at a time, with its log and result |
 | `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
 | `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
+| `app/importers/history.py` | Records each run in `imports/last-run.json` for the Imports page |
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
 | `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in, the Pokémon list, the Pokémon page and the Pins page. Pages only read; changes go through the admin API |
 | `app/ui/listing.py` | The Pokémon list's filters and sorts (generation, game, type; dex number or name), and a species' forms |
 | `app/ui/defaults.py` | Global defaults: the rule a pick writes (the pick, then the field's previous rules as fallbacks), Reset, and the source/style options per field with how many Pokémon each covers |
 | `app/ui/rule_pages.py` | The Defaults page, its option picker, and the Advanced rule list and editor |
+| `app/ui/maintenance.py` | The Unmatched queue and Imports pages |
 | `app/ui/session.py` | UI sign-in through the backend's `/auth/login` + `ADMIN_EMAILS`, and the signed session cookie |
 | `app/ui/templates/` | Jinja2 pages and the htmx fragments they reload |
 | `app/ui/static/` | `admin.js` (calls the admin API), `admin.css`, and a vendored `htmx.min.js` (2.0.11; no CDN) |
@@ -76,6 +78,8 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 | `/admin/defaults?tab=&sample=` | Global defaults. Tabs: Every tab (scope `any`), Pokédex (`none`), Gen 1–9. Per field: what it uses, a preview for a sample Pokémon (global rules only), **Change** and, once picked, **Reset** |
 | `/admin/defaults/options?field=&tab=` | Every source/style with files for the field (a gen tab: that gen's battle sprites), with a sample image and how many Pokémon/forms it covers. Click one to pick it |
 | `/admin/rules`, `/admin/rules/{target}/{scope}` | Advanced: every global rule list (changed from `preferences.yaml` marked), and an editor for one list: drag or ↑↓ to reorder, add, remove, every candidate option; Save, Restore `preferences.yaml`'s, Delete |
+| `/admin/unmatched?status=&source=` | Files with no PokéAPI name, by state: To do, Expected extras (grouped by reason), Ignored, Assigned by hand. Assign one to Pokémon/forms (the guess is filled in; comma-separate several), Ignore it, or undo either |
+| `/admin/imports` | Per source: where it comes from, current and previous revision (files, size), files indexed and unmatched to do, and what the current revision added, removed and changed (loaded per source). Import or Force one source or all; the last run (or the running one, with its log, refreshed every 2 s) |
 
 Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flush the backend's cache like any API change.
 
@@ -89,7 +93,9 @@ Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flu
 | `PUT` / `DELETE /v1/admin/preferences/rules/{target}/{scope}` | A global candidate list (JSON list body), e.g. `.../rules/icon_shiny/any` |
 | `PUT` / `DELETE /v1/admin/pokemon/{key}/rules/{target}/{scope}` | One Pokémon's own list |
 | `PUT` / `DELETE /v1/admin/pokemon/{key}/pins/{field}?gen=` | Pin a file (`{"source", "path", "note"}`; it must be in the index), for every gen or one |
-| `GET /v1/admin/unmatched?source=&known=` | Files with no PokéAPI name (`known=true`: the expected extras) |
+| `GET /v1/admin/unmatched?source=&known=&status=` | Files with no PokéAPI name: `status` = `todo` (default), `expected` (also `known=true`), `ignored` (with `note`) or `assigned` (with `keys`) |
+| `PUT /v1/admin/files/keys?source=&path=` | Give a file Pokémon/forms by hand (`{"keys": [...]}`; `[]` removes them). Applies to the live index at once and survives rebuilds; flushes those Pokémon. Keys the matcher found stay |
+| `PUT` / `DELETE /v1/admin/files/ignored?source=&path=` | Leave an unmatched file out of the queue (`{"note"}`), or put it back. 409 for a file a Pokémon uses |
 | `POST /v1/admin/import/{source}?force=` | Start an import of one source or `all` in the background (202; 409 while one runs) |
 | `GET /v1/admin/import` | The running or last import: status, result, log (last 500 lines) |
 
@@ -104,6 +110,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 | `files/<source>/<revision>/<original path>` | Published images, served at `/files/...`. `<revision>` is the first 12 characters of the upstream commit SHA, or for Showdown the import date (`2026-11-30`, then `2026-11-30.2` for a second import that day). |
 | `imports/<source>.json` | Current and previous revision: commit, import time, file count, size |
 | `imports/<source>/<revision>.json` | Manifest: path → sha256, size (used for diffs and hard-linking) |
+| `imports/last-run.json` | The last import run (command line or admin API): sources, trigger, times, outcome; for the Imports page |
 | `git/<source>/` | The source's sparse clone, kept so later imports download only changes |
 | `mirror/showdown/` | Showdown files as last downloaded, plus `.mirror-state.json` (listed size and date, ETag, Last-Modified per file). Makes imports incremental and resumable. |
 | `index.sqlite` | The index (below), rebuilt after imports, and the preferences (never touched by a rebuild); WAL mode |
@@ -197,7 +204,8 @@ python -m app.index show garchomp-mega-z   # every file for one key, with kind, 
 | `asset_key` | Asset → key, `match` = `auto` or `manual` |
 | `unmatched` | Assets with no key: reason, guess, `known` (expected, e.g. an egg) |
 | `species`, `pokemon_type`, `form_type`, `dex_number` | Generation per species, types per Pokémon (and per form where they differ, e.g. Arceus), regional dex numbers: the admin UI's list filters (schema 3, #359). Empty until `pokeapi-data` includes the type and dex CSVs |
-| `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359) |
+| `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359). A file with a key leaves the queue; its `unmatched` row stays, so removing the key puts it back |
+| `ignored_file` | Unmatched files marked as not needed, by source + path, with a note (schema 4, #359) |
 | `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds |
 
 Schema version 2 (#357) adds `is_pokemon` and the preference tables. An older index is upgraded on open, but `is_pokemon` stays empty until the next build: run `python -m app.index build` once after deploying, or the lookup answers 503 asking for it.

@@ -1,0 +1,11 @@
+{% if diff is none %}
+<p class="muted small">No manifest for the previous revision.</p>
+{% else %}
+<p class="small">Since the previous revision: <strong>{{ diff.added|length }}</strong> added, <strong>{{ diff.removed|length }}</strong> removed, <strong>{{ diff.changed|length }}</strong> changed, {{ '{:,}'.format(diff.unchanged) }} unchanged.</p>
+{% for label, paths in (("Added", diff.added), ("Removed", diff.removed), ("Changed", diff.changed)) if paths %}
+<details><summary>{{ label }} ({{ paths|length }})</summary>
+  <ul class="paths">{% for p in paths[:sample] %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+  {% if paths|length > sample %}<p class="muted small">… and {{ paths|length - sample }} more.</p>{% endif %}
+</details>
+{% endfor %}
+{% endif %}

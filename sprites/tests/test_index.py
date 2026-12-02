@@ -15,7 +15,7 @@ import pytest
 from app.config import Settings
 from app.importers.revisions import RevisionStore
 from app.index.__main__ import main as index_main
-from app.index.build import IndexBuildError, build_index, coverage
+from app.index.build import IndexBuildError, build_index, coverage, queue_rows, unmatched_rows
 from app.index.db import connect, index_path
 from app.index.dex import GAMES, game_order
 from app.index.imagesize import image_size
@@ -437,8 +437,23 @@ def test_rebuild_reuses_sizes_and_keeps_manual_matches(data):
     row = conn.execute("SELECT k.pokemon_key, k.match FROM asset_key k JOIN asset a ON a.id = k.asset_id"
                        " WHERE a.path = 'sprites/pokemon/201-zzz.png'").fetchone()
     assert tuple(row) == ("unown-z", "manual")
-    assert conn.execute("SELECT COUNT(*) FROM unmatched WHERE known = 0").fetchone()[0] == 0
+    assert unmatched_rows(conn, known=False) == []  # assigned: out of the queue
+    assert [r["keys"] for r in queue_rows(conn, "assigned")] == ["unown-z"]
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_rebuild_keeps_ignored_files_ignored(data):
+    build_index(data, log=_quiet)
+    conn = connect(index_path(data.data_dir))
+    conn.execute("INSERT INTO ignored_file VALUES ('pokeapi', 'sprites/pokemon/201-zzz.png', 'test')")
+    conn.close()
+    lines = []
+    build_index(data, log=lines.append)
+    conn = connect(index_path(data.data_dir))
+    assert unmatched_rows(conn, known=False) == []
+    assert [r["path"] for r in queue_rows(conn, "ignored")] == ["sprites/pokemon/201-zzz.png"]
+    conn.close()
+    assert lines[-1].endswith(" 0 unmatched")
 
 
 def test_rebuild_follows_a_new_revision(data):

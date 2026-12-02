@@ -63,6 +63,7 @@ class BuildResult:
     sources: dict[str, SourceStats] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
     seconds: float = 0.0
+    todo: int = 0  # unmatched files still in the queue: not assigned or ignored by hand
 
     @property
     def unmatched(self) -> int:
@@ -124,6 +125,7 @@ def build_index(settings: Settings, *, log: Callable[[str], None] = print,
                 manual = _apply_manual(conn)
                 if manual:
                     log(f"index: {manual} manual matches applied")
+                result.todo = len(queue_rows(conn, "todo"))
                 conn.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", [
                     ("built_at", datetime.now(timezone.utc).isoformat(timespec="seconds")),
                     ("names_revision", names_revision),
@@ -137,8 +139,8 @@ def build_index(settings: Settings, *, log: Callable[[str], None] = print,
     result.seconds = clock() - started
     if result.skipped:
         log(f"index: not imported yet: {', '.join(result.skipped)}")
-    log(f"index: built in {result.seconds:.1f}s, {result.unmatched} unmatched"
-        + (" (python -m app.index unmatched)" if result.unmatched else ""))
+    log(f"index: built in {result.seconds:.1f}s, {result.todo} unmatched"
+        + (" (python -m app.index unmatched, or the admin UI's Unmatched page)" if result.todo else ""))
     return result
 
 
@@ -207,15 +209,17 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
 
 
 def _apply_manual(conn) -> int:
-    """Copy hand-made assignments onto this build's assets; a file that now
-    has a key leaves the unmatched list."""
+    """Copy hand-made assignments onto this build's assets. The file keeps
+    its unmatched row (why the matcher missed it), but a file with a key
+    is no longer in the queue (``queue_rows``), and removing the
+    assignment puts it back without a rebuild."""
     rows = conn.execute(
         "SELECT a.id, m.pokemon_key FROM manual_key m"
         " JOIN asset a ON a.source_id = m.source_id AND a.path = m.path"
         " JOIN pokemon_key k ON k.key = m.pokemon_key").fetchall()
-    for asset_id, key in rows:
-        conn.execute("INSERT OR REPLACE INTO asset_key VALUES (?, ?, 'manual')", (asset_id, key))
-        conn.execute("DELETE FROM unmatched WHERE asset_id = ?", (asset_id,))
+    # OR IGNORE: a key the matcher found too stays 'auto', so removing the
+    # assignment never drops it.
+    conn.executemany("INSERT OR IGNORE INTO asset_key VALUES (?, ?, 'manual')", rows)
     return len(rows)
 
 
@@ -237,14 +241,48 @@ def coverage(conn) -> dict[int, list[str]]:
             if (missing := [k for k in REQUIRED_KINDS if k not in have.get(sp, set())])}
 
 
-def unmatched_rows(conn, *, source: str | None = None, known: bool | None = None):
-    sql = ("SELECT a.source_id, a.path, u.reason, u.guess, u.known FROM unmatched u"
-           " JOIN asset a ON a.id = u.asset_id WHERE 1 = 1")
+QUEUE_STATUSES = ("todo", "expected", "ignored", "assigned")
+
+
+def queue(conn, *, source: str | None = None) -> dict[str, list]:
+    """Unmatched files by state (#359), in one pass over the unmatched table:
+
+    todo      no PokéAPI name found, not expected, not ignored, no key by hand
+    expected  known extras (eggs, CAP, …), not ignored, no key by hand
+    ignored   marked as not needed (ignored_file)
+    assigned  given keys by hand (manual_key); ``keys`` lists them
+
+    Row columns: asset_id, source_id, path, kind, reason, guess, known,
+    note, keys (comma-separated), ignored, has_key.
+    """
+    sql = ("SELECT a.id AS asset_id, a.source_id, a.path, a.kind, u.reason, u.guess, u.known,"
+           " i.note, i.path IS NOT NULL AS ignored,"
+           " EXISTS (SELECT 1 FROM asset_key k WHERE k.asset_id = a.id) AS has_key,"
+           " (SELECT group_concat(m.pokemon_key, ',') FROM manual_key m"
+           "  WHERE m.source_id = a.source_id AND m.path = a.path) AS keys"
+           " FROM unmatched u JOIN asset a ON a.id = u.asset_id"
+           " LEFT JOIN ignored_file i ON i.source_id = a.source_id AND i.path = a.path")
     args: list = []
     if source:
-        sql += " AND a.source_id = ?"
+        sql += " WHERE a.source_id = ?"
         args.append(source)
-    if known is not None:
-        sql += " AND u.known = ?"
-        args.append(int(known))
-    return conn.execute(sql + " ORDER BY a.source_id, a.path", args).fetchall()
+    out: dict[str, list] = {s: [] for s in QUEUE_STATUSES}
+    for r in conn.execute(sql + " ORDER BY a.source_id, a.path", args):
+        state = ("assigned" if r["has_key"] else "ignored" if r["ignored"]
+                 else "expected" if r["known"] else "todo")
+        out[state].append(r)
+    return out
+
+
+def queue_rows(conn, status: str = "todo", *, source: str | None = None) -> list:
+    if status not in QUEUE_STATUSES:
+        raise ValueError(f"unknown status {status!r} (one of {', '.join(QUEUE_STATUSES)})")
+    return queue(conn, source=source)[status]
+
+
+def unmatched_rows(conn, *, source: str | None = None, known: bool | None = None):
+    """The queue's to-do files (``known=False``), its expected extras
+    (``known=True``) or both (``None``)."""
+    if known is None:
+        return queue_rows(conn, "todo", source=source) + queue_rows(conn, "expected", source=source)
+    return queue_rows(conn, "expected" if known else "todo", source=source)

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Imports{% endblock %}
+{% block main %}
+<h1>Imports</h1>
+<p class="muted">Each source keeps its current and previous revision. An import fetches the latest upstream files, publishes a new revision if anything changed, and rebuilds the index. Force re-imports even when upstream hasn't changed.{% if built_at %} Index built {{ built_at }}.{% endif %}</p>
+{% if problem %}<p class="notice error">{{ problem }}</p>{% endif %}
+<div class="actions left">
+  <button class="primary start-import" data-source="all">Import all</button>
+  <button class="start-import" data-source="all" data-force="1">Force re-import all</button>
+</div>
+{% include "_job.html" %}
+<div class="sources">
+{% for s in sources %}
+  <section class="card source" id="source-{{ s.name }}">
+    <div class="source-head">
+      <h2>{{ s.name }}{% if not s.enabled %} <span class="tag">disabled</span>{% endif %}</h2>
+      <span class="spacer"></span>
+      <button class="small start-import" data-source="{{ s.name }}">Import</button>
+      <button class="small start-import" data-source="{{ s.name }}" data-force="1">Force</button>
+    </div>
+    <p class="muted small"><code>{{ s.upstream }}</code></p>
+    {% if s.current %}
+    <table class="revs">
+      <thead><tr><th></th><th>Revision</th><th>Imported</th><th>Files</th><th>Size</th></tr></thead>
+      <tbody>
+      {% for label, r in (("Current", s.current), ("Previous", s.previous)) if r %}
+        <tr><th>{{ label }}</th><td><code title="{{ r.upstream }}">{{ r.revision }}</code></td><td>{{ r.imported_at }}</td>
+          <td>{{ '{:,}'.format(r.file_count) }}</td><td>{{ '%.1f' % (r.bytes / 1048576) }} MB</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="small">
+      {% if s.is_names %}PokéAPI names, types and dex numbers (not images).
+      {% elif s.indexed is none %}<span class="error">Not in the index</span>: rebuild it (python -m app.index build).
+      {% else %}{{ '{:,}'.format(s.indexed) }} files indexed{% if s.todo %}, <a href="/admin/unmatched?status=todo&source={{ s.name }}">{{ s.todo }} unmatched to do</a>{% endif %}.{% endif %}
+    </p>
+    {% if s.previous %}
+    <div class="diff" hx-get="/admin/imports/{{ s.name }}/diff" hx-trigger="load" hx-swap="innerHTML"><p class="muted small">Loading changes since the previous revision…</p></div>
+    {% else %}<p class="muted small">No previous revision to compare with.</p>{% endif %}
+    {% else %}
+    <p class="muted">Not imported yet.</p>
+    {% endif %}
+  </section>
+{% endfor %}
+</div>
+{% endblock %}
