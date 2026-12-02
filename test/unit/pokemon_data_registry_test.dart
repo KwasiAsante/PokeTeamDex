@@ -28,10 +28,9 @@ void main() {
       expect(PokemonDataRegistry.instance, isNotNull);
     });
 
-    test('all 19 fields are populated', () {
+    test('all fields are populated', () {
       final r = PokemonDataRegistry.instance;
       expect(r.psFormExceptions, isNotEmpty);
-      expect(r.cosmeticSpriteStems, isNotEmpty);
       expect(r.abilityGatingRules, isNotEmpty);
       expect(r.itemGatingRules, isNotEmpty);
       expect(r.mutableFormSpeciesIds, isNotEmpty);
@@ -46,8 +45,6 @@ void main() {
       expect(r.megaStoneMap, isNotEmpty);
       expect(r.formatToVersionGroup, isNotEmpty);
       expect(r.genToVersionGroups, isNotEmpty);
-      expect(r.gameIdToVersionPath, isNotEmpty);
-      expect(r.genToDefaultGameId, isNotEmpty);
       expect(r.genToLastVg, isNotEmpty);
     });
   });
@@ -57,7 +54,8 @@ void main() {
   group('sprite URL overrides (#360)', () {
     // The backend's SpriteUrlsFull (the sprite service's choice, admin pins
     // included) is the only source of sprite URLs; the registry no longer
-    // carries client-side URL overrides or the Pokédex sprite-mode subpaths.
+    // carries client-side URL overrides, the Pokédex sprite-mode subpaths or
+    // the versioned-sprite maps (#361).
     test('the shared registry has no sprite URL override maps', () async {
       final raw = jsonDecode(await rootBundle.loadString('shared/pokemon_registry.json'))
           as Map<String, dynamic>;
@@ -66,6 +64,9 @@ void main() {
         'cosmeticFormHomeShinyUrlOverrides',
         'baseFormCosmeticHomeUrls',
         'vgToSubpath',
+        'gameIdToVersionPath',
+        'genToDefaultGameId',
+        'cosmeticSpriteStems',
       ]) {
         expect(raw.containsKey(key), isFalse, reason: key);
       }
@@ -80,12 +81,6 @@ void main() {
       // If key coercion failed, int 1 would return null and '1' would succeed.
       expect(r.genToVersionGroups[1], isNotNull);
       expect(r.genToVersionGroups['1' as dynamic], isNull);
-    });
-
-    test('genToDefaultGameId keys are ints', () {
-      final r = PokemonDataRegistry.instance;
-      expect(r.genToDefaultGameId[1], isNotNull);
-      expect(r.genToDefaultGameId['1' as dynamic], isNull);
     });
 
     test('genToLastVg keys are ints', () {
@@ -174,64 +169,6 @@ void main() {
       for (final key in PokemonDataRegistry.instance.psFormExceptions.keys) {
         expect(key, equals(key.toLowerCase()), reason: '$key must be lowercase');
         expect(key.contains(' '), isFalse, reason: '$key must use hyphens not spaces');
-      }
-    });
-  });
-
-  // ── cosmeticSpriteStems ───────────────────────────────────────────────────
-
-  group('cosmeticSpriteStems', () {
-    test('burmy sandy cloak stem is 412-sandy', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticSpriteStems['burmy']?['burmy-sandy'],
-        '412-sandy',
-      );
-    });
-
-    test('burmy trash cloak stem is 412-trash', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticSpriteStems['burmy']?['burmy-trash'],
-        '412-trash',
-      );
-    });
-
-    test('shellos east sea stem is 422-east', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticSpriteStems['shellos']?['shellos-east'],
-        '422-east',
-      );
-    });
-
-    test('unown-a stem is 201-a', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticSpriteStems['unown']?['unown-a'],
-        '201-a',
-      );
-    });
-
-    test('unown has 28 entries (26 letters + ! + ?)', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticSpriteStems['unown']?.length,
-        28,
-      );
-    });
-
-    test('unknown species returns null', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticSpriteStems['pikachu'],
-        isNull,
-      );
-    });
-
-    test('all stem values follow {id}-{suffix} format', () {
-      for (final speciesEntry in PokemonDataRegistry.instance.cosmeticSpriteStems.entries) {
-        for (final stem in speciesEntry.value.values) {
-          expect(
-            stem.contains('-'),
-            isTrue,
-            reason: 'stem "$stem" for ${speciesEntry.key} must follow {id}-{suffix} format',
-          );
-        }
       }
     });
   });
@@ -791,61 +728,6 @@ void main() {
     });
   });
 
-  // ── gameIdToVersionPath ───────────────────────────────────────────────────
-
-  group('gameIdToVersionPath', () {
-    test('bw maps to generation-v/black-white', () {
-      expect(
-        PokemonDataRegistry.instance.gameIdToVersionPath['bw'],
-        'generation-v/black-white',
-      );
-    });
-
-    test('b2w2 maps to the same path as bw (shared sprite folder)', () {
-      expect(
-        PokemonDataRegistry.instance.gameIdToVersionPath['b2w2'],
-        PokemonDataRegistry.instance.gameIdToVersionPath['bw'],
-      );
-    });
-
-    test('yellow maps to generation-i/yellow', () {
-      expect(
-        PokemonDataRegistry.instance.gameIdToVersionPath['yellow'],
-        'generation-i/yellow',
-      );
-    });
-
-    test('Gen 6+ game ids are absent (they use HOME artwork)', () {
-      expect(PokemonDataRegistry.instance.gameIdToVersionPath['xy'], isNull);
-      expect(PokemonDataRegistry.instance.gameIdToVersionPath['oras'], isNull);
-      expect(PokemonDataRegistry.instance.gameIdToVersionPath['sv'], isNull);
-    });
-  });
-
-  // ── genToDefaultGameId ────────────────────────────────────────────────────
-
-  group('genToDefaultGameId', () {
-    test('gen 1 default is yellow', () {
-      expect(PokemonDataRegistry.instance.genToDefaultGameId[1], 'yellow');
-    });
-
-    test('gen 2 default is crystal', () {
-      expect(PokemonDataRegistry.instance.genToDefaultGameId[2], 'crystal');
-    });
-
-    test('gen 5 default is bw', () {
-      expect(PokemonDataRegistry.instance.genToDefaultGameId[5], 'bw');
-    });
-
-    test('gen 6 has no default game (uses HOME artwork, not versioned sprites)', () {
-      expect(PokemonDataRegistry.instance.genToDefaultGameId[6], isNull);
-    });
-
-    test('covers exactly gens 1–5', () {
-      expect(PokemonDataRegistry.instance.genToDefaultGameId.length, 5);
-    });
-  });
-
   // ── genToLastVg ───────────────────────────────────────────────────────────
 
   group('genToLastVg', () {
@@ -889,16 +771,6 @@ void main() {
         isEmpty,
         reason: 'Forms in both sets would appear as both a tab chip and a cosmetic chip',
       );
-    });
-
-    test('all genToDefaultGameId values are keys in gameIdToVersionPath', () {
-      for (final gameId in PokemonDataRegistry.instance.genToDefaultGameId.values) {
-        expect(
-          PokemonDataRegistry.instance.gameIdToVersionPath.containsKey(gameId),
-          isTrue,
-          reason: 'Default game "$gameId" has no sprite path in gameIdToVersionPath',
-        );
-      }
     });
 
     test('loads the PokeSprite/bamq box-icon map (#332)', () {

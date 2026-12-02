@@ -40,7 +40,6 @@ merging that data server-side for every provider that used to read it here
 | `format_models.dart` | `GameFormat`, `GenerationMechanics`, plus the (now `FormatService`-independent) `PsMoveEntry`/`PsItemEntry`/`PsAbilityEntry`/`PsEventEntry` model classes |
 | `format_providers.dart` | Riverpod: `formatServiceProvider`, `allFormatsProvider`, `generalFormatsProvider`, `gameFormatsProvider`, `slotValidationProvider` |
 | `slot_validator.dart` | `validateSlot()`/`validateSlotSync()` → `SlotValidation` (per-move/item/ability legality flags). Takes gen-filtered `List<BackendAbilityEntry>`/`List<BackendItemEntry>` (from `abilitiesListProvider`/`itemsListProvider`) instead of a `FormatService` — move legality reads straight off the backend-resolved `MoveSummary` list, which already has PS learnset data merged in server-side |
-| `sprite_resolver.dart` | Thin wrapper kept for call-site compatibility; sprite/form resolution itself lives in `PokemonDataResolver` (`lib/data/pokemon_data_resolver.dart`, outside `lib/services/` — see [`lib/README.md`](../README.md#data)) |
 
 ### Key methods
 

@@ -53,9 +53,8 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `form_filter_test.dart` | ~55 | `filterFormChips()` — regional variants, Mega, Gigantamax, alternate forms; `varietyNamesForFormChips()` — default-variety stand-in only when the source list doesn't already carry one |
 | `dynamax_test.dart` | — | `resolveMaxMove()` — Max Move resolution |
 | `z_moves_test.dart` | — | `resolveZMove()`, `gmaxMoveForSpecies()`, exclusive Z-move lookup |
-| `pokemon_data_resolver_test.dart` | — | `resolveVersionedSprite()`; `resolvePokedexImageUrl()` and `cosmeticFormArtworkUrl()` read only the backend's `SpriteUrlsFull` (variety Mimikyu-Busted, form entry Shellos-East, female form, Unown's pinned artwork, sprite mode per gen) (#360) |
-| `pokemon_data_registry_test.dart` | — | `PokemonDataRegistry.initialize()` — parses `shared/pokemon_registry.json` (and checks it has no sprite URL override maps, #360) and loads the `boxIcons` map (incl. the shiny female Indeedee icon, #334) |
-| `sprite_resolver_test.dart` | — | Thin-wrapper passthrough to `PokemonDataResolver` |
+| `pokemon_data_resolver_test.dart` | — | `resolvePokedexImageUrl()` and `cosmeticFormArtworkUrl()` read only the backend's `SpriteUrlsFull` (variety Mimikyu-Busted, form entry Shellos-East, female form, Unown's pinned artwork, sprite mode per gen) (#360) |
+| `pokemon_data_registry_test.dart` | — | `PokemonDataRegistry.initialize()` — parses `shared/pokemon_registry.json` (and checks it has no sprite URL override maps or versioned-sprite maps, #360, #361) and loads the `boxIcons` map (incl. the shiny female Indeedee icon, #334) |
 | `resolved_pokemon_provider_test.dart` | — | `resolvedPokemonProvider` — Hive cache → backend → PokéAPI fallback ordering |
 | `linkable_slots_provider_test.dart` | 4 | `linkableSlotsProvider` — regional-form (Alolan/Galarian/etc.) cross-species matching by suffix, single-form branch fallback, plain same-species linking |
 | `icon_scale_test.dart` | 13 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / koenig / other, upstream and self-hosted #358); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts; `IconLayout.cropTop` turning a koenig icon into a box icon |

@@ -10,7 +10,6 @@ class PokemonDataRegistry {
 
   // from form_data.dart
   final Map<String, String> psFormExceptions;
-  final Map<String, Map<String, String>> cosmeticSpriteStems;
 
   // from teams/data/form_filter.dart
   final Map<String, String> abilityGatingRules;
@@ -42,10 +41,6 @@ class PokemonDataRegistry {
   final Map<String, String> formatToVersionGroup;
   final Map<int, List<String>> genToVersionGroups;
 
-  // from sprite_resolver.dart
-  final Map<String, String> gameIdToVersionPath;
-  final Map<int, String> genToDefaultGameId;
-
   // gen → its last version group (learnsets; the backend's learnset_service
   // reads the same map)
   final Map<int, String> genToLastVg;
@@ -61,7 +56,6 @@ class PokemonDataRegistry {
 
   PokemonDataRegistry._({
     required this.psFormExceptions,
-    required this.cosmeticSpriteStems,
     required this.abilityGatingRules,
     required this.itemGatingRules,
     required this.mutableFormSpeciesIds,
@@ -77,8 +71,6 @@ class PokemonDataRegistry {
     required this.megaFormMoveRequirements,
     required this.formatToVersionGroup,
     required this.genToVersionGroups,
-    required this.gameIdToVersionPath,
-    required this.genToDefaultGameId,
     required this.genToLastVg,
     required this.varietyIconIdOverrides,
     required this.boxIcons,
@@ -90,9 +82,6 @@ class PokemonDataRegistry {
     final iconRaw = await rootBundle.loadString('shared/pokesprite_icons.json');
     _instance = PokemonDataRegistry._(
       psFormExceptions: _strMap(j['psFormExceptions']),
-      cosmeticSpriteStems: (j['cosmeticSpriteStems'] as Map<String, dynamic>).map(
-        (k, v) => MapEntry(k, _strMap(v)),
-      ),
       abilityGatingRules: _strMap(j['abilityGatingRules']),
       itemGatingRules: (j['itemGatingRules'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(k, (v as List).cast<String>().toSet()),
@@ -114,10 +103,6 @@ class PokemonDataRegistry {
       formatToVersionGroup: _strMap(j['formatToVersionGroup']),
       genToVersionGroups: (j['genToVersionGroups'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(int.parse(k), (v as List).cast<String>()),
-      ),
-      gameIdToVersionPath: _strMap(j['gameIdToVersionPath']),
-      genToDefaultGameId: (j['genToDefaultGameId'] as Map<String, dynamic>).map(
-        (k, v) => MapEntry(int.parse(k), v as String),
       ),
       genToLastVg: (j['genToLastVg'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(int.parse(k), v as String),

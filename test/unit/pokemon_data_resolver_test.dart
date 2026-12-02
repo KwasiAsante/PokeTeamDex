@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/data/pokemon_data_registry.dart';
 import 'package:poke_team_dex/data/pokemon_data_resolver.dart';
 import 'package:poke_team_dex/features/pokedex/models/pokedex_image_type.dart';
-import 'package:poke_team_dex/services/format/format_models.dart';
 import 'package:poke_team_dex/services/pokeapi/models/pokemon_entry.dart';
 import 'package:poke_team_dex/services/pokeapi/models/pokemon_form_entry.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/models.dart' show SpriteUrlsFull;
@@ -12,109 +11,6 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await PokemonDataRegistry.initialize();
-  });
-
-  // ── resolveVersionedSprite ────────────────────────────────────────────────
-  //
-  // resolveFormSprite was removed; sprite URLs now come from backend
-  // SpriteUrlsFull data.  resolveVersionedSprite is the sole remaining
-  // client-side URL constructor for gen 1-5 versioned sprites.
-
-  group('resolveVersionedSprite — Gen 1 Yellow', () {
-    const gen1 = GameFormat(
-      id: 'yellow', name: 'Yellow', short: 'Yel',
-      type: FormatType.game, gen: 1,
-    );
-
-    test('defaultUrl uses transparent/ subfolder and .png extension', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 6, pokemonName: 'charizard', stem: '6', format: gen1,
-      );
-      expect(result.defaultUrl, contains('transparent/'));
-      expect(result.defaultUrl, endsWith('.png'));
-    });
-
-    test('shinyUrl equals defaultUrl — no shinies in Gen 1', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 6, pokemonName: 'charizard', stem: '6', format: gen1,
-      );
-      expect(result.shinyUrl, equals(result.defaultUrl));
-    });
-
-    test('femaleUrl is null — no gender sprites before Gen 4', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 6, pokemonName: 'charizard', stem: '6', format: gen1,
-      );
-      expect(result.femaleUrl, isNull);
-    });
-  });
-
-  group('resolveVersionedSprite — Gen 5 BW animated', () {
-    const bw = GameFormat(
-      id: 'bw', name: 'BW', short: 'BW',
-      type: FormatType.game, gen: 5,
-    );
-
-    test('defaultUrl uses .gif extension and animated/ subfolder', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 6, pokemonName: 'charizard', stem: '6', format: bw,
-      );
-      expect(result.defaultUrl, endsWith('.gif'));
-      expect(result.defaultUrl, contains('animated/'));
-    });
-
-    test('stem appears in URL (cosmetic form suffix)', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 412, pokemonName: 'burmy', stem: '412-sandy', format: bw,
-      );
-      expect(result.defaultUrl, contains('412-sandy'));
-      expect(result.defaultUrl, endsWith('.gif'));
-    });
-  });
-
-  group('resolveVersionedSprite — Gen 2 Crystal fallback chain', () {
-    const crystal = GameFormat(
-      id: 'crystal', name: 'Crystal', short: 'Crys',
-      type: FormatType.game, gen: 2,
-    );
-
-    test('fallbackUrl points to gold, fallbackUrl2 to silver', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 201, pokemonName: 'unown', stem: '201-a', format: crystal,
-      );
-      expect(result.fallbackUrl, contains('generation-ii/gold'));
-      expect(result.fallbackUrl2, contains('generation-ii/silver'));
-    });
-  });
-
-  group('resolveVersionedSprite — Gen 4 female URLs', () {
-    const dp = GameFormat(
-      id: 'dp', name: 'DP', short: 'DP',
-      type: FormatType.game, gen: 4,
-    );
-
-    test('femaleUrl and femaleShinyUrl are non-null for Gen 4+', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 521, pokemonName: 'unfezant', stem: '521', format: dp,
-      );
-      expect(result.femaleUrl, isNotNull);
-      expect(result.femaleShinyUrl, isNotNull);
-      expect(result.femaleUrl, contains('female/'));
-    });
-  });
-
-  group('resolveVersionedSprite — unsupported gen falls back to plain sprite', () {
-    const swsh = GameFormat(
-      id: 'swsh', name: 'SwSh', short: 'SS',
-      type: FormatType.game, gen: 8,
-    );
-
-    test('returns sprites/pokemon/{id}.png when no versioned path exists', () {
-      final result = PokemonDataResolver.resolveVersionedSprite(
-        pokemonId: 6, pokemonName: 'charizard', stem: '6', format: swsh,
-      );
-      expect(result.defaultUrl, contains('/sprites/pokemon/6.png'));
-    });
   });
 
   // ── resolvePokedexImageUrl ─────────────────────────────────────────────────

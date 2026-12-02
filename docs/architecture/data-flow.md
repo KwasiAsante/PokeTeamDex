@@ -67,10 +67,9 @@ main()
   │      Hive.openBox('pokeapi_cache')          ← disk cache ready
   │
   ├─ 3. PokemonDataRegistry.initialize()        ← BLOCKS until done
-  │      loads assets/data/pokemon_registry.json
-  │      parses ~23 maps into memory:
-  │        cosmeticSpriteStems, megaStoneMap,
-  │        gameIdToVersionPath, psFormExceptions,
+  │      loads shared/pokemon_registry.json
+  │      parses ~20 maps into memory:
+  │        megaStoneMap, psFormExceptions,
   │        battleMeaningfulNames, cosmeticVarietyNames, ...
   │      Result: PokemonDataRegistry.instance is ready
   │
