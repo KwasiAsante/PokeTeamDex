@@ -33,6 +33,7 @@ import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/favorite_button.dart';
 import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
+import 'package:poke_team_dex/data/pokemon_data_resolver.dart';
 import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
 import 'package:poke_team_dex/shared/widgets/stat_bar.dart';
@@ -290,53 +291,25 @@ class _PokemonDetailScreenState extends ConsumerState<PokemonDetailScreen>
     final wideSelectedCosmetic = _selectedCosmeticFormName != null
         ? cosmeticForms.where((f) => f.name == _selectedCosmeticFormName).firstOrNull
         : null;
-    String? cosmeticHomeUrlFor(PokemonFormEntry? form) {
-      if (form == null) return null;
-      // Backend-resolved sprite URLs (highest quality, CORS-safe).
-      final fd = formsData?.where((f) => f.name == form.name).firstOrNull;
-      final backendUrl = fd?.spriteUrls?.officialArtwork ?? fd?.spriteUrls?.home;
-      if (backendUrl != null) return backendUrl;
-      // Variety-based forms have official artwork URL from pokemonVarietiesProvider.
-      if (form.officialArtworkUrl != null) return form.officialArtworkUrl;
-      final override = PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides[form.name];
-      if (override != null) return override;
-      if (form.formName == 'female') {
-        return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/female/${basePokemon.id}.png';
-      }
-      final baseName = basePokemon.name;
-      if (!form.name.startsWith('$baseName-')) return form.spriteUrl;
-      final suffix = form.name.substring(baseName.length + 1);
-      return cosmeticFormHomeUrl(basePokemon.id, suffix);
-    }
-    String? cosmeticHomeShinyUrlFor(PokemonFormEntry? form) {
-      if (form == null) return null;
-      final fd = formsData?.where((f) => f.name == form.name).firstOrNull;
-      final backendShinyUrl = fd?.spriteUrls?.officialArtworkShiny ?? fd?.spriteUrls?.homeShiny;
-      if (backendShinyUrl != null) return backendShinyUrl;
-      if (form.officialArtworkShinyUrl != null) return form.officialArtworkShinyUrl;
-      if (form.formName == 'female') {
-        return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/female/${basePokemon.id}.png';
-      }
-      final baseName = basePokemon.name;
-      if (!form.name.startsWith('$baseName-')) return form.spriteShinyUrl;
-      final suffix = form.name.substring(baseName.length + 1);
-      return cosmeticFormHomeShinyUrl(basePokemon.id, suffix);
-    }
+    // Cosmetic form artwork from the backend only (#360); null → the form's
+    // pixel sprite.
+    String? cosmeticArtworkFor(PokemonFormEntry? form, {bool shiny = false}) => form == null
+        ? null
+        : PokemonDataResolver.cosmeticFormArtworkUrl(
+            form,
+            formSpriteUrls: formsData?.where((f) => f.name == form.name).firstOrNull?.spriteUrls,
+            shiny: shiny,
+          );
 
-    final wideHomeUrl = cosmeticHomeUrlFor(wideSelectedCosmetic);
-    final wideHomeShiny = cosmeticHomeShinyUrlFor(wideSelectedCosmetic);
+    final wideHomeUrl = cosmeticArtworkFor(wideSelectedCosmetic);
+    final wideHomeShiny = cosmeticArtworkFor(wideSelectedCosmetic, shiny: true);
     final wideSpriteUrl = wideSelectedCosmetic != null
         ? (_shiny ? (wideSelectedCosmetic.spriteShinyUrl ?? wideSelectedCosmetic.spriteUrl) : wideSelectedCosmetic.spriteUrl)
         : null;
-    final wideBaseOverride = wideSelectedCosmetic == null
-        ? PokemonDataRegistry.instance.baseFormCosmeticHomeUrls[basePokemon.name]
-        : null;
-    final wideDisplayUrl = wideHomeUrl
-        ?? (_shiny ? null : wideBaseOverride?.homeUrl)
-        ?? effectivePokemon.officialArtworkUrl;
-    final wideShinyUrl = wideHomeShiny
-        ?? (_shiny ? wideBaseOverride?.shinyUrl : null)
-        ?? effectivePokemon.officialArtworkShinyUrl;
+    // Base artwork is the backend's official_artwork (Unown: its pinned form A
+    // art).
+    final wideDisplayUrl = wideHomeUrl ?? effectivePokemon.officialArtworkUrl;
+    final wideShinyUrl = wideHomeShiny ?? effectivePokemon.officialArtworkShinyUrl;
 
     return Scaffold(
       appBar: AppBar(
@@ -426,9 +399,7 @@ class _PokemonDetailScreenState extends ConsumerState<PokemonDetailScreen>
                           selectedFormName: _selectedCosmeticFormName,
                           shiny: _shiny,
                           onSelect: (name) => setState(() => _selectedCosmeticFormName = name),
-                          baseHomeUrl: _shiny
-                              ? PokemonDataRegistry.instance.baseFormCosmeticHomeUrls[basePokemon.name]?.shinyUrl
-                              : PokemonDataRegistry.instance.baseFormCosmeticHomeUrls[basePokemon.name]?.homeUrl,
+                          baseHomeUrl: _basePickerArtwork(basePokemon, _shiny),
                           baseLabel: PokemonDataRegistry.instance.baseFormNameOverrides[basePokemon.name],
                         ),
                       ],
@@ -502,6 +473,18 @@ class _PokemonDetailScreenState extends ConsumerState<PokemonDetailScreen>
 
 // ── Sliver AppBar ─────────────────────────────────────────────────────────────
 
+/// Artwork for the base form's tile in the cosmetic form picker (Unown A,
+/// Vivillon Meadow, …): the base Pokémon's backend official artwork (#360).
+/// Only species with a named base form get the tile, so it never reads "Base".
+String? _basePickerArtwork(PokemonEntry basePokemon, bool shiny) {
+  if (!PokemonDataRegistry.instance.baseFormNameOverrides.containsKey(basePokemon.name)) {
+    return null;
+  }
+  return shiny
+      ? basePokemon.officialArtworkShinyUrl ?? basePokemon.officialArtworkUrl
+      : basePokemon.officialArtworkUrl;
+}
+
 class _DetailSliverAppBar extends StatelessWidget {
   final PokemonEntry basePokemon;
   final PokemonEntry effectivePokemon;
@@ -546,61 +529,25 @@ class _DetailSliverAppBar extends StatelessWidget {
         ? cosmeticForms.where((f) => f.name == selectedCosmeticFormName).firstOrNull
         : null;
 
-    // Resolve header display URL for a cosmetic form.
-    // Priority: backend-resolved → variety artwork → HOME override → HOME → sprite.
-    String? cosmeticUrlFor(PokemonFormEntry? form) {
-      if (form == null) return null;
-      // Backend-resolved sprite URLs (highest quality, CORS-safe).
-      final fd = formsData?.where((f) => f.name == form.name).firstOrNull;
-      final backendUrl = fd?.spriteUrls?.officialArtwork ?? fd?.spriteUrls?.home;
-      if (backendUrl != null) return backendUrl;
-      // Variety-based forms have official artwork from pokemonVarietiesProvider.
-      if (form.officialArtworkUrl != null) return form.officialArtworkUrl;
-      final override = PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides[form.name];
-      if (override != null) return override;
-      if (form.formName == 'female') {
-        return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/female/${basePokemon.id}.png';
-      }
-      final baseName = basePokemon.name;
-      if (!form.name.startsWith('$baseName-')) return form.spriteUrl;
-      final suffix = form.name.substring(baseName.length + 1);
-      return cosmeticFormHomeUrl(basePokemon.id, suffix);
-    }
-    String? cosmeticShinyUrlFor(PokemonFormEntry? form) {
-      if (form == null) return null;
-      final fd = formsData?.where((f) => f.name == form.name).firstOrNull;
-      final backendShinyUrl = fd?.spriteUrls?.officialArtworkShiny ?? fd?.spriteUrls?.homeShiny;
-      if (backendShinyUrl != null) return backendShinyUrl;
-      if (form.officialArtworkShinyUrl != null) return form.officialArtworkShinyUrl;
-      final shinyOverride = PokemonDataRegistry.instance.cosmeticFormHomeShinyUrlOverrides[form.name];
-      if (shinyOverride != null) return shinyOverride;
-      if (form.formName == 'female') {
-        return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/female/${basePokemon.id}.png';
-      }
-      final baseName = basePokemon.name;
-      if (!form.name.startsWith('$baseName-')) return form.spriteShinyUrl;
-      final suffix = form.name.substring(baseName.length + 1);
-      return cosmeticFormHomeShinyUrl(basePokemon.id, suffix);
-    }
-
-    // When a cosmetic form is selected: try HOME artwork, fall back to the
-    // form's pixel sprite (handles forms with no HOME artwork like Pichu Spiky-Eared).
-    final cosmeticHomeUrl = cosmeticUrlFor(selectedCosmetic);
-    final cosmeticHomeShiny = cosmeticShinyUrlFor(selectedCosmetic);
+    // When a cosmetic form is selected: its backend artwork (#360), falling
+    // back to the form's pixel sprite (forms with no artwork, like Pichu
+    // Spiky-Eared).
+    String? cosmeticArtworkFor(PokemonFormEntry? form, {bool shiny = false}) => form == null
+        ? null
+        : PokemonDataResolver.cosmeticFormArtworkUrl(
+            form,
+            formSpriteUrls: formsData?.where((f) => f.name == form.name).firstOrNull?.spriteUrls,
+            shiny: shiny,
+          );
+    final cosmeticHomeUrl = cosmeticArtworkFor(selectedCosmetic);
+    final cosmeticHomeShiny = cosmeticArtworkFor(selectedCosmetic, shiny: true);
     final cosmeticSpriteUrl = selectedCosmetic != null
         ? (shiny ? (selectedCosmetic.spriteShinyUrl ?? selectedCosmetic.spriteUrl) : selectedCosmetic.spriteUrl)
         : null;
-    // When no cosmetic form is selected and there's a base HOME override
-    // (e.g. Unown shows form-A HOME artwork instead of official-artwork form-F).
-    final baseHomeOverride = selectedCosmetic == null
-        ? PokemonDataRegistry.instance.baseFormCosmeticHomeUrls[basePokemon.name]
-        : null;
-    final displayDefaultUrl = cosmeticHomeUrl
-        ?? (shiny ? null : baseHomeOverride?.homeUrl)
-        ?? effectivePokemon.officialArtworkUrl;
-    final displayShinyUrl = cosmeticHomeShiny
-        ?? (shiny ? baseHomeOverride?.shinyUrl : null)
-        ?? effectivePokemon.officialArtworkShinyUrl;
+    // Base artwork is the backend's official_artwork (Unown: its pinned form A
+    // art).
+    final displayDefaultUrl = cosmeticHomeUrl ?? effectivePokemon.officialArtworkUrl;
+    final displayShinyUrl = cosmeticHomeShiny ?? effectivePokemon.officialArtworkShinyUrl;
 
     // Expand header height when cosmetic chips are present.
     final expandedHeight = cosmeticForms.isNotEmpty ? 324.0 : 280.0;
@@ -672,9 +619,7 @@ class _DetailSliverAppBar extends StatelessWidget {
                   selectedFormName: selectedCosmeticFormName,
                   shiny: shiny,
                   onSelect: onCosmeticFormSelect,
-                  baseHomeUrl: shiny
-                      ? PokemonDataRegistry.instance.baseFormCosmeticHomeUrls[basePokemon.name]?.shinyUrl
-                      : PokemonDataRegistry.instance.baseFormCosmeticHomeUrls[basePokemon.name]?.homeUrl,
+                  baseHomeUrl: _basePickerArtwork(basePokemon, shiny),
                   baseLabel: PokemonDataRegistry.instance.baseFormNameOverrides[basePokemon.name],
                 ),
               ],

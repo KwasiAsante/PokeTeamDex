@@ -450,7 +450,15 @@ class PokemonResolvedBackendResponse {
       baseExperience: baseExperience,
       types: types,
       officialArtworkUrl: spriteUrls.officialArtwork,
-      sprites: null,
+      // Only the shiny artwork, where [PokemonEntry.officialArtworkShinyUrl]
+      // reads it (PokéAPI's layout); the base header's shiny toggle uses it.
+      sprites: spriteUrls.officialArtworkShiny == null
+          ? null
+          : {
+              'other': {
+                'official-artwork': {'front_shiny': spriteUrls.officialArtworkShiny},
+              },
+            },
       stats: _normalizeStats(baseStats),
       abilities: abilities,
       moves: moves,

@@ -237,13 +237,13 @@ Apply this whenever:
 
 When a new widget needs to display Pokémon form data, run this checklist before writing a single line:
 
-1. **Read the detail screen's image handling** — grep for `cosmeticHomeUrlFor`, `kCosmeticFormHomeUrlOverrides`, and the female form special case (`formName == 'female'`). Every new image-displaying widget must replicate this logic.
-2. **Check all constant maps** — `kCosmeticFormHomeUrlOverrides`, `kCosmeticFormHomeShinyUrlOverrides`, `kBaseFormCosmeticHomeUrls`, `kBaseFormNameOverrides`, `kCosmeticFormLabels`. If the detail screen uses them, the new widget must too.
+1. **Read the detail screen's image handling** — every image URL comes from the backend's `SpriteUrlsFull` (the sprite service's choice, admin pins included). Cosmetic form artwork goes through `PokemonDataResolver.cosmeticFormArtworkUrl()`; base artwork is the base Pokémon's `official_artwork`. Never build or override a sprite URL on the client (#360): a wrong image is fixed with a pin in the sprite admin, not in the app.
+2. **Check the label maps** — `baseFormNameOverrides`, `cosmeticFormLabels` (in `shared/pokemon_registry.json`). If the detail screen uses them, the new widget must too.
 3. **Understand the two cosmetic form sources** — `cosmeticFormsProvider` (form-entry cosmetics: Shellos, Cherrim, Frillish, Vivillon, etc.) AND `kCosmeticVarietyNames` (variety-based cosmetics: Wormadam, Mimikyu, etc.). Both must be included; scoping out one produces visible missing chips.
 
-### Female form URL pattern
+### Female forms
 
-Female HOME artwork is at `sprites/pokemon/other/home/female/{id}.png` — **not** `sprites/pokemon/other/home/{id}-female.png`. The generic `cosmeticFormHomeUrl(id, suffix)` generates the wrong path for female forms. Always check `formName == 'female'` before calling `cosmeticFormHomeUrl`, exactly as `cosmeticHomeUrlFor` does in the detail screen.
+A female form's artwork is the base Pokémon's backend `home_female` / `home_female_shiny`. `resolvedPokemonProvider` puts it on the female `PokemonFormEntry` (`officialArtworkUrl`), so widgets read it from the entry like any other form. Never build `home/female/{id}.png` yourself.
 
 ### Navigation from list cards
 

@@ -1101,10 +1101,12 @@ class _FilledSlotCard extends ConsumerWidget {
                               final genFallback = descriptor.isShiny
                                   ? spriteUrls.shinyUrl
                                   : spriteUrls.defaultUrl;
+                              // Last fallback: the backend's HOME female
+                              // art (#360).
                               final homeFemaleUrl = isFemale
                                   ? (descriptor.isShiny
-                                      ? pokemonHomeShinyFemaleUrl(pokemon.id)
-                                      : pokemonHomeFemaleUrl(pokemon.id))
+                                      ? activeSpriteSource.homeFemaleShiny
+                                      : activeSpriteSource.homeFemale)
                                   : null;
                               return PokemonSprite(
                                 defaultUrl: megaArtworkUrl ??

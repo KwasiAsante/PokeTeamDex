@@ -9,6 +9,9 @@
 //   • Missing keys return null rather than throwing
 //   • Data-integrity invariants hold (disjoint sets, consistent coverage)
 
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/data/pokemon_data_registry.dart';
 
@@ -25,7 +28,7 @@ void main() {
       expect(PokemonDataRegistry.instance, isNotNull);
     });
 
-    test('all 23 fields are populated', () {
+    test('all 19 fields are populated', () {
       final r = PokemonDataRegistry.instance;
       expect(r.psFormExceptions, isNotEmpty);
       expect(r.cosmeticSpriteStems, isNotEmpty);
@@ -34,9 +37,6 @@ void main() {
       expect(r.mutableFormSpeciesIds, isNotEmpty);
       expect(r.baseFormNameOverrides, isNotEmpty);
       expect(r.cosmeticFormLabels, isNotEmpty);
-      expect(r.cosmeticFormHomeUrlOverrides, isNotEmpty);
-      expect(r.cosmeticFormHomeShinyUrlOverrides, isNotEmpty);
-      expect(r.baseFormCosmeticHomeUrls, isNotEmpty);
       expect(r.baseFormSuffixOverrides, isNotEmpty);
       expect(r.regionalFormLookup, isNotEmpty);
       expect(r.battleMeaningfulNames, isNotEmpty);
@@ -48,8 +48,27 @@ void main() {
       expect(r.genToVersionGroups, isNotEmpty);
       expect(r.gameIdToVersionPath, isNotEmpty);
       expect(r.genToDefaultGameId, isNotEmpty);
-      expect(r.vgToSubpath, isNotEmpty);
       expect(r.genToLastVg, isNotEmpty);
+    });
+  });
+
+  // ── Sprite URL overrides removed (#360) ──────────────────────────────────
+
+  group('sprite URL overrides (#360)', () {
+    // The backend's SpriteUrlsFull (the sprite service's choice, admin pins
+    // included) is the only source of sprite URLs; the registry no longer
+    // carries client-side URL overrides or the Pokédex sprite-mode subpaths.
+    test('the shared registry has no sprite URL override maps', () async {
+      final raw = jsonDecode(await rootBundle.loadString('shared/pokemon_registry.json'))
+          as Map<String, dynamic>;
+      for (final key in [
+        'cosmeticFormHomeUrlOverrides',
+        'cosmeticFormHomeShinyUrlOverrides',
+        'baseFormCosmeticHomeUrls',
+        'vgToSubpath',
+      ]) {
+        expect(raw.containsKey(key), isFalse, reason: key);
+      }
     });
   });
 
@@ -108,13 +127,6 @@ void main() {
   // ── Named record fields ───────────────────────────────────────────────────
 
   group('named record field access', () {
-    test('baseFormCosmeticHomeUrls values expose .homeUrl and .shinyUrl', () {
-      final entry = PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['unown'];
-      expect(entry, isNotNull);
-      expect(entry!.homeUrl, isNotEmpty);
-      expect(entry.shinyUrl, isNotEmpty);
-    });
-
     test('megaStoneMap values expose .baseSpecies and .megaForm', () {
       final entry = PokemonDataRegistry.instance.megaStoneMap['charizardite-x'];
       expect(entry, isNotNull);
@@ -459,101 +471,6 @@ void main() {
     test('unknown form returns null', () {
       expect(
         PokemonDataRegistry.instance.cosmeticFormLabels['charizard-mega-x'],
-        isNull,
-      );
-    });
-  });
-
-  // ── cosmeticFormHomeUrlOverrides ──────────────────────────────────────────
-
-  group('cosmeticFormHomeUrlOverrides', () {
-    test('mimikyu-busted override points to HOME sprite 10143', () {
-      final url = PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['mimikyu-busted'];
-      expect(url, isNotNull);
-      expect(url, contains('10143.png'));
-    });
-
-    test('xerneas-active override points to 716-neutral HOME sprite', () {
-      final url = PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['xerneas-active'];
-      expect(url, isNotNull);
-      expect(url, contains('716-neutral.png'));
-    });
-
-    test('unknown form returns null', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['pikachu'],
-        isNull,
-      );
-    });
-  });
-
-  // ── cosmeticFormHomeShinyUrlOverrides ─────────────────────────────────────
-
-  group('cosmeticFormHomeShinyUrlOverrides', () {
-    test('xerneas-active shiny override is in the shiny path', () {
-      final url =
-          PokemonDataRegistry.instance.cosmeticFormHomeShinyUrlOverrides['xerneas-active'];
-      expect(url, isNotNull);
-      expect(url, contains('716-neutral.png'));
-      expect(url, contains('shiny'));
-    });
-
-    test('mimikyu-busted shiny override is in the shiny path', () {
-      final url =
-          PokemonDataRegistry.instance.cosmeticFormHomeShinyUrlOverrides['mimikyu-busted'];
-      expect(url, isNotNull);
-      expect(url, contains('10143.png'));
-      expect(url, contains('shiny'));
-    });
-
-    test('shiny and non-shiny overrides differ for the same form', () {
-      final normal =
-          PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['xerneas-active'];
-      final shiny =
-          PokemonDataRegistry.instance.cosmeticFormHomeShinyUrlOverrides['xerneas-active'];
-      expect(normal, isNot(equals(shiny)));
-    });
-
-    test('unknown form returns null', () {
-      expect(
-        PokemonDataRegistry.instance.cosmeticFormHomeShinyUrlOverrides['pikachu'],
-        isNull,
-      );
-    });
-  });
-
-  // ── baseFormCosmeticHomeUrls ──────────────────────────────────────────────
-
-  group('baseFormCosmeticHomeUrls', () {
-    test('unown homeUrl points to the A form HOME sprite', () {
-      final url = PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['unown']?.homeUrl;
-      expect(url, isNotNull);
-      expect(url, contains('201-a.png'));
-    });
-
-    test('unown shinyUrl is in the shiny path', () {
-      final url = PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['unown']?.shinyUrl;
-      expect(url, isNotNull);
-      expect(url, contains('shiny'));
-      expect(url, contains('201-a.png'));
-    });
-
-    test('homeUrl and shinyUrl differ', () {
-      final entry = PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['unown'];
-      expect(entry!.homeUrl, isNot(equals(entry.shinyUrl)));
-    });
-
-    test('named fields .homeUrl/.shinyUrl work — positional .\$1/.\$2 would not compile', () {
-      // This test serves as a compile-time guard: if the record were positional,
-      // .homeUrl would not exist and the file would fail to build.
-      final entry = PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['unown']!;
-      expect(entry.homeUrl, isA<String>());
-      expect(entry.shinyUrl, isA<String>());
-    });
-
-    test('unknown species returns null', () {
-      expect(
-        PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['pikachu'],
         isNull,
       );
     });
@@ -929,55 +846,6 @@ void main() {
     });
   });
 
-  // ── vgToSubpath ───────────────────────────────────────────────────────────
-
-  group('vgToSubpath', () {
-    test('Gen 1-5 version groups have non-null subpaths', () {
-      for (final vg in [
-        'red-blue', 'yellow', 'gold-silver', 'crystal',
-        'ruby-sapphire', 'emerald', 'firered-leafgreen',
-        'diamond-pearl', 'platinum', 'heartgold-soulsilver',
-        'black-white', 'black-2-white-2',
-      ]) {
-        expect(
-          PokemonDataRegistry.instance.vgToSubpath[vg],
-          isNotNull,
-          reason: '$vg should have a sprite subpath',
-        );
-      }
-    });
-
-    test('Gen 6+ version groups have null subpaths (use HOME artwork)', () {
-      for (final vg in [
-        'x-y', 'omega-ruby-alpha-sapphire',
-        'sun-moon', 'ultra-sun-ultra-moon',
-        'sword-shield', 'brilliant-diamond-and-shining-pearl',
-        'legends-arceus', 'scarlet-violet',
-      ]) {
-        expect(
-          PokemonDataRegistry.instance.vgToSubpath[vg],
-          isNull,
-          reason: '$vg should have a null subpath (HOME/artwork path)',
-        );
-      }
-    });
-
-    test('contains an entry for lets-go-pikachu-lets-go-eevee (null — uses HOME)', () {
-      expect(
-        PokemonDataRegistry.instance.vgToSubpath.containsKey('lets-go-pikachu-lets-go-eevee'),
-        isTrue,
-      );
-      expect(
-        PokemonDataRegistry.instance.vgToSubpath['lets-go-pikachu-lets-go-eevee'],
-        isNull,
-      );
-    });
-
-    test('absent version group key returns null (not throws)', () {
-      expect(PokemonDataRegistry.instance.vgToSubpath['not-a-game'], isNull);
-    });
-  });
-
   // ── genToLastVg ───────────────────────────────────────────────────────────
 
   group('genToLastVg', () {
@@ -1023,38 +891,12 @@ void main() {
       );
     });
 
-    test('all genToLastVg values are in vgToSubpath', () {
-      for (final vg in PokemonDataRegistry.instance.genToLastVg.values) {
-        expect(
-          PokemonDataRegistry.instance.vgToSubpath.containsKey(vg),
-          isTrue,
-          reason: '$vg (from genToLastVg) has no entry in vgToSubpath',
-        );
-      }
-    });
-
     test('all genToDefaultGameId values are keys in gameIdToVersionPath', () {
       for (final gameId in PokemonDataRegistry.instance.genToDefaultGameId.values) {
         expect(
           PokemonDataRegistry.instance.gameIdToVersionPath.containsKey(gameId),
           isTrue,
           reason: 'Default game "$gameId" has no sprite path in gameIdToVersionPath',
-        );
-      }
-    });
-
-    test('genToVersionGroups version groups all appear in vgToSubpath or formatToVersionGroup', () {
-      final allVgs =
-          PokemonDataRegistry.instance.genToVersionGroups.values.expand((l) => l).toSet();
-      final knownVgs = {
-        ...PokemonDataRegistry.instance.vgToSubpath.keys,
-        ...PokemonDataRegistry.instance.formatToVersionGroup.values,
-      };
-      for (final vg in allVgs) {
-        expect(
-          knownVgs.contains(vg),
-          isTrue,
-          reason: 'Version group "$vg" is in genToVersionGroups but has no sprite or format entry',
         );
       }
     });

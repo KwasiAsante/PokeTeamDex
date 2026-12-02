@@ -18,6 +18,7 @@ import 'package:poke_team_dex/services/pokemon_resolved/pokemon_backend_reposito
 import 'package:poke_team_dex/services/pokemon_resolved/pokemon_resolved_providers.dart'
     show pokemonBackendRepositoryProvider;
 import 'package:poke_team_dex/services/util/backend_provider_utils.dart';
+import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_database.dart';
 
@@ -109,6 +110,7 @@ void main() {
     int evSpa = 0,
     int evSpd = 0,
     int evSpe = 0,
+    String? gender,
   }) async {
     final now = DateTime.now();
     final teamId = await db.into(db.teams).insert(
@@ -136,6 +138,7 @@ void main() {
         evSpa: Value(evSpa),
         evSpd: Value(evSpd),
         evSpe: Value(evSpe),
+        gender: Value(gender),
         createdAt: Value(now),
         updatedAt: Value(now),
       ),
@@ -273,6 +276,45 @@ void main() {
     });
   });
 
+  // #360: the female header's last fallback is the backend's home_female
+  // (the sprite service's choice), not a client-built home/female/{id}.png.
+  group('SlotConfigScreen — female sprite', () {
+    testWidgets('female header falls back to the backend home_female', (tester) async {
+      const homeFemale =
+          'https://sprites.example.test/files/pokeapi/rev/sprites/pokemon/other/home/female/6.png';
+      when(() => mockBackendRepo.fetchResolved(any(), gen: any(named: 'gen')))
+          .thenAnswer((_) async => PokemonResolvedBackendResponse.fromJson(
+              _resolvedJson(sprites: {'home_female': homeFemale})));
+      final db = openTestDatabase();
+      final (teamId, _) = await seedSlot(db, gender: 'female');
+
+      await pumpTestApp(
+        tester,
+        SlotConfigScreen(teamId: teamId, slotNumber: 1),
+        db: db,
+        extraOverrides: [
+          pokeApiRepositoryProvider.overrideWithValue(mockApi),
+          pokemonBackendRepositoryProvider.overrideWithValue(mockBackendRepo),
+          backendFallbackBoxProvider.overrideWithValue(mockBox),
+          backendFallbackIsOnlineProvider.overrideWithValue(() async => true),
+          allFormatsProvider.overrideWith((_) async => []),
+          generalFormatsProvider.overrideWith((_) async => []),
+          gameFormatsProvider.overrideWith((_) async => []),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      final header = tester
+          .widgetList<PokemonSprite>(find.byType(PokemonSprite))
+          .firstWhere((s) => s.size == 140);
+      expect(header.defaultUrl, homeFemale);
+      expect(header.fallbackUrl2, homeFemale);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
+    });
+  });
+
   group('SlotConfigScreen — IV display', () {
     testWidgets('shows default IVs (31) when slot has no explicit IVs', (tester) async {
       final db = openTestDatabase();
@@ -307,7 +349,7 @@ void main() {
   });
 }
 
-Map<String, dynamic> _resolvedJson() => {
+Map<String, dynamic> _resolvedJson({Map<String, dynamic> sprites = const {}}) => {
   'pokemon_id': 6, 'gen': 9, 'name': 'charizard',
   'types': ['Fire', 'Flying'],
   'base_stats': {'hp': 78, 'attack': 84, 'defense': 78,
@@ -324,7 +366,7 @@ Map<String, dynamic> _resolvedJson() => {
                   'home': null, 'home_shiny': null, 'home_female': null,
                   'home_female_shiny': null, 'game_front': null,
                   'game_front_shiny': null, 'game_front_female': null,
-                  'game_front_female_shiny': null},
+                  'game_front_female_shiny': null, ...sprites},
   'resolved_at': '2026-06-18T12:00:00Z',
   'genus': 'Flame Pokémon', 'generation_name': 'generation-i',
   'gender_rate': 1, 'capture_rate': 45, 'base_happiness': 70,

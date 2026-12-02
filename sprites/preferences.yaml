@@ -102,8 +102,12 @@ rules:
 pokemon:
   # Investigation §2.3: official artwork 201.png is form F; HOME 201.png and
   # 201-a.png are the same file (form A). Pinned so base Unown names form A.
+  # PokéAPI has no form A official artwork, so the artwork fields use the
+  # form A HOME render (#360; the app's old baseFormCosmeticHomeUrls entry).
   unown:
     pins:
+    - {field: official_artwork, source: pokeapi, path: sprites/pokemon/other/home/201-a.png, note: No form A artwork; HOME render instead (#360)}
+    - {field: official_artwork_shiny, source: pokeapi, path: sprites/pokemon/other/home/shiny/201-a.png, note: No form A artwork; HOME render instead (#360)}
     - {field: home, source: pokeapi, path: sprites/pokemon/other/home/201-a.png, note: Unown base is form A (#357)}
     - {field: home_shiny, source: pokeapi, path: sprites/pokemon/other/home/shiny/201-a.png, note: Unown base is form A (#357)}
   # Investigation §2.3: upstream HOME 716.png is Neutral, but base Xerneas is
