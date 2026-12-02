@@ -53,11 +53,12 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `form_filter_test.dart` | ~55 | `filterFormChips()` — regional variants, Mega, Gigantamax, alternate forms; `varietyNamesForFormChips()` — default-variety stand-in only when the source list doesn't already carry one |
 | `dynamax_test.dart` | — | `resolveMaxMove()` — Max Move resolution |
 | `z_moves_test.dart` | — | `resolveZMove()`, `gmaxMoveForSpecies()`, exclusive Z-move lookup |
-| `pokemon_data_resolver_test.dart` | — | `PokemonDataResolver.resolvePokedexImageUrl()` — Pokédex image URL per image mode and selected form |
-| `pokemon_data_registry_test.dart` | — | `PokemonDataRegistry.initialize()` — parses `shared/pokemon_registry.json` into the override maps and loads the `boxIcons` map (incl. the shiny female Indeedee icon, #334) |
+| `pokemon_data_resolver_test.dart` | — | `resolvePokedexImageUrl()` and `cosmeticFormArtworkUrl()` read only the backend's `SpriteUrlsFull` (variety Mimikyu-Busted, form entry Shellos-East, female form, Unown's pinned artwork, sprite mode per gen) (#360) |
+| `pokemon_data_registry_test.dart` | — | `PokemonDataRegistry.initialize()` — parses `shared/pokemon_registry.json` (and checks it has no sprite URL override maps or versioned-sprite maps, #360, #361) and loads the `boxIcons` map (incl. the shiny female Indeedee icon, #334) |
 | `resolved_pokemon_provider_test.dart` | — | `resolvedPokemonProvider` — Hive cache → backend → PokéAPI fallback ordering |
 | `linkable_slots_provider_test.dart` | 4 | `linkableSlotsProvider` — regional-form (Alolan/Galarian/etc.) cross-species matching by suffix, single-form branch fallback, plain same-species linking |
-| `icon_scale_test.dart` | 10 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / other); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts |
+| `icon_scale_test.dart` | 13 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / koenig / other, upstream and self-hosted #358); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts; `IconLayout.cropTop` turning a koenig icon into a box icon |
+| `fallback_network_image_web_render_test.dart` | 3 | Web loader per URL (#358 follow-up): `webRenderMethodFor()` picks `HttpGet` for `.gif` URLs (so animated front sprites keep their frames) and the `<img>` loader for everything else; `FallbackNetworkImage` passes it to each `CachedNetworkImage` |
 
 ---
 
@@ -74,7 +75,7 @@ Flutter widget tests pumped via `pumpTestApp()`. Each test:
 | `teams_screen_test.dart` | 7 | Empty state, FAB, folder name, team name, multiple teams, team under folder, offline indicator |
 | `team_detail_screen_test.dart` | 4 | Team name in AppBar, empty team, format label, AppBar action icons |
 | `pokemon_detail_screen_test.dart` | 4 | Renders without crash, Pokémon name, tab bar, stats section |
-| `slot_config_ev_iv_test.dart` | 5 | Renders without crash, Save button, EV overflow snackbar, EV total display, IV defaults |
+| `slot_config_ev_iv_test.dart` | 6 | Renders without crash, Save button, EV overflow snackbar, EV total display, IV defaults, female header falls back to the backend `home_female` (#360) |
 
 **Key helper**: `pumpTestApp(tester, screen, db: db, extraOverrides: [...])` in `helpers/test_app.dart` — wraps the screen in a minimal `ProviderScope` + `GoRouter` + `MaterialApp.router`.
 
@@ -104,10 +105,11 @@ Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/servi
 
 | File | What it covers |
 |------|---------------|
-| `models_test.dart` | `AbilityInfo`, `MoveLearnDetail`, `MoveSummary`, `SpriteUrlsFull`, `PokemonResolvedBackendResponse` JSON parsing and `toPokemonEntry()`/`toPokemonSpeciesEntry()`/`toCosmeticForms()` conversion |
+| `models_test.dart` | `AbilityInfo`, `MoveLearnDetail`, `MoveSummary`, `SpriteUrlsFull`, `PokemonResolvedBackendResponse` JSON parsing and `toPokemonEntry()` (incl. the shiny official artwork)/`toPokemonSpeciesEntry()`/`toCosmeticForms()` conversion |
 | `pokemon_backend_repository_test.dart` | HTTP calls to `GET /pokemon/{id}/resolved` and sub-endpoints |
+| `self_hosted_sprites_test.dart` | Sprite service URLs (#358): `upstreamSpriteUrl()` for each git source (same commit) and Showdown, relative URLs, non-self-hosted URLs; `withUpstreamFallbacks()` order, upstream first while `SpriteHostHealth` has the host down and back after the cooldown |
 | `sprite_url_builder_icon_test.dart` | Icon URL selection after the upstream removal of `generation-viii/icons` (#327): `iconUrlCandidates()` folder chain (incl. legacy-URL rewrite and `female/`), `buildIconUrl()`, `apiIconUrl()` preference order; box icons (#332): `BoxIconMap` lookup, priority over the PokéAPI icon for base/Mega/G-Max/variety/Gen 9/form-entry cosmetic, PokéAPI fallback for uncovered names (Z-A Mega, Unown-B); shiny/female box icons (#334): `BoxIconMap` variants, `iconShiny`/`iconFemale`/`iconFemaleShiny` from the map, PokéAPI female ignored for covered names, uncovered names keep PokéAPI female + shiny front sprite, form-entry shiny |
-| `resolved_pokemon_provider_test.dart` | `resolvedPokemonProvider` overriding `pokemonResolvedCacheProvider`/`pokemonBackendRepositoryProvider` to exercise the PokéAPI fallback path without Hive or a live backend |
+| `resolved_pokemon_provider_test.dart` | `resolvedPokemonProvider` overriding `pokemonResolvedCacheProvider`/`pokemonBackendRepositoryProvider` to exercise the PokéAPI fallback path without Hive or a live backend; female form entries carry the base `home_female` as artwork (#360) |
 
 ---
 

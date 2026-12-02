@@ -4,6 +4,39 @@ services:
     container_name: poketeamdex_api
     restart: unless-stopped
     env_file: .env.prod
+    environment:
+      # Sprite URLs from the sprite service (#358). Set SPRITE_SERVICE_URL= (empty)
+      # in .env to use upstream URLs only; another name/port if sprites runs elsewhere.
+      SPRITE_SERVICE_URL: ${SPRITE_SERVICE_URL-http://sprites:8010}
     ports:
       - "8000:8000"
     command: sh /app/start.sh
+
+  # Self-hosted sprite service (#244). Serves /files/... itself; point any
+  # reverse proxy at port 8010 (see backend/SETUP.md → "Sprite service").
+  # Shares this project's network, so the API reaches it at http://sprites:8010.
+  sprites:
+    # Built by .github/workflows/deploy-sprites.yml. Set SPRITES_IMAGE_TAG to test a branch build.
+    image: ghcr.io/kwasiasante/poketeamdex-sprites:${SPRITES_IMAGE_TAG:-latest}
+    container_name: poketeamdex_sprites
+    restart: unless-stopped
+    ports:
+      - "8010:8010"
+    environment:
+      PUBLIC_BASE_URL: ${SPRITES_PUBLIC_BASE_URL:-https://sprites.poketeamdex.duckdns.org}
+      # Admin endpoints (/v1/admin, #357) are disabled (403) until this is set.
+      ADMIN_SECRET: ${SPRITES_ADMIN_SECRET:-}
+      # Preference changes and imports flush the API's /resolved cache.
+      BACKEND_URL: ${SPRITES_BACKEND_URL:-http://api:8000}
+      BACKEND_ADMIN_SECRET: ${SPRITES_BACKEND_ADMIN_SECRET:-${NOTIFY_UPDATE_SECRET:-}}
+      # Optional: imports post started / finished / error messages here.
+      DISCORD_WEBHOOK_URL: ${SPRITES_DISCORD_WEBHOOK_URL:-}
+      # Admin web UI (/admin, #359): PokeTeamDex accounts allowed to sign in,
+      # comma-separated. Empty = UI disabled. Sign-in goes through BACKEND_URL.
+      ADMIN_EMAILS: ${SPRITES_ADMIN_EMAILS:-}
+      # Signs the UI's session cookie; empty = a new key per start (signs everyone out).
+      SESSION_SECRET: ${SPRITES_SESSION_SECRET:-}
+    volumes:
+      # Host folder holding the images. Move the data to another drive by
+      # changing SPRITES_DATA_DIR; the container always sees it at /data.
+      - ${SPRITES_DATA_DIR:-./sprites-data}:/data

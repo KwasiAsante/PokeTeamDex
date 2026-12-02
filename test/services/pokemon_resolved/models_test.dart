@@ -120,6 +120,18 @@ void main() {
       expect(entry.formNames, ['charizard']);
     });
 
+    // The detail header reads the base artwork from PokemonEntry; both the
+    // regular and the shiny URL must be the backend's (#360: Unown's pinned
+    // form A art, shiny included).
+    test('toPokemonEntry carries the backend official artwork, shiny included', () {
+      final json = _minimalResolvedJson();
+      (json['sprite_urls'] as Map<String, dynamic>)['official_artwork_shiny'] =
+          'https://example.com/art/shiny/6.png';
+      final entry = PokemonResolvedBackendResponse.fromJson(json).toPokemonEntry();
+      expect(entry.officialArtworkUrl, 'https://example.com/art/6.png');
+      expect(entry.officialArtworkShinyUrl, 'https://example.com/art/shiny/6.png');
+    });
+
     test('toPokemonSpeciesEntry constructs correct PokemonSpeciesEntry', () {
       final r = PokemonResolvedBackendResponse.fromJson(_minimalResolvedJson());
       final species = r.toPokemonSpeciesEntry();

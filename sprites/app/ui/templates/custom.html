@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Custom art{% endblock %}
+{% block main %}
+<h1>Preferences</h1>
+{% set pref_tab = "custom" %}{% include "_pref_tabs.html" %}
+<p class="muted">Images no source has, added by hand, with who made them. Custom art is only used where a pin or a rule asks for it (it's never a default). The quickest way: <strong>Upload your own…</strong> on a Pokémon's field.</p>
+
+<details class="card" id="upload-card">
+  <summary><strong>Upload a custom image</strong></summary>
+  <form class="stack custom-upload" id="custom-upload-form">
+    <div class="row-fields">
+      <label>Pokémon or form <input type="text" name="key" required placeholder="unown" autocomplete="off"></label>
+      <label>Kind <select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ {"artwork": "official artwork", "home": "HOME render", "battle_front": "battle sprite", "icon": "box icon"}[k] }}</option>{% endfor %}</select></label>
+      <label>Gen (battle sprites) <select name="gen"><option value="">every gen</option>{% for g in range(1, 10) %}<option>{{ g }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="shiny"> Shiny</label>
+      <label class="check"><input type="checkbox" name="female"> Female</label>
+    </div>
+    <label>Image (PNG, GIF or WebP) <input type="file" name="file" accept=".png,.gif,.webp,image/png,image/gif,image/webp" required></label>
+    <label>Artist (who made it) <input type="text" name="artist" required maxlength="120"></label>
+    <label>Link (where it's from, optional) <input type="url" name="link" maxlength="500" placeholder="https://"></label>
+    <label>Note (optional, e.g. licence or permission) <input type="text" name="note" maxlength="300"></label>
+    <label class="check"><input type="checkbox" name="pin" checked> Pin it to that Pokémon's field now (every gen)</label>
+    <p class="error" data-role="error" hidden></p>
+    <div class="actions left"><button type="submit" class="primary">Upload</button></div>
+  </form>
+  <p class="muted small">Adding many? Put files in <code>{{ folder }}</code> as <code>&lt;pokémon&gt;/&lt;kind&gt;[-shiny][-female][-genN].png</code> (e.g. <code>unown/artwork.png</code>, <code>pikachu/battle_front-gen5.gif</code>), credits in <code>credits.yaml</code>, then <a href="/admin/imports">Imports</a> → custom.</p>
+</details>
+
+{% include "_custom.html" %}
+{% endblock %}

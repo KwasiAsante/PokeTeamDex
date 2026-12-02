@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/data/pokemon_data_registry.dart';
 import 'package:poke_team_dex/features/pokedex/logic/evolution_chain_builder.dart';
 import 'package:poke_team_dex/features/pokedex/logic/form_filter.dart';
-import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 
 void main() {
   setUpAll(() async {
@@ -45,46 +44,6 @@ void main() {
     });
   });
 
-  // ── baseFormCosmeticHomeUrls ───────────────────────────────────────────────
-
-  group('baseFormCosmeticHomeUrls', () {
-    test('unown maps to form-A HOME artwork', () {
-      final entry = PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['unown'];
-      expect(entry, isNotNull);
-      expect(entry!.homeUrl, contains('201-a.png'));
-      expect(entry.homeUrl, isNot(contains('/shiny/')));
-      expect(entry.shinyUrl, contains('201-a.png'));
-      expect(entry.shinyUrl, contains('/shiny/'));
-    });
-    test('non-overridden species return null', () {
-      expect(PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['pikachu'], isNull);
-      expect(PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['frillish'], isNull);
-      expect(PokemonDataRegistry.instance.baseFormCosmeticHomeUrls['burmy'], isNull);
-    });
-  });
-
-  // ── cosmeticFormHomeUrlOverrides ──────────────────────────────────────────
-
-  group('cosmeticFormHomeUrlOverrides', () {
-    test('xerneas-active → neutral HOME URL (not active)', () {
-      final url = PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['xerneas-active'];
-      expect(url, isNotNull);
-      expect(url, contains('716-neutral.png'));
-      expect(url, isNot(contains('active')));
-    });
-    test('xerneas-active shiny → neutral shiny HOME URL', () {
-      final url = PokemonDataRegistry.instance.cosmeticFormHomeShinyUrlOverrides['xerneas-active'];
-      expect(url, isNotNull);
-      expect(url, contains('716-neutral.png'));
-      expect(url, contains('/shiny/'));
-    });
-    test('forms without overrides return null', () {
-      expect(PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['burmy-sandy'], isNull);
-      expect(PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['unown-b'], isNull);
-      expect(PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides['frillish-female'], isNull);
-    });
-  });
-
   // ── cosmeticVarietyNames ──────────────────────────────────────────────────
 
   group('cosmeticVarietyNames', () {
@@ -111,25 +70,6 @@ void main() {
       expect(PokemonDataRegistry.instance.cosmeticVarietyNames, isNot(contains('zigzagoon-galar')));
       expect(PokemonDataRegistry.instance.cosmeticVarietyNames, isNot(contains('basculin-white-striped')));
     });
-  });
-
-  // ── cosmeticFormHomeUrl / cosmeticFormHomeShinyUrl ────────────────────────
-
-  group('cosmeticFormHomeUrl', () {
-    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
-
-    test('Burmy Sandy cloak HOME URL', () =>
-        expect(cosmeticFormHomeUrl(412, 'sandy'), '$base/other/home/412-sandy.png'));
-    test('Burmy Trash cloak HOME URL', () =>
-        expect(cosmeticFormHomeUrl(412, 'trash'), '$base/other/home/412-trash.png'));
-    test('Shellos East Sea HOME URL', () =>
-        expect(cosmeticFormHomeUrl(422, 'east'), '$base/other/home/422-east.png'));
-    test('Unown B HOME URL', () =>
-        expect(cosmeticFormHomeUrl(201, 'b'), '$base/other/home/201-b.png'));
-    test('Shiny Burmy Sandy HOME URL', () =>
-        expect(cosmeticFormHomeShinyUrl(412, 'sandy'), '$base/other/home/shiny/412-sandy.png'));
-    test('Shiny Unown B HOME URL', () =>
-        expect(cosmeticFormHomeShinyUrl(201, 'b'), '$base/other/home/shiny/201-b.png'));
   });
 
   // ── shortFormLabel ────────────────────────────────────────────────────────

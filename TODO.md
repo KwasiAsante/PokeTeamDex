@@ -192,6 +192,14 @@
 
 - [ ] **Backend name lookup 404s for some species** — `/pokemon/varieties/mimikyu` (and `/resolved`, `/forms`, `/moves`, `/smogon`, `/flavor-text`) return 404 for the 37 species whose default variety has a suffix (`mimikyu-disguised`, `aegislash-shield`, …); `_resolve_name_or_id` should fall back to `/pokemon-species/{name}` → default variety ID. App unaffected (uses IDs) *(#351)*
 
+- [ ] **Showdown `gen6-shiny/` URLs 404** — `_build_showdown_sprite_url` (backend) and `_buildShowdownSpriteUrl` (Flutter) build `gen6-shiny/` URLs, a folder Showdown doesn't have; use `dex-shiny/` (or none) for Gen 6 shinies. Latent today, because the PokeAPI URL is always tried first for Gen 6 *(#369)*
+
+- [ ] **Gen 6 battle sprites 404** — PokéAPI renamed `omegaruby-alphasapphire` to `omega-ruby-alpha-sapphire` (response key and sprites folder); `_GEN_SPRITE_CONFIG[6]` (backend) and the Dart mirror in `sprite_url_builder.dart` still use the old name, so every `gen=6` `game_front*` URL is a 404. Rename, flush the resolved cache, pin with a test *(#375)*
+
+- [ ] **`/resolved` cache mixes no-gen and gen 9** — both use the cache row for gen 9 (`data_gen = gen or 9`), but no gen returns the main front sprite and gen 9 the Scarlet/Violet one; whichever is asked first decides both for 7 days. Give no-gen its own cache key *(#376)*
+
+- [ ] **Pokédex BDSP game filter fails** — `kGameToPokedexNames` maps `bdsp` to `updated-sinnoh`, which PokéAPI doesn't have (404), and `fetchRegionalPokedex` throws, so the Pokédex list and the slot picker's game filter error for BDSP. Use `original-sinnoh` (PokéAPI's BDSP version group) *(#384)*
+
 ### Bug Fixes & Polish Applied
 
 - [x] **Gender form sprites missing in Link selection & team screen** — `InstancePickerSheet`'s slot tile and `_SlotSprite` on the teams list never checked `slot.gender`, so gender-diff species (Indeedee, Pyroar, Unfezant, …) always showed the male/default sprite; now prefers the backend's `homeFemale`/`iconFemale` fields when present, falling through to the regular sprite for the vast majority of female Pokémon with no visual difference (#273)
@@ -315,15 +323,18 @@
   - [x] **Task E** — Flutter hybrid integration: `resolvedPokemonProvider` → backend first, Hive offline fallback *(#238)*
   - [x] **Task F** *(optional)* — Frontend lazy-loading and provider hygiene audit post-B+C *(#239)*
   - [ ] **Sprite consolidation investigation** — single backend resolver for icons, battle sprites (all gens), HOME artwork, official artwork across all form variants; **decision: self-hosted sprite service** (mirrors PokeAPI/sprites, Showdown, PokeSprite, bamq, koenig on the home server; index + configurable preferences + admin UI; backend fills `SpriteUrlsFull` from it) *(#244)*
-    - [ ] Sprite service skeleton + Caddy static file serving (+ `https` navigation URL fix) *(#353)*
-    - [ ] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
-    - [ ] Showdown importer *(#355)*
-    - [ ] Index + matcher + unmatched report *(#356)*
-    - [ ] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
-    - [ ] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
-    - [ ] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
-    - [ ] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
+    - [x] Sprite service skeleton with self-served files (+ `https` navigation URL fix) *(#353)*
+    - [x] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
+    - [x] Showdown importer *(#355)*
+    - [x] Index + matcher + unmatched report *(#356)*
+    - [x] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
+    - [x] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
+    - [x] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
+    - [x] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
     - [ ] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
+    - [x] Sprite service: merge each Pokémon's default form into its base entry (`burmy-plant` → `burmy`; default = form id equal to the Pokémon id, so Xerneas is Active) *(#390)*
+    - [x] Sprite admin UI: preferences hub (Defaults, Pokémon overrides, Advanced rules, YAML), per-Pokémon rules, cross-kind pins, preview of every save *(#391)*
+    - [x] Sprite service: custom source for hand-picked art (e.g. fan-made Unown A official artwork, with credits) *(#392)*
 
 - [ ] **Supabase vs alternatives vs local hosting** — Supabase free-tier project at risk of pausing from inactivity; investigated keep-alive ping, alternative managed Postgres (Neon), and self-hosting alongside the already-self-hosted API; **decision: migrate to Neon** *(#311)*
   - [x] Provision Neon project + database matching current schema *(#313)*

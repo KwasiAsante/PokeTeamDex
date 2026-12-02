@@ -1,5 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 
 /// Displays a Pokémon sprite or official artwork.
 /// Supports a [shiny] toggle that swaps to the shiny URL when true.
@@ -42,37 +42,17 @@ class PokemonSprite extends StatelessWidget {
     // at 40-80px, so uncapped decoding wastes memory and CPU across the
     // hundreds of sprites in scrolling lists/grids.
     final cacheSize = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    return CachedNetworkImage(
-      imageUrl: url,
+    // Each URL in turn, and each self-hosted URL's upstream copy after it
+    // (#358), until one loads.
+    return FallbackNetworkImage(
+      urls: [url, ?fallbackUrl, ?fallbackUrl2],
       width: size,
       height: size,
       fit: fit,
       memCacheWidth: cacheSize,
       memCacheHeight: cacheSize,
-      placeholder: (_, _) => _placeholder(size),
-      errorWidget: fallbackUrl != null
-          ? (_, _, _) => CachedNetworkImage(
-                imageUrl: fallbackUrl!,
-                width: size,
-                height: size,
-                fit: fit,
-                memCacheWidth: cacheSize,
-                memCacheHeight: cacheSize,
-                placeholder: (_, _) => _placeholder(size),
-                errorWidget: fallbackUrl2 != null
-                    ? (_, _, _) => CachedNetworkImage(
-                          imageUrl: fallbackUrl2!,
-                          width: size,
-                          height: size,
-                          fit: fit,
-                          memCacheWidth: cacheSize,
-                          memCacheHeight: cacheSize,
-                          placeholder: (_, _) => _placeholder(size),
-                          errorWidget: (_, _, _) => _broken(size),
-                        )
-                    : (_, _, _) => _broken(size),
-              )
-          : (_, _, _) => _broken(size),
+      placeholder: (_) => _placeholder(size),
+      errorWidget: (_) => _broken(size),
     );
   }
 
@@ -96,22 +76,3 @@ String pokemonHomeUrl(int id) =>
 
 String pokemonHomeShinyUrl(int id) =>
     'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/$id.png';
-
-String pokemonHomeFemaleUrl(int id) =>
-    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/female/$id.png';
-
-String pokemonHomeShinyFemaleUrl(int id) =>
-    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/female/$id.png';
-
-// Helper — build a PokéAPI HOME artwork URL for a cosmetic `pokemon-form`
-// (Burmy's cloaks, Shellos' seas, Cherrim's Sunshine Form, …). These forms
-// share their base species' `/pokemon` resource and so have no extended
-// Pokédex id of their own — unlike variety-based forms (Rotom, Aegislash),
-// their HOME artwork is filed under "{baseSpeciesId}-{nameSuffix}.png",
-// mirroring the raw front-sprite naming (e.g. Burmy Sandy Cloak's HOME
-// artwork is "412-sandy.png", base id 412 + suffix "sandy").
-String cosmeticFormHomeUrl(int baseSpeciesId, String nameSuffix) =>
-    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/$baseSpeciesId-$nameSuffix.png';
-
-String cosmeticFormHomeShinyUrl(int baseSpeciesId, String nameSuffix) =>
-    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/$baseSpeciesId-$nameSuffix.png';

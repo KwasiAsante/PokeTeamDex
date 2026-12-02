@@ -1,0 +1,22 @@
+<section id="job" class="card job"{% if job and job.status == 'running' %} hx-get="/admin/imports/job" hx-trigger="every 2s" hx-swap="outerHTML" data-running{% endif %}>
+  {% if not job %}
+    <p class="muted">No import has run yet.</p>
+  {% else %}
+    <h2>{% if job.status == 'running' %}Importing…{% else %}Last import{% endif %}
+      <span class="badge status-{{ job.status }}">{{ job.status }}</span></h2>
+    <p class="small">{{ job.sources|join(', ') }}{{ ' (forced)' if job.force }} · from {{ job.trigger or 'unknown' }} · started {{ job.started_at }}{% if job.finished_at %} · finished {{ job.finished_at }}{% endif %}</p>
+    {% if job.status != 'running' %}
+    <ul class="small">
+      {% if job.imported is defined %}<li>Imported: {{ job.imported|join(', ') or 'none' }}</li>
+      <li>Up to date: {{ job.up_to_date|join(', ') or 'none' }}</li>{% endif %}
+      {% for name, err in (job.failed or {}).items() %}<li class="error">{{ name }}: {{ err }}</li>{% endfor %}
+      {% if job.index %}<li>Index: {{ job.index }}</li>{% endif %}
+      {% if job.error %}<li class="error">{{ job.error }}</li>{% endif %}
+    </ul>
+    {% if job.imported %}<p class="small"><a href="/admin/imports">Reload</a> to see the new revisions.</p>{% endif %}
+    {% endif %}
+    {% if job.log %}
+    <details{% if job.status == 'running' %} open{% endif %}><summary>Log</summary><pre class="log">{{ job.log|join('\n') }}</pre></details>
+    {% endif %}
+  {% endif %}
+</section>

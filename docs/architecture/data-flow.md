@@ -201,8 +201,11 @@ resolvedPokemonProvider(pokemonId)   ← KEEPALIVE
 
 Image URL built by:
   PokemonDataResolver.resolvePokedexImageUrl(
-    sprites, pokemonId, pokemonName, format, imageType
+    pokemonId, imageType, formEntry, cosmeticEntry,
+    spriteUrls, formSpriteUrls, varietySpriteUrls, genSpriteUrls
   )
+  Every URL is the backend's SpriteUrlsFull (no client overrides, #360);
+  sprite mode with a gen filter reads game_front from /resolved?gen=N.
 ```
 
 ### Form chip in the list tile

@@ -8,7 +8,7 @@ When making significant code changes, keep READMEs accurate:
 - **Existing behaviour changed** (new endpoint, schema migration, new widget, config option, etc.) → update the relevant README to reflect the change.
 - **Directory has no README but should** → create one when you first touch that directory significantly. Use the existing READMEs as style reference (tables for file lists, brief purpose descriptions, no multi-paragraph prose).
 
-Directories that always have READMEs in this project: `lib/`, `lib/features/`, `lib/services/`, `lib/database/`, `lib/shared/`, `backend/`, `test/`, `scripts/`, `assets/`, `.github/workflows/`.
+Directories that always have READMEs in this project: `lib/`, `lib/features/`, `lib/services/`, `lib/database/`, `lib/shared/`, `backend/`, `sprites/`, `test/`, `scripts/`, `assets/`, `.github/workflows/`.
 
 ---
 
@@ -104,14 +104,16 @@ Follow conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`
 
 - **Frontend**: Flutter app (`lib/`)
 - **Backend**: FastAPI + PostgreSQL (`backend/`)
+- **Sprite service**: FastAPI (`sprites/`), self-hosted Pokémon images (#244). Separate container in the same compose project as the API; serves its own files and builds URLs from `PUBLIC_BASE_URL`, so it stays reverse-proxy-agnostic. See `sprites/README.md`.
 - **Database**: Drift ORM, schema version tracked in `lib/database/app_database.dart`
 - **CI/CD**: GitHub Actions (`.github/workflows/`)
   - `deploy-web.yml` — deploys web to Firebase Hosting on push to `main` or tag
+  - `deploy-sprites.yml` — tests and builds the sprite service image on push touching `sprites/**`
   - `release.yml` — builds APK, Windows MSI/EXE, Docker image, and notifies backend on tag
 - **Web hosting**: Firebase Hosting → `https://poketeamdex.web.app`
 - **Backend hosting**: Self-hosted server via Docker Compose, `https://poketeamdex.duckdns.org`
   - **Deploying**: `docker compose down && docker compose up -d` is all that's needed — `start.sh` runs `alembic upgrade head` automatically on every container start, so migrations never need to be run by hand.
-  - **Local vs prod DB**: local `docker-compose.yml` spins up a `postgres:16` container alongside the API. `docker-compose.prod.yml` runs only the API container and connects to an external PostgreSQL via `DATABASE_URL` in `.env.prod` (no Postgres container in prod).
+  - **Local vs prod DB**: local `docker-compose.yml` spins up a `postgres:16` container alongside the API. `docker-compose.prod.yml` runs the API and sprite service containers; the API connects to an external PostgreSQL via `DATABASE_URL` in `.env.prod` (no Postgres container in prod).
   - **Prod DB is Neon** (Postgres 18, AWS `us-east-1`, free plan; migrated from Supabase in #311). Use the **direct** (non-`-pooler`) endpoint. The app URL must be `postgresql+asyncpg://…?ssl=require`. asyncpg rejects `sslmode`/`channel_binding`. Postgres CLI tools (`psql`, `pg_dump`) need the opposite: `postgresql://…?sslmode=require`. Use the `postgres:18` Docker image for dump/restore. Full details in `backend/SETUP.md`.
   - **Server env file**: on the server it's `~/docker/services/poketeamdex/.env` (the repo names it `.env.prod`; contents are the same).
 
@@ -235,13 +237,13 @@ Apply this whenever:
 
 When a new widget needs to display Pokémon form data, run this checklist before writing a single line:
 
-1. **Read the detail screen's image handling** — grep for `cosmeticHomeUrlFor`, `kCosmeticFormHomeUrlOverrides`, and the female form special case (`formName == 'female'`). Every new image-displaying widget must replicate this logic.
-2. **Check all constant maps** — `kCosmeticFormHomeUrlOverrides`, `kCosmeticFormHomeShinyUrlOverrides`, `kBaseFormCosmeticHomeUrls`, `kBaseFormNameOverrides`, `kCosmeticFormLabels`. If the detail screen uses them, the new widget must too.
+1. **Read the detail screen's image handling** — every image URL comes from the backend's `SpriteUrlsFull` (the sprite service's choice, admin pins included). Cosmetic form artwork goes through `PokemonDataResolver.cosmeticFormArtworkUrl()`; base artwork is the base Pokémon's `official_artwork`. Never build or override a sprite URL on the client (#360): a wrong image is fixed with a pin in the sprite admin, not in the app.
+2. **Check the label maps** — `baseFormNameOverrides`, `cosmeticFormLabels` (in `shared/pokemon_registry.json`). If the detail screen uses them, the new widget must too.
 3. **Understand the two cosmetic form sources** — `cosmeticFormsProvider` (form-entry cosmetics: Shellos, Cherrim, Frillish, Vivillon, etc.) AND `kCosmeticVarietyNames` (variety-based cosmetics: Wormadam, Mimikyu, etc.). Both must be included; scoping out one produces visible missing chips.
 
-### Female form URL pattern
+### Female forms
 
-Female HOME artwork is at `sprites/pokemon/other/home/female/{id}.png` — **not** `sprites/pokemon/other/home/{id}-female.png`. The generic `cosmeticFormHomeUrl(id, suffix)` generates the wrong path for female forms. Always check `formName == 'female'` before calling `cosmeticFormHomeUrl`, exactly as `cosmeticHomeUrlFor` does in the detail screen.
+A female form's artwork is the base Pokémon's backend `home_female` / `home_female_shiny`. `resolvedPokemonProvider` puts it on the female `PokemonFormEntry` (`officialArtworkUrl`), so widgets read it from the entry like any other form. Never build `home/female/{id}.png` yourself.
 
 ### Navigation from list cards
 

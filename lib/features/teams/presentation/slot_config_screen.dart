@@ -864,6 +864,10 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
               _buildHeader(slot, spriteUrls, mechanics,
                   megaArtworkUrl: effectiveMegaArtworkUrl,
                   megaFallbackUrl: effectiveMegaFallbackUrl,
+                  // Female header's last fallback: the backend's HOME female
+                  // art (#360).
+                  homeFemale: activeSpriteSource.homeFemale,
+                  homeFemaleShiny: activeSpriteSource.homeFemaleShiny,
                   isFormLoading: formMovesAsync?.isLoading ?? false),
               // ── Form selector (when Pokémon has multiple forms) ──
               if (hasMultipleForms) ...[
@@ -1161,6 +1165,8 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     GenerationMechanics? mechanics, {
     String? megaArtworkUrl,
     String? megaFallbackUrl,
+    String? homeFemale,
+    String? homeFemaleShiny,
     bool isFormLoading = false,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -1174,9 +1180,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
         : null;
     final genFallback = _isShiny ? spriteUrls.shinyUrl : spriteUrls.defaultUrl;
     final homeFemaleUrl = isFemale
-        ? (_isShiny
-            ? pokemonHomeShinyFemaleUrl(slot.pokemonId)
-            : pokemonHomeFemaleUrl(slot.pokemonId))
+        ? (_isShiny ? homeFemaleShiny : homeFemale)
         : null;
 
     return Row(

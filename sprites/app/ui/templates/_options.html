@@ -1,0 +1,23 @@
+<div class="option-panel">
+  <div class="option-head">
+    <strong>Pick a new source for <code>{{ field }}</code></strong>
+    <button type="button" class="small close-options">Cancel</button>
+  </div>
+  <p class="muted small">Every source and style with <code>{{ field }}</code> files{% if tab.isdigit() and field.startswith('game_front') %} for gen {{ tab }}{% endif %}. “Covers” counts Pokémon and forms with such a file, of {{ total }}. Click one to see every image it would change, then Save or Cancel.</p>
+  {% if not groups %}<p class="muted">No files for this field.</p>{% endif %}
+  {% for source, items in groups.items() %}
+  <details {% if loop.first or items|selectattr('current')|list %}open{% endif %}>
+    <summary>{{ source }} <span class="muted">({{ items|length }} option{{ '' if items|length == 1 else 's' }})</span></summary>
+    <div class="grid">
+      {% for it in items %}
+      <button type="button" class="thumb pick-option{{ ' chosen' if it.current }}{{ ' pixel' if pixel }}"
+              data-field="{{ field }}" data-tab="{{ tab }}" data-body='{{ it.body|tojson }}'
+              title="{{ source }}: {{ it.option.label }}">
+        <img src="{{ it.url }}" alt="" loading="lazy">
+        <span>{{ it.option.label }}<br>covers {{ it.option.covers }}</span>
+      </button>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</div>

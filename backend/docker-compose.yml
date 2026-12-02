@@ -32,6 +32,8 @@ services:
       PS_DATA_DIR: /app/shared/ps_data
       SHARED_DIR: /app/shared
       NOTIFY_UPDATE_SECRET: dev-admin-secret
+      # Sprite URLs from the sprite service below (#358); empty = upstream URLs.
+      SPRITE_SERVICE_URL: ${SPRITE_SERVICE_URL-http://sprites:8010}
     depends_on:
       db:
         condition: service_healthy
@@ -39,6 +41,27 @@ services:
     volumes:
       - .:/app
       - ../shared:/app/shared
+
+  sprites:
+    build:
+      context: ..
+      dockerfile: sprites/Dockerfile
+    container_name: poketeamdex_sprites
+    ports:
+      - "8010:8010"
+    environment:
+      PUBLIC_BASE_URL: http://localhost:8010
+      ADMIN_SECRET: dev-sprites-admin-secret
+      BACKEND_URL: http://api:8000
+      BACKEND_ADMIN_SECRET: dev-admin-secret   # the api service's NOTIFY_UPDATE_SECRET
+      DISCORD_WEBHOOK_URL: ${SPRITES_DISCORD_WEBHOOK_URL:-}   # optional, from backend/.env
+      ADMIN_EMAILS: ${SPRITES_ADMIN_EMAILS:-}   # admin UI accounts (local API's users), from backend/.env
+      SESSION_SECRET: dev-sprites-session-secret
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
+    volumes:
+      - ../sprites:/app
+      - ../shared:/app/shared:ro   # pokemon_registry.json (#390), like the image's copy
+      - ./sprites-data:/data
 
 volumes:
   postgres_data:

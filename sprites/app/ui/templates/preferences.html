@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Preferences{% endblock %}
+{% block main %}
+<h1>Preferences</h1>
+{% set pref_tab = "yaml" %}{% include "_pref_tabs.html" %}
+<p class="muted">Every rule and pin, as YAML: the same format as <code>sprites/preferences.yaml</code> in the repo
+(<code>sprites/app/lookup/prefs.py</code> describes it). Saving replaces all of them and flushes the API's cache.
+Comments aren't kept. {% if is_seed %}These are exactly the repo's <code>preferences.yaml</code>.{% else %}They differ from the repo's <code>preferences.yaml</code>.{% endif %}</p>
+
+<div id="prefs-editor">
+  <textarea id="prefs-yaml" spellcheck="false" autocomplete="off" aria-label="Preferences YAML">{{ text }}</textarea>
+  <pre class="error" id="prefs-error" hidden></pre>
+  <ul class="warnings" id="prefs-warnings" hidden></ul>
+  <div class="actions left">
+    <button type="button" class="primary" id="save-prefs">Save</button>
+    <button type="button" id="download-prefs">Download</button>
+    <button type="button" id="revert-prefs">Revert unsaved changes</button>
+    <span class="spacer"></span>
+    <button type="button" class="danger" id="restore-prefs">Restore preferences.yaml</button>
+  </div>
+</div>
+<script type="application/json" id="prefs-saved">{{ text|tojson }}</script>
+{% endblock %}

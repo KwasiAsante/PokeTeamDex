@@ -71,8 +71,6 @@ Future<ResolvedPokemon> _offlineFallback(Ref ref, int id, int? gen) async {
       PokemonDataRegistry.instance.noCosmeticFormsPokemon.contains(detail.name)
           ? const <PokemonFormEntry>[]
           : await ref.read(cosmeticFormsProvider(detail.name).future);
-  final cosmeticForms = _patchCosmeticForms(rawCosmetic, detail.id, detail.name);
-
   // Sprite URLs for the base Pokémon — mirrors the backend's
   // `_build_base_sprite_urls` call site in `resolve()`. Uses the RAW nullable
   // `gen` (not the gen-9-defaulted `dataGen` below): gen == null means plain
@@ -95,6 +93,8 @@ Future<ResolvedPokemon> _offlineFallback(Ref ref, int id, int? gen) async {
     varietyIconIdOverrides: registry.varietyIconIdOverrides,
     boxIcons: registry.boxIcons,
   );
+  final cosmeticForms =
+      _patchCosmeticForms(rawCosmetic, detail.id, detail.name, spriteUrls);
 
   // gen == null means "no specific gen requested" — mirrors the backend's
   // `data_gen = gen if gen is not None else 9`: types/stats/abilities still
@@ -157,7 +157,8 @@ ResolvedPokemon _fromBackendResponse(PokemonResolvedBackendResponse r) {
   final rawCosmetic = PokemonDataRegistry.instance.noCosmeticFormsPokemon.contains(detail.name)
       ? const <PokemonFormEntry>[]
       : r.toCosmeticForms();
-  final cosmeticForms = _patchCosmeticForms(rawCosmetic, detail.id, detail.name);
+  final cosmeticForms =
+      _patchCosmeticForms(rawCosmetic, detail.id, detail.name, r.spriteUrls);
 
   return ResolvedPokemon(
     detail: detail,
@@ -169,22 +170,30 @@ ResolvedPokemon _fromBackendResponse(PokemonResolvedBackendResponse r) {
   );
 }
 
-List<PokemonFormEntry> _patchCosmeticForms(
-    List<PokemonFormEntry> forms, int pokemonId, String pokemonName) {
+/// Female form entries get the base Pokémon's pixel sprites when they have
+/// none, and its backend `home_female` (the sprite service's choice) as their
+/// artwork, so every screen reads female art from [PokemonFormEntry] instead of
+/// building `home/female/{id}.png` itself (#360). Species in
+/// `cosmeticGenderDiffPokemon` get a synthetic female entry.
+List<PokemonFormEntry> _patchCosmeticForms(List<PokemonFormEntry> forms,
+    int pokemonId, String pokemonName, SpriteUrlsFull baseSprites) {
+  final femaleArt = baseSprites.officialArtworkFemale ?? baseSprites.homeFemale;
+  final femaleShinyArt =
+      baseSprites.officialArtworkFemaleShiny ?? baseSprites.homeFemaleShiny;
   final patched = forms.map((f) {
-    if (f.spriteUrl == null && f.formName == 'female') {
-      return PokemonFormEntry(
-        id: f.id,
-        name: f.name,
-        formName: f.formName,
-        isDefault: f.isDefault,
-        spriteUrl: '${_kBase}female/$pokemonId.png',
-        spriteShinyUrl: '${_kBase}shiny/female/$pokemonId.png',
-        officialArtworkUrl: f.officialArtworkUrl,
-        officialArtworkShinyUrl: f.officialArtworkShinyUrl,
-      );
-    }
-    return f;
+    if (f.formName != 'female') return f;
+    return PokemonFormEntry(
+      id: f.id,
+      name: f.name,
+      formName: f.formName,
+      isDefault: f.isDefault,
+      spriteUrl: f.spriteUrl ?? '${_kBase}female/$pokemonId.png',
+      spriteShinyUrl: f.spriteUrl != null
+          ? f.spriteShinyUrl
+          : '${_kBase}shiny/female/$pokemonId.png',
+      officialArtworkUrl: f.officialArtworkUrl ?? femaleArt,
+      officialArtworkShinyUrl: f.officialArtworkShinyUrl ?? femaleShinyArt,
+    );
   }).toList();
 
   if (PokemonDataRegistry.instance.cosmeticGenderDiffPokemon.contains(pokemonName)) {
@@ -195,6 +204,8 @@ List<PokemonFormEntry> _patchCosmeticForms(
       isDefault: false,
       spriteUrl: '${_kBase}female/$pokemonId.png',
       spriteShinyUrl: '${_kBase}shiny/female/$pokemonId.png',
+      officialArtworkUrl: femaleArt,
+      officialArtworkShinyUrl: femaleShinyArt,
     ));
   }
   return patched;

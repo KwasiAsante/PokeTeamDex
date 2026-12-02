@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Unmatched{% endblock %}
+{% block main %}
+<h1>Unmatched files</h1>
+<p class="muted">Files the index found no PokéAPI Pokémon or form for. Assign one to the Pokémon it shows and the chooser can use it at once; ignore one you don't need. Both survive every rebuild. Expected extras (eggs, CAP, Pokéstar props…) aren't Pokémon in PokéAPI, so they're left out unless you assign them.</p>
+<datalist id="all-keys">{% for k in keys %}<option value="{{ k }}">{% endfor %}</datalist>
+{% include "_unmatched.html" %}
+{% endblock %}

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/data/pokemon_data_registry.dart';
 import 'package:poke_team_dex/features/pokedex/logic/evolution_chain_builder.dart';
 import 'package:poke_team_dex/features/pokedex/logic/form_filter.dart';
-import 'package:poke_team_dex/features/pokedex/models/pokedex_filter.dart';
 import 'package:poke_team_dex/features/pokedex/models/pokedex_image_type.dart';
 import 'package:poke_team_dex/features/pokedex/presentation/widget/form_picker_sheet.dart';
 import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
@@ -33,7 +32,6 @@ List<(String?, String, String?)> _buildAllFormsGrid({
   required String baseFormLabel,
   required List<FormBackendData>? formsData,
   required List<VarietyBackendData>? varietiesData,
-  required String? homeFemale,
 }) {
   return <(String?, String, String?)>[
     (null, baseFormLabel, null),
@@ -48,10 +46,7 @@ List<(String?, String, String?)> _buildAllFormsGrid({
           ? v.name.substring(sn.length + 1)
           : v.name;
       final full = varietiesData?.where((vd) => vd.name == v.name).firstOrNull;
-      final spriteUrl =
-          PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides[v.name] ??
-          full?.spriteUrls?.officialArtwork ??
-          full?.spriteUrls?.home;
+      final spriteUrl = full?.spriteUrls?.officialArtwork ?? full?.spriteUrls?.home;
       return (
         v.name,
         PokemonDataRegistry.instance.cosmeticFormLabels[v.name] ?? cosmeticFormLabel(suffix),
@@ -61,12 +56,9 @@ List<(String?, String, String?)> _buildAllFormsGrid({
     ...cosmeticFormEntries.map((f) => (
       f.name,
       PokemonDataRegistry.instance.cosmeticFormLabels[f.name] ?? cosmeticFormLabel(f.formName),
-      PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides[f.name] ??
-          (() {
-            final full = formsData?.where((fd) => fd.name == f.name).firstOrNull;
-            return full?.spriteUrls?.officialArtwork ?? full?.spriteUrls?.home;
-          })() ??
-          (f.formName == 'female' ? homeFemale : null) ??
+      PokemonDataResolver.cosmeticFormArtworkUrl(f,
+              formSpriteUrls:
+                  formsData?.where((fd) => fd.name == f.name).firstOrNull?.spriteUrls) ??
           f.spriteUrl,
     )),
   ];
@@ -138,7 +130,6 @@ class _PokemonGridCardState extends ConsumerState<PokemonGridCard> {
       baseFormLabel: baseFormLabel,
       formsData: formsData,
       varietiesData: varietiesData,
-      homeFemale: resolved?.spriteUrls.homeFemale,
     );
     final hasFormChip = allForms.length > 1;
 
@@ -162,14 +153,13 @@ class _PokemonGridCardState extends ConsumerState<PokemonGridCard> {
     final selectedVarietySpriteUrls = (_selectedFormName != null && selectedCosmeticEntry == null)
         ? varietiesData?.where((vd) => vd.name == _selectedFormName).firstOrNull?.spriteUrls
         : null;
+    // The grid ignores the Pokédex filter's gen: sprite mode shows the plain
+    // front sprite.
     final imageUrl = PokemonDataResolver.resolvePokedexImageUrl(
       pokemonId: widget.pokemon.id,
-      baseSpecies: basePokemon?.speciesName ?? widget.pokemon.name,
-      selectedFormName: _selectedFormName,
       imageType: widget.imageType,
       formEntry: formEntry,
       cosmeticEntry: selectedCosmeticEntry,
-      filter: const PokedexFilter(),
       spriteUrls: resolved?.spriteUrls,
       formSpriteUrls: selectedFormSpriteUrls,
       varietySpriteUrls: selectedVarietySpriteUrls,
@@ -291,7 +281,6 @@ class _PokemonGridCardState extends ConsumerState<PokemonGridCard> {
                                 baseFormLabel: baseFormLabel,
                                 formsData: liveFormsData,
                                 varietiesData: liveVarietiesData,
-                                homeFemale: resolved?.spriteUrls.homeFemale,
                               );
                               return FormPickerSheet(
                                 allForms: liveAllForms,
