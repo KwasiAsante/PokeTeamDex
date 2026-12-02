@@ -329,7 +329,7 @@
     - [x] Index + matcher + unmatched report *(#356)*
     - [x] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
     - [x] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
-    - [ ] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
+    - [x] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
     - [ ] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
     - [ ] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
 
