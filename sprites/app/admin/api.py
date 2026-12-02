@@ -33,13 +33,16 @@ import copy
 import hmac
 import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 
 from app.admin.backend import pokemon_ids
 from app.config import Settings
-from app.importers.run import resolve_names
+from app.importers import custom_import
+from app.importers.common import SourceImportError
+from app.importers.run import resolve_names, run_imports
 from app.index.build import QUEUE_STATUSES, queue_rows
 from app.index.db import aliases, canonical_key, connect, index_path
 from app.lookup import prefs as prefs_mod
@@ -397,3 +400,156 @@ def import_status(request: Request) -> dict:
     if job is None:
         raise HTTPException(404, "no import has run since the service started")
     return job.to_json()
+
+
+# ── custom art (#392) ────────────────────────────────────────────────────────
+
+MAX_UPLOAD = 20 * 1024 * 1024
+# kind → the SpriteUrlsFull field prefix it fills
+_KIND_FIELD = {"artwork": "official_artwork", "home": "home", "battle_front": "game_front", "icon": "icon"}
+_MAGIC = {".png": (b"\x89PNG\r\n\x1a\n",), ".gif": (b"GIF87a", b"GIF89a"), ".webp": (b"RIFF",)}
+
+
+def field_for(kind: str, shiny: bool, female: bool) -> str:
+    """The SpriteUrlsFull field a custom file of this kind and variant fills."""
+    return _KIND_FIELD[kind] + ("_female" if female else "") + ("_shiny" if shiny else "")
+
+
+def _custom_pins(prefs: Preferences, path: str) -> list[dict]:
+    return [{"key": key, "field": p.field, "gen": p.gen}
+            for key, pins in sorted(prefs.pins.items()) for p in pins
+            if p.source == "custom" and p.path == path]
+
+
+def _reimport_custom(settings: Settings) -> str:
+    """Publish the custom folder and rebuild the index; returns the index
+    outcome. An import already running holds the locks: 409."""
+    try:
+        result = run_imports(settings, ["custom"], trigger="admin custom art", log=lambda *_a, **_k: None)
+    except SourceImportError as exc:
+        raise HTTPException(409, f"couldn't import the custom files: {exc}") from None
+    if result.failed:
+        raise HTTPException(409, f"couldn't import the custom files: {result.failed['custom']}")
+    return result.index
+
+
+@router.get("/custom", summary="Every custom file: what it is, its credit, where it's pinned")
+def list_custom(request: Request, conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    settings = _settings(request)
+    return {"files": custom_files(conn, settings), "folder": str(custom_import.folder(settings))}
+
+
+def custom_files(conn: sqlite3.Connection, settings: Settings) -> list[dict]:
+    """Every file in the custom folder (#392): what its name says, whether
+    it's indexed (or why not), its URL, credit and the pins that use it.
+    Also the admin UI's Custom art tab."""
+    credits = custom_import.credits_for(settings)
+    prefs = prefs_mod.load(conn)
+    out = []
+    for path in custom_import.images(settings):
+        key, _, name = path.partition("/")
+        parsed = custom_import.parse_name(name)
+        row = conn.execute(
+            "SELECT a.id, s.revision FROM asset a JOIN source s ON s.id = a.source_id"
+            " WHERE a.source_id = 'custom' AND a.path = ?", (path,)).fetchone()
+        keys = [r[0] for r in conn.execute("SELECT pokemon_key FROM asset_key WHERE asset_id = ?",
+                                           (row[0],))] if row else []
+        reason = conn.execute("SELECT reason FROM unmatched WHERE asset_id = ?", (row[0],)).fetchone() if row else None
+        out.append({
+            "path": path, "key": canonical_key(conn, key), "name": name,
+            "kind": parsed.kind if parsed else None, "shiny": parsed.shiny if parsed else False,
+            "female": parsed.female if parsed else False, "gen": parsed.gen if parsed else None,
+            "style": parsed.style if parsed else "",
+            "field": field_for(parsed.kind, parsed.shiny, parsed.female) if parsed else None,
+            "indexed": bool(keys), "keys": keys,
+            "problem": reason[0] if reason else (None if row else "not imported yet: Import → custom"),
+            "url": settings.file_url(f"custom/{row[1]}/{path}") if row else None,
+            "credit": credits.get(path, {}), "used_by": _custom_pins(prefs, path),
+        })
+    return out
+
+
+@router.post("/custom", summary="Upload a custom file, import it, and optionally pin it")
+async def upload_custom(
+    request: Request,
+    file: UploadFile = File(...),
+    key: str = Form(...),
+    kind: str = Form(...),
+    shiny: bool = Form(False),
+    female: bool = Form(False),
+    gen: int | None = Form(None),
+    style: str = Form(""),
+    artist: str = Form(""),
+    link: str = Form(""),
+    note: str = Form(""),
+    pin_field: str = Form(""),
+    pin_gen: int = Form(0),
+    conn: sqlite3.Connection = Depends(index_conn),
+) -> dict:
+    """Saves ``file`` as ``<key>/<kind>[-flags].<ext>`` in the custom folder
+    (replacing the same kind and variant), with its credit (``artist``
+    required), then imports the source and rebuilds the index. With
+    ``pin_field``, pins it to that field of ``key`` (every gen, or
+    ``pin_gen``)."""
+    settings = _settings(request)
+    key = _check_key(conn, key.strip().lower())
+    if pin_field and pin_field not in FIELDS:
+        raise HTTPException(422, f"{pin_field!r} is not a SpriteUrlsFull field")
+    content = await file.read(MAX_UPLOAD + 1)
+    if len(content) > MAX_UPLOAD:
+        raise HTTPException(413, f"a custom file can be at most {MAX_UPLOAD // (1024 * 1024)} MB")
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix in _MAGIC and not content.startswith(_MAGIC[suffix]):
+        raise HTTPException(422, f"that file isn't a {suffix[1:].upper()} image")
+    try:
+        path = custom_import.write_upload(
+            settings, key=key, kind=kind, shiny=shiny, female=female, gen=gen, style=style.strip().lower(),
+            content=content, suffix=suffix, credit={"artist": artist, "link": link, "note": note})
+    except ValueError as exc:  # CreditError too
+        raise HTTPException(422, str(exc)) from None
+    index = _reimport_custom(settings)
+    pinned = None
+    if pin_field:
+        if conn.execute("SELECT 1 FROM asset WHERE source_id = 'custom' AND path = ?", (path,)).fetchone() is None:
+            raise HTTPException(409, f"saved {path}, but it isn't in the index ({index}), so it wasn't pinned")
+        prefs = prefs_mod.load(conn)
+        pins = [p for p in prefs.pins.get(key, []) if not (p.field == pin_field and p.gen == pin_gen)]
+        credit = artist.strip()
+        prefs.pins[key] = pins + [prefs_mod.Pin(field=pin_field, source="custom", path=path, gen=pin_gen,
+                                                note=f"Custom art by {credit}" if credit else "Custom art")]
+        _save(conn, prefs)
+        pinned = pin_field
+    return {"ok": True, "path": path, "pinned": pinned, "index": index,
+            "cache_flush": _pokemon_flush(request, conn, key)}
+
+
+@router.put("/custom/credit", summary="Change a custom file's credit")
+def put_custom_credit(request: Request, path: str, body: dict = Body(...)) -> dict:
+    settings = _settings(request)
+    if path not in custom_import.images(settings):
+        raise HTTPException(404, f"no custom file {path!r}")
+    try:
+        custom_import.set_credit(settings, path, body)
+    except custom_import.CreditError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return {"ok": True}
+
+
+@router.delete("/custom", summary="Delete a custom file (and the pins that use it)")
+def delete_custom(request: Request, path: str, conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    settings = _settings(request)
+    if not custom_import.delete_file(settings, path):
+        raise HTTPException(404, f"no custom file {path!r}")
+    prefs = prefs_mod.load(conn)
+    unpinned = _custom_pins(prefs, path)
+    if unpinned:
+        for key in {u["key"] for u in unpinned}:
+            kept = [p for p in prefs.pins[key] if not (p.source == "custom" and p.path == path)]
+            if kept:
+                prefs.pins[key] = kept
+            else:
+                del prefs.pins[key]
+        _save(conn, prefs)
+    index = _reimport_custom(settings)
+    ids = sorted({i for u in unpinned for i in pokemon_ids(conn, u["key"])}) or None
+    return {"ok": True, "unpinned": unpinned, "index": index, "cache_flush": _flush(request, ids)}

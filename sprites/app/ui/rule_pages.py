@@ -21,6 +21,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 
+from app.admin.api import custom_files
+from app.importers import custom_import
 from app.index.db import alias_labels, canonical_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated
@@ -264,6 +266,31 @@ def overrides_page(request: Request) -> Response:
         conn.close()
     name = "_overrides.html" if request.headers.get("HX-Request") else "overrides.html"
     return render(request, name, cards=cards)
+
+
+@router.get("/preferences/custom")
+def custom_page(request: Request) -> Response:
+    """Custom art (#392): every hand-picked file with its credit and where
+    it's used; upload, edit a credit, delete. Changes go through
+    /v1/admin/custom."""
+    if not current_admin(request):
+        return _login_redirect(request)
+    settings = _settings(request)
+    try:
+        conn = _open(settings)
+    except _NoIndex:
+        return _no_index(request)
+    try:
+        files = custom_files(conn, settings)
+        labels = alias_labels(conn)
+    finally:
+        conn.close()
+    for f in files:
+        f["label"] = labels.get(f["key"], f["key"])
+        f["pixel"] = f["kind"] in ("battle_front", "icon")
+    name = "_custom.html" if request.headers.get("HX-Request") else "custom.html"
+    return render(request, name, files=files, folder=str(custom_import.folder(settings)),
+                  kinds=custom_import.KINDS)
 
 
 @router.get("/preferences/yaml")

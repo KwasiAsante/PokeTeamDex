@@ -2,6 +2,7 @@
 <nav class="tabs pref-tabs" aria-label="Preferences">
   {% for href, id, text in [("/admin/defaults", "defaults", "Defaults"),
                              ("/admin/preferences/overrides", "overrides", "Pokémon overrides"),
+                             ("/admin/preferences/custom", "custom", "Custom art"),
                              ("/admin/rules", "rules", "Advanced rules"),
                              ("/admin/preferences/yaml", "yaml", "YAML")] %}
   <a href="{{ href }}"{% if pref_tab == id %} aria-current="page"{% endif %}>{{ text }}</a>

@@ -27,6 +27,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings
+from app.importers import custom_import
 from app.index.db import alias_labels, connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Chooser, Choice, IndexOutdated
@@ -235,6 +236,7 @@ class Thumb:
     chosen: bool
     pinned: bool
     from_species: str | None = None
+    credit: str = ""  # a custom file's artist (#392)
 
 
 @dataclass
@@ -290,6 +292,7 @@ def browser_rows(chooser: Chooser, settings: Settings, key: str, gen: int | None
     """Per slot, one row per field: the chosen file, its pin, and every file
     that could fill it, grouped by source."""
     choices = chooser.choose(key, gen)
+    credits = custom_import.credits_for(settings)
     pool = [(a, None) for a in chooser.assets(key)]
     if with_species:
         own = {a.id for a, _ in pool}
@@ -309,7 +312,8 @@ def browser_rows(chooser: Chooser, settings: Settings, key: str, gen: int | None
                 continue  # a gen's view shows that gen's battle sprites
             chosen = choice is not None and choice.asset.id == a.id
             thumb = Thumb(asset=a, url=settings.file_url(a.file), label=_thumb_label(a), chosen=chosen,
-                          pinned=chosen and choice.why == "pin", from_species=base)
+                          pinned=chosen and choice.why == "pin", from_species=base,
+                          credit=credits.get(a.path, {}).get("artist", "") if a.source == "custom" else "")
             if own_kind:
                 groups.setdefault(a.source, Group(a.source)).thumbs.append(thumb)
             else:

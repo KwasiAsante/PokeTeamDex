@@ -3,9 +3,9 @@
   {% for t in g.thumbs %}
   <button type="button" class="thumb{{ ' chosen' if t.chosen }}{{ ' pinned' if t.pinned }}{{ ' pixel' if pixel }}"
           data-field="{{ row.field }}" data-source="{{ t.asset.source }}" data-path="{{ t.asset.path }}"
-          data-url="{{ t.url }}" title="{{ t.asset.source }}/{{ t.asset.path }}{{ (' (from ' ~ t.from_species ~ ')') if t.from_species }}">
+          data-url="{{ t.url }}" title="{{ t.asset.source }}/{{ t.asset.path }}{{ (' (from ' ~ t.from_species ~ ')') if t.from_species }}{{ (' — by ' ~ t.credit) if t.credit }}">
     <img src="{{ t.url }}" alt="" loading="lazy">
-    <span>{{ t.label }}{% if t.from_species %} · {{ t.from_species }}{% endif %}</span>
+    <span>{{ t.label }}{% if t.from_species %} · {{ t.from_species }}{% endif %}{% if t.credit %}<br>by {{ t.credit }}{% endif %}</span>
   </button>
   {% endfor %}
 </div>
@@ -108,6 +108,7 @@
           <div class="why muted">no rule matched</div>
         {% endif %}
         {% if row.pin %}<button class="danger unpin small" data-field="{{ row.field }}" data-gen="{{ row.pin.gen }}">Unpin{{ (' gen ' ~ row.pin.gen) if row.pin.gen }}</button>{% endif %}
+        <button type="button" class="small upload-custom" data-field="{{ row.field }}" data-kind="{{ slot }}" data-shiny="{{ 1 if 'shiny' in row.variant else 0 }}" data-female="{{ 1 if 'female' in row.variant else 0 }}" title="Upload your own image for this field (custom art, #392)">Upload your own…</button>
       </div>
       <div class="candidates">
         {% if not row.groups %}<p class="muted">No {{ row.variant }} files indexed for {{ key }}.</p>{% endif %}

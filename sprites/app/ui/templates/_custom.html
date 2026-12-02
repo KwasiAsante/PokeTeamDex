@@ -1,0 +1,27 @@
+<section id="panel" data-reload="/admin/preferences/custom">
+{% if not files %}<p class="muted">No custom art yet.</p>{% endif %}
+<div class="custom-grid">
+{% for f in files %}
+<article class="card custom-file" data-path="{{ f.path }}">
+  <div class="frame {{ 'pixel' if f.pixel }}">{% if f.url %}<img src="{{ f.url }}" alt="{{ f.label }} {{ f.field or f.name }}" loading="lazy">{% else %}<span class="none">not imported</span>{% endif %}</div>
+  <div class="custom-meta">
+    <h3><a href="/admin/pokemon/{{ f.key }}">{{ f.label }}</a> · <code>{{ f.field or f.name }}</code>{% if f.gen %} · gen {{ f.gen }}{% endif %}{% if f.style %} · {{ f.style }}{% endif %}</h3>
+    <div class="muted small"><code>custom/{{ f.path }}</code></div>
+    {% if f.problem %}<p class="error small">{{ f.problem }}</p>{% endif %}
+    <p class="credit">{% if f.credit.artist %}By <strong>{{ f.credit.artist }}</strong>{% else %}<span class="error">No artist</span>{% endif %}{% if f.credit.link %} · <a href="{{ f.credit.link }}" rel="noopener noreferrer" target="_blank">source</a>{% endif %}{% if f.credit.note %}<br><span class="muted small">{{ f.credit.note }}</span>{% endif %}</p>
+    <p class="small">{% if f.used_by %}Pinned to: {% for u in f.used_by %}<a href="/admin/pokemon/{{ u.key }}#f-{{ u.field }}">{{ u.key }} {{ u.field }}{% if u.gen %} (gen {{ u.gen }}){% endif %}</a>{{ ', ' if not loop.last }}{% endfor %}{% else %}<span class="muted">Not pinned anywhere.</span>{% if f.field %} <a href="/admin/pokemon/{{ f.key }}#f-{{ f.field }}">Pin it</a>{% endif %}{% endif %}</p>
+    <details>
+      <summary class="small">Edit credit</summary>
+      <form class="credit-form" data-path="{{ f.path }}">
+        <label>Artist <input type="text" name="artist" value="{{ f.credit.artist or '' }}" required maxlength="120"></label>
+        <label>Link <input type="url" name="link" value="{{ f.credit.link or '' }}" maxlength="500"></label>
+        <label>Note <input type="text" name="note" value="{{ f.credit.note or '' }}" maxlength="300"></label>
+        <button type="submit" class="small primary">Save credit</button>
+      </form>
+    </details>
+    <button type="button" class="danger small delete-custom" data-path="{{ f.path }}" data-pins="{{ f.used_by|length }}">Delete</button>
+  </div>
+</article>
+{% endfor %}
+</div>
+</section>

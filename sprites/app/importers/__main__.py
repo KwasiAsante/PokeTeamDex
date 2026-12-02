@@ -21,11 +21,11 @@ import argparse
 import sys
 
 from app.config import Settings
-from app.importers import git_import, showdown_import
+from app.importers import custom_import, git_import, showdown_import
 from app.importers.common import SourceImportError
 from app.importers.revisions import RevisionStore
 from app.importers.run import resolve_names, run_imports
-from app.importers.sources import GitSource, ShowdownSource, load_sources
+from app.importers.sources import CustomSource, GitSource, ShowdownSource, load_sources
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
@@ -80,6 +80,8 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             flag = "" if source.enabled else " (disabled)"
             if isinstance(source, GitSource):
                 print(f"{name}{flag}: {source.repo} @ {source.ref}")
+            elif isinstance(source, CustomSource):
+                print(f"{name}{flag}: {settings.data_dir / custom_import.FOLDER}")
             else:
                 n = len(source.folders)
                 print(f"{name}{flag}: {source.base_url} ({n} folder{'' if n == 1 else 's'})")
@@ -98,7 +100,8 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
                 for p in RevisionStore(settings, name).prunable():
                     print(f"{name}: would remove {p.relative_to(settings.data_dir).as_posix()}")
                 continue
-            module = showdown_import if isinstance(source, ShowdownSource) else git_import
+            module = (showdown_import if isinstance(source, ShowdownSource)
+                      else custom_import if isinstance(source, CustomSource) else git_import)
             try:
                 module.prune_source(settings, name, log=log)
             except SourceImportError as exc:
