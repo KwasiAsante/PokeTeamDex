@@ -219,6 +219,11 @@
     "/v1/admin/preferences/rules/" + encodeURIComponent(field) + "/" + encodeURIComponent(tab);
 
   document.addEventListener("click", async (event) => {
+    const close = event.target.closest("button.close-options");
+    if (close) {  // Cancel: close the options without picking anything
+      close.closest(".options").replaceChildren();
+      return;
+    }
     const pick = event.target.closest("button.pick-option");
     const reset = event.target.closest("button.reset-pick");
     const button = pick || reset;

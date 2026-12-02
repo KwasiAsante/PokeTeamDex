@@ -53,6 +53,16 @@ class SpriteFiles(StaticFiles):
         return response
 
 
+class AdminStatic(StaticFiles):
+    """The admin UI's script and styles: always revalidated (ETag), so a
+    browser never keeps running an old admin.js after a deploy (#391)."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     # StaticFiles refuses to start on a missing directory; a fresh data
@@ -77,7 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(lookup_router)
     app.include_router(admin_router)
-    app.mount("/admin/static", StaticFiles(directory=UI_DIR / "static"), name="admin-static")
+    app.mount("/admin/static", AdminStatic(directory=UI_DIR / "static"), name="admin-static")
     app.include_router(ui_router)
     app.include_router(rule_pages_router)
     app.include_router(maintenance_router)

@@ -153,3 +153,12 @@ def test_pages_need_a_session(client):
     for path in ("/admin/defaults", "/admin/rules", "/admin/rules/icon/any"):
         assert client.get(path).status_code == 303
     assert client.get("/admin/defaults/options?field=icon").status_code == 401
+
+
+def test_options_panel_can_be_closed_and_scripts_are_revalidated(signed_in, client):
+    # #391: Change opens the options; Cancel closes them without picking.
+    html = signed_in.get("/admin/defaults/options?field=home&tab=none").text
+    assert 'class="small close-options">Cancel<' in html
+    # The admin's script and styles are checked for a newer copy on every load,
+    # so a deploy never leaves a browser running the old script.
+    assert signed_in.get("/admin/static/admin.js").headers["cache-control"] == "no-cache"
