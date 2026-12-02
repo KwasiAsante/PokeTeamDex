@@ -333,7 +333,7 @@
     - [x] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
     - [ ] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
     - [x] Sprite service: merge each Pokémon's default form into its base entry (`burmy-plant` → `burmy`; default = form id equal to the Pokémon id, so Xerneas is Active) *(#390)*
-    - [ ] Sprite admin UI: preferences editor (full YAML, per-Pokémon rules, cross-kind pins) *(#391)*
+    - [x] Sprite admin UI: preferences hub (Defaults, Pokémon overrides, Advanced rules, YAML), per-Pokémon rules, cross-kind pins, preview of every save *(#391)*
     - [ ] Sprite service: custom source for hand-picked art (e.g. fan-made Unown A official artwork, with credits) *(#392)*
 
 - [ ] **Supabase vs alternatives vs local hosting** — Supabase free-tier project at risk of pausing from inactivity; investigated keep-alive ping, alternative managed Postgres (Neon), and self-hosting alongside the already-self-hosted API; **decision: migrate to Neon** *(#311)*
