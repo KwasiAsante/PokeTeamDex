@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 
-bool debugMode = false;
 const _kApiBaseUrl = 'api_base_url';
 const _kUseFormatSprites = 'use_format_sprites';
 const _kSeedColor = 'seed_color';
@@ -23,19 +22,14 @@ class AppConfigRepository {
   final AppDatabase _db;
 
   String getBaseUrl() {
-    if (!kDebugMode) {
-      debugMode = false;
-    }
-
-    if (debugMode) {
-      var url = dotenv.env['DEBUG_API_URL'];
-      if (url == null || url.isEmpty) {
-        return kDefaultApiBaseUrl;
-      }
-      return url;
-    } else {
+    if (!kDebugMode ||
+        !dotenv.isInitialized ||
+        dotenv.env['DEBUG_MODE_ON'] != 'true') {
       return kDefaultApiBaseUrl;
     }
+
+    final url = dotenv.env['DEBUG_API_URL'];
+    return (url == null || url.isEmpty) ? kDefaultApiBaseUrl : url;
   }
 
   // ── Generic get / set ──────────────────────────────────────────────────────
