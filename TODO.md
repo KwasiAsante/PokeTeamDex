@@ -192,9 +192,9 @@
 
 - [ ] **Backend name lookup 404s for some species** — `/pokemon/varieties/mimikyu` (and `/resolved`, `/forms`, `/moves`, `/smogon`, `/flavor-text`) return 404 for the 37 species whose default variety has a suffix (`mimikyu-disguised`, `aegislash-shield`, …); `_resolve_name_or_id` should fall back to `/pokemon-species/{name}` → default variety ID. App unaffected (uses IDs) *(#351)*
 
-- [ ] **Showdown `gen6-shiny/` URLs 404** — `_build_showdown_sprite_url` (backend) and `_buildShowdownSpriteUrl` (Flutter) build `gen6-shiny/` URLs, a folder Showdown doesn't have; use `dex-shiny/` (or none) for Gen 6 shinies. Latent today, because the PokeAPI URL is always tried first for Gen 6 *(#369)*
+- [x] **Showdown `gen6-shiny/` URLs 404** — `_build_showdown_sprite_url` (backend) and `_buildShowdownSpriteUrl` (Flutter) build `gen6-shiny/` URLs, a folder Showdown doesn't have; use `dex-shiny/` (or none) for Gen 6 shinies. Latent today, because the PokeAPI URL is always tried first for Gen 6 *(#369)*
 
-- [ ] **Gen 6 battle sprites 404** — PokéAPI renamed `omegaruby-alphasapphire` to `omega-ruby-alpha-sapphire` (response key and sprites folder); `_GEN_SPRITE_CONFIG[6]` (backend) and the Dart mirror in `sprite_url_builder.dart` still use the old name, so every `gen=6` `game_front*` URL is a 404. Rename, flush the resolved cache, pin with a test *(#375)*
+- [x] **Gen 6 battle sprites 404** — PokéAPI renamed `omegaruby-alphasapphire` to `omega-ruby-alpha-sapphire` (response key and sprites folder); `_GEN_SPRITE_CONFIG[6]` (backend) and the Dart mirror in `sprite_url_builder.dart` still use the old name, so every `gen=6` `game_front*` URL is a 404. Rename, flush the resolved cache, pin with a test *(#375)*
 
 - [x] **`/resolved` cache mixes no-gen and gen 9** — both use the cache row for gen 9 (`data_gen = gen or 9`), but no gen returns the main front sprite and gen 9 the Scarlet/Violet one; whichever is asked first decides both for 7 days. Fixed by storing both sprite sets in the gen-9 row (`sprite_urls_no_gen`); old rows refetch themselves *(#376)*
 
