@@ -76,6 +76,9 @@ label { display: block; }
 .src { font-size: .85rem; }
 
 .candidates details { margin-bottom: .4rem; }
+/* Files of other kinds (#391): nested, collapsed by default. */
+.candidates .other-kinds > summary { color: var(--muted, #888); }
+.candidates .other-kinds > details { margin-left: 1rem; }
 .candidates summary { cursor: pointer; font-weight: 600; padding: .2rem 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .4rem; padding: .4rem 0; }
 .thumb { display: grid; gap: .25rem; padding: .3rem; text-align: center; border: 2px solid var(--line); border-radius: 8px; font-size: .72rem; line-height: 1.2; }
@@ -209,3 +212,11 @@ table.revs th, table.revs td { text-align: left; padding: .2rem .8rem .2rem 0; }
 .badge.status-done { background: #2f855a; color: #fff; }
 .badge.status-failed, .badge.status-crashed { background: var(--danger); color: #fff; }
 ul.paths { max-height: 260px; overflow: auto; margin: .3rem 0; font-size: .85rem; }
+
+/* Preferences page (#391): the whole YAML document. */
+#prefs-yaml { width: 100%; min-height: 60vh; box-sizing: border-box; font: .85rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); tab-size: 2; resize: vertical; }
+#prefs-error { white-space: pre-wrap; margin: .5rem 0; }
+.warnings { margin: .5rem 0; padding-left: 1.2rem; color: var(--muted); }
+.own-rules .new-rule { margin-top: .6rem; }
+.actions .spacer { flex: 1; }

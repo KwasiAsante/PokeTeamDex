@@ -30,7 +30,8 @@ from app.config import Settings
 from app.index.db import alias_labels, connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Chooser, Choice, IndexOutdated
-from app.lookup.prefs import FIELDS, SLOTS
+from app.lookup.prefs import FIELDS, SCOPES, SLOTS, TARGETS
+from app.ui.defaults import describe
 from app.ui.listing import Filters, forms_of, listing
 from app.ui.session import SignInError, current_admin, sign_in
 
@@ -47,6 +48,9 @@ SLOT_KINDS = {"artwork": ("artwork", "dream_world"), "home": ("home",),
               "battle_front": ("battle_front",), "icon": ("icon",)}
 # Small pixel art is scaled up without blurring.
 PIXEL_SLOTS = {"battle_front", "icon"}
+PIXEL_KINDS = {"battle_front", "icon"}  # asset kinds drawn pixel-sharp
+SCOPE_LABELS = {"any": "every gen and the Pokédex", "none": "Pokédex (no gen)",
+                **{str(g): f"gen {g}" for g in range(1, 10)}}
 
 
 def _settings(request: Request) -> Settings:
@@ -237,6 +241,7 @@ class Thumb:
 class Group:
     source: str
     thumbs: list[Thumb] = field(default_factory=list)
+    kind: str = ""  # set for a group of another kind's files (cross-kind pins, #391)
 
     @property
     def has_chosen(self) -> bool:
@@ -251,10 +256,17 @@ class Row:
     url: str | None
     pin: prefs_mod.Pin | None
     groups: list[Group]
+    # Files of other kinds, same shiny/female variant: pinnable to this field
+    # too (#391), e.g. a HOME render as official artwork when none exists.
+    other: list[Group] = field(default_factory=list)
 
     @property
     def count(self) -> int:
         return sum(len(g.thumbs) for g in self.groups)
+
+    @property
+    def other_count(self) -> int:
+        return sum(len(g.thumbs) for g in self.other)
 
 
 def _thumb_label(a: Asset) -> str:
@@ -288,22 +300,28 @@ def browser_rows(chooser: Chooser, settings: Settings, key: str, gen: int | None
         choice = choices[name]
         pin = chooser.prefs.pin(key, name, gen)
         groups: dict[str, Group] = {}
+        other: dict[tuple[str, str], Group] = {}
         for a, base in pool:
-            if a.kind not in SLOT_KINDS[slot] or a.shiny != shiny or a.female != female:
+            if a.shiny != shiny or a.female != female:
                 continue
-            if slot == "battle_front" and gen and a.gen not in (gen, None):
+            own_kind = a.kind in SLOT_KINDS[slot]
+            if a.kind == "battle_front" and gen and a.gen not in (gen, None):
                 continue  # a gen's view shows that gen's battle sprites
             chosen = choice is not None and choice.asset.id == a.id
-            groups.setdefault(a.source, Group(a.source)).thumbs.append(Thumb(
-                asset=a, url=settings.file_url(a.file), label=_thumb_label(a), chosen=chosen,
-                pinned=chosen and choice.why == "pin", from_species=base))
-        for g in groups.values():
+            thumb = Thumb(asset=a, url=settings.file_url(a.file), label=_thumb_label(a), chosen=chosen,
+                          pinned=chosen and choice.why == "pin", from_species=base)
+            if own_kind:
+                groups.setdefault(a.source, Group(a.source)).thumbs.append(thumb)
+            else:
+                other.setdefault((a.kind, a.source), Group(a.source, kind=a.kind)).thumbs.append(thumb)
+        for g in (*groups.values(), *other.values()):
             g.thumbs.sort(key=lambda t: (not t.chosen, t.from_species is not None, t.asset.gen or 0,
                                          t.asset.game or "", t.asset.style, t.asset.path))
         out.setdefault(slot, []).append(Row(
             field=name, variant=_variant(name), choice=choice,
             url=settings.file_url(choice.asset.file) if choice else None, pin=pin,
-            groups=sorted(groups.values(), key=lambda g: (not g.has_chosen, g.source))))
+            groups=sorted(groups.values(), key=lambda g: (not g.has_chosen, g.source)),
+            other=sorted(other.values(), key=lambda g: (not g.has_chosen, g.kind, g.source))))
     return out
 
 
@@ -334,9 +352,14 @@ def pokemon_page(request: Request, key: str,
         bases = chooser._species_default(key)
         forms = forms_of(conn, key)
         pins = sorted(chooser.prefs.pins.get(key, []), key=lambda p: (list(FIELDS).index(p.field), p.gen))
+        own = chooser.prefs.pokemon_rules.get(key, {})
+        own_rules = [{"target": t, "scope": s, "cands": [describe(c) for c in own[t][s]]}
+                     for t in TARGETS if t in own for s in SCOPES if s in own[t]]
         label = next((f["label"] for f in forms if f["key"] == key), key)
     finally:
         conn.close()
     name = "_panel.html" if request.headers.get("HX-Request") else "pokemon.html"
     return render(request, name, key=key, label=label, gen=gen, gens=GENS, species=species, bases=bases, rows=rows,
-                  pins=pins, forms=forms, slot_labels=SLOT_LABELS, slots=SLOTS, pixel_slots=PIXEL_SLOTS)
+                  pins=pins, forms=forms, slot_labels=SLOT_LABELS, slots=SLOTS, pixel_slots=PIXEL_SLOTS,
+                  pixel_kinds=PIXEL_KINDS, own_rules=own_rules, targets=TARGETS, scopes=SCOPES,
+                  scope_labels=SCOPE_LABELS)

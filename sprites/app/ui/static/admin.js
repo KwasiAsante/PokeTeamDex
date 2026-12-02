@@ -16,11 +16,12 @@
 
   // Calls the admin API; returns the JSON body or throws an Error with the
   // API's message. A lapsed session goes back to the sign-in page.
-  async function api(method, path, body) {
+  // A string body with a contentType is sent as is (the YAML editor, #391).
+  async function api(method, path, body, contentType) {
     const init = { method, headers: { "X-Admin-UI": "1" }, credentials: "same-origin" };
     if (body !== undefined) {
-      init.headers["Content-Type"] = "application/json";
-      init.body = JSON.stringify(body);
+      init.headers["Content-Type"] = contentType || "application/json";
+      init.body = contentType ? body : JSON.stringify(body);
     }
     const resp = await fetch(path, init);
     let data = null;
@@ -156,8 +157,11 @@
   const template = document.getElementById("cand-template");
   const errorBox = document.getElementById("rule-error");
   const data = JSON.parse(document.getElementById("rule-data").textContent);
-  const path = "/v1/admin/preferences/rules/" + encodeURIComponent(root.dataset.target) + "/" +
-    encodeURIComponent(root.dataset.scope);
+  // A Pokémon's own list (#391) or a global one.
+  const path = (root.dataset.key
+    ? "/v1/admin/pokemon/" + encodeURIComponent(root.dataset.key) + "/rules/"
+    : "/v1/admin/preferences/rules/") +
+    encodeURIComponent(root.dataset.target) + "/" + encodeURIComponent(root.dataset.scope);
   const NONE = "(none)";
 
   function field(li, k) { return li.querySelector('[data-k="' + k + '"]'); }
@@ -243,7 +247,10 @@
     try {
       const result = await api(method, path, body);
       toast(done + "." + window.spriteAdmin.flushNote(result));
-      setTimeout(() => location.reload(), 600);
+      // A deleted Pokémon rule goes back to the Pokémon's page.
+      const back = method === "DELETE" && root.dataset.key
+        ? "/admin/pokemon/" + encodeURIComponent(root.dataset.key) + "#rules" : null;
+      setTimeout(() => { if (back) location.href = back; else location.reload(); }, 600);
     } catch (err) {
       errorBox.textContent = err.message;
       errorBox.hidden = false;
@@ -356,4 +363,67 @@
     wasRunning = running;
   });
   if (wasRunning) document.querySelectorAll("button.start-import").forEach((b) => { b.disabled = true; });
+})();
+
+// ── Preferences: every rule and pin as YAML (#391) ──
+(function () {
+  const root = document.getElementById("prefs-editor");
+  if (!root) return;
+  const { api, toast, flushNote } = window.spriteAdmin;
+  const text = document.getElementById("prefs-yaml");
+  const errorBox = document.getElementById("prefs-error");
+  const warningList = document.getElementById("prefs-warnings");
+  let saved = JSON.parse(document.getElementById("prefs-saved").textContent);
+
+  function showWarnings(warnings) {
+    warningList.replaceChildren(...(warnings || []).map((w) => {
+      const li = document.createElement("li");
+      li.textContent = w;
+      return li;
+    }));
+    warningList.hidden = !warningList.children.length;
+  }
+
+  // Leaving with unsaved edits asks first.
+  window.addEventListener("beforeunload", (e) => {
+    if (text.value !== saved) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  root.addEventListener("click", async (event) => {
+    const id = event.target.id;
+    if (id === "save-prefs") {
+      errorBox.hidden = true;
+      event.target.disabled = true;
+      try {
+        const data = await api("PUT", "/v1/admin/preferences/export", text.value, "application/yaml");
+        saved = text.value;
+        showWarnings(data.warnings);
+        toast("Saved." + (data.warnings && data.warnings.length ? " Some entries do nothing: see below." : "") + flushNote(data));
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.hidden = false;
+      } finally {
+        event.target.disabled = false;
+      }
+    } else if (id === "download-prefs") {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text.value], { type: "application/yaml" }));
+      link.download = "preferences.yaml";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } else if (id === "revert-prefs") {
+      text.value = saved;
+      errorBox.hidden = true;
+    } else if (id === "restore-prefs") {
+      if (!confirm("Replace every preference with the repo's preferences.yaml? Your own rules and pins are lost (download them first to keep a copy).")) return;
+      try {
+        const data = await api("POST", "/v1/admin/preferences/reset");
+        toast("Restored preferences.yaml." + flushNote(data));
+        saved = text.value;  // no unsaved-changes prompt on the reload
+        setTimeout(() => location.reload(), 600);
+      } catch (err) {
+        toast("Couldn't restore: " + err.message, true);
+      }
+    }
+  });
 })();

@@ -6,24 +6,30 @@ calling PUT/DELETE /v1/admin/preferences/rules/{target}/{scope}.
     GET /admin/defaults/options?field=&tab=    every source/style that could fill it (htmx)
     GET /admin/rules                           every global rule list
     GET /admin/rules/{target}/{scope}          edit one list: reorder, add, remove, every option
+    GET /admin/pokemon/{key}/rules/{target}/{scope}
+                                               the same editor for one Pokémon's own list (#391)
+    GET /admin/preferences                     every preference as YAML: edit, save, download,
+                                               restore the repo's preferences.yaml (#391)
 """
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 
+from app.index.db import canonical_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated
 from app.lookup.prefs import FIELDS, SCOPES, SLOTS, TARGETS
 from app.ui import defaults as d
-from app.ui.routes import PIXEL_SLOTS, SLOT_LABELS, _login_redirect, _no_index, _NoIndex, _open, _settings, render
+from app.ui.routes import (PIXEL_SLOTS, SCOPE_LABELS, SLOT_LABELS, _login_redirect, _no_index, _NoIndex, _open,
+                           _settings, render)
 from app.ui.session import current_admin
 
 router = APIRouter(prefix="/admin", include_in_schema=False)
 
-SCOPE_LABELS = {"any": "every gen and the Pokédex", "none": "Pokédex (no gen)",
-                **{str(g): f"gen {g}" for g in range(1, 10)}}
 
 
 def _tab(value: str) -> str:
@@ -145,6 +151,25 @@ def new_rule(target: str = "", scope: str = "") -> Response:
 
 @router.get("/rules/{target}/{scope}")
 def rule_editor(request: Request, target: str, scope: str) -> Response:
+    return _rule_editor(request, target, scope)
+
+
+@router.get("/pokemon/{key}/rules/_new")
+def new_pokemon_rule(key: str, target: str = "", scope: str = "") -> Response:
+    """The Pokémon page's "Add a rule" form: go to that target and scope's editor."""
+    if target in TARGETS and scope in SCOPES:
+        return RedirectResponse(f"/admin/pokemon/{quote(key)}/rules/{target}/{scope}", status_code=303)
+    return RedirectResponse(f"/admin/pokemon/{quote(key)}#rules", status_code=303)
+
+
+@router.get("/pokemon/{key}/rules/{target}/{scope}")
+def pokemon_rule_editor(request: Request, key: str, target: str, scope: str) -> Response:
+    """One Pokémon's own list for a target and scope (#391); it replaces the
+    global list for that Pokémon."""
+    return _rule_editor(request, target, scope, key)
+
+
+def _rule_editor(request: Request, target: str, scope: str, key: str | None = None) -> Response:
     if not current_admin(request):
         return _login_redirect(request)
     if target not in TARGETS or scope not in SCOPES:
@@ -155,6 +180,13 @@ def rule_editor(request: Request, target: str, scope: str) -> Response:
     except _NoIndex:
         return _no_index(request)
     try:
+        if key is not None:
+            if conn.execute("SELECT 1 FROM pokemon_key WHERE key = ?", (key,)).fetchone() is None:
+                return render(request, "message.html", status=404, title="Not found",
+                              message=f"{key!r} is not a PokéAPI Pokémon or form name.")
+            base = canonical_key(conn, key)
+            if base != key:  # an alias edits its Pokémon's rules (#390)
+                return RedirectResponse(f"/admin/pokemon/{quote(base)}/rules/{target}/{scope}", status_code=303)
         prefs = prefs_mod.load(conn)
         sources = [r[0] for r in conn.execute("SELECT id FROM source ORDER BY id")]
         games = d.cached(conn, "games", compute=lambda: [r[0] for r in conn.execute(
@@ -163,11 +195,34 @@ def rule_editor(request: Request, target: str, scope: str) -> Response:
             "SELECT DISTINCT style FROM asset WHERE style != '' ORDER BY style")])
     finally:
         conn.close()
-    cands = prefs.rules.get(target, {}).get(scope)
-    seeded = d.seed().rules.get(target, {}).get(scope)
+    own = prefs.rules if key is None else prefs.pokemon_rules.get(key, {})
+    seed = d.seed()
+    seed_own = seed.rules if key is None else seed.pokemon_rules.get(key, {})
+    cands = own.get(target, {}).get(scope)
+    seeded = seed_own.get(target, {}).get(scope)
     return render(
-        request, "rule_editor.html", target=target, scope=scope, scope_label=SCOPE_LABELS[scope],
+        request, "rule_editor.html", key=key, target=target, scope=scope, scope_label=SCOPE_LABELS[scope],
         exists=cands is not None, cands=[c.to_yaml() for c in cands or []],
         seeded=None if seeded is None else [c.to_yaml() for c in seeded],
         sources=sources, games=games, styles=styles, fields=list(FIELDS),
         kinds=("artwork", "dream_world", "home", "battle_front", "icon"))
+
+
+# ── every preference as YAML (#391) ──────────────────────────────────────────
+
+
+@router.get("/preferences")
+def preferences_page(request: Request) -> Response:
+    """Saving is the page's script calling PUT /v1/admin/preferences/export;
+    "Restore" calls POST /v1/admin/preferences/reset."""
+    if not current_admin(request):
+        return _login_redirect(request)
+    try:
+        conn = _open(_settings(request))
+    except _NoIndex:
+        return _no_index(request)
+    try:
+        prefs = prefs_mod.load(conn)
+    finally:
+        conn.close()
+    return render(request, "preferences.html", text=prefs_mod.to_yaml(prefs), is_seed=prefs == d.seed())

@@ -1,3 +1,15 @@
+{% macro thumbs(row, g, pixel) %}
+<div class="grid">
+  {% for t in g.thumbs %}
+  <button type="button" class="thumb{{ ' chosen' if t.chosen }}{{ ' pinned' if t.pinned }}{{ ' pixel' if pixel }}"
+          data-field="{{ row.field }}" data-source="{{ t.asset.source }}" data-path="{{ t.asset.path }}"
+          data-url="{{ t.url }}" title="{{ t.asset.source }}/{{ t.asset.path }}{{ (' (from ' ~ t.from_species ~ ')') if t.from_species }}">
+    <img src="{{ t.url }}" alt="" loading="lazy">
+    <span>{{ t.label }}{% if t.from_species %} · {{ t.from_species }}{% endif %}</span>
+  </button>
+  {% endfor %}
+</div>
+{% endmacro %}
 {% set qs_species = '&species=true' if species else '' %}
 <section id="panel" data-key="{{ key }}" data-gen="{{ gen or '' }}"
          data-reload="/admin/pokemon/{{ key }}?{{ ('gen=' ~ gen ~ '&') if gen else '' }}{{ 'species=true' if species else '' }}">
@@ -31,6 +43,7 @@
     <ul>
       {% if forms|length > 1 %}<li><a href="#forms">Forms</a></li>{% endif %}
       {% if pins %}<li><a href="#pins">Pins ({{ pins|length }})</a></li>{% endif %}
+      <li><a href="#rules">Own rules{% if own_rules %} ({{ own_rules|length }}){% endif %}</a></li>
       {% for slot in slots %}
       <li><a href="#s-{{ slot }}">{{ slot_labels[slot] }}</a>
         <ul>{% for row in rows[slot] %}<li><a href="#f-{{ row.field }}">{{ row.variant|capitalize }}{% if row.pin %} <span class="dot" title="pinned"></span>{% endif %}</a></li>{% endfor %}</ul>
@@ -56,6 +69,28 @@
   </section>
   {% endif %}
 
+  <section class="card own-rules" id="rules">
+    <h2>Own rules</h2>
+    <p class="muted small">A list here replaces the global rule of the same target and scope, for {{ label }} only. Pins still beat it.</p>
+    {% if own_rules %}
+    <table class="rules">
+      <thead><tr><th>Target</th><th>Scope</th><th>Candidates, in order</th><th></th></tr></thead>
+      <tbody>
+      {% for r in own_rules %}
+        <tr><td><code>{{ r.target }}</code></td><td>{{ r.scope }}</td>
+            <td><ol>{% for c in r.cands %}<li>{{ c }}</li>{% endfor %}</ol></td>
+            <td><a href="/admin/pokemon/{{ key }}/rules/{{ r.target }}/{{ r.scope }}">Edit</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <form class="new-rule" method="get" action="/admin/pokemon/{{ key }}/rules/_new">
+      <label>Target <select name="target">{% for t in targets %}<option>{{ t }}</option>{% endfor %}</select></label>
+      <label>Scope <select name="scope">{% for s in scopes %}<option value="{{ s }}">{{ s }} — {{ scope_labels[s] }}</option>{% endfor %}</select></label>
+      <button type="submit">{{ 'Add or edit a rule' if own_rules else 'Add a rule' }}</button>
+    </form>
+  </section>
+
   {% for slot in slots %}
   <section class="slot" id="s-{{ slot }}">
     <h2>{{ slot_labels[slot] }}</h2>
@@ -79,18 +114,20 @@
         {% for g in row.groups %}
         <details {% if g.has_chosen or (loop.first and not row.choice) %}open{% endif %}>
           <summary>{{ g.source }} <span class="muted">({{ g.thumbs|length }})</span></summary>
-          <div class="grid">
-            {% for t in g.thumbs %}
-            <button type="button" class="thumb{{ ' chosen' if t.chosen }}{{ ' pinned' if t.pinned }}{{ ' pixel' if slot in pixel_slots }}"
-                    data-field="{{ row.field }}" data-source="{{ t.asset.source }}" data-path="{{ t.asset.path }}"
-                    data-url="{{ t.url }}" title="{{ t.asset.source }}/{{ t.asset.path }}{{ (' (from ' ~ t.from_species ~ ')') if t.from_species }}">
-              <img src="{{ t.url }}" alt="" loading="lazy">
-              <span>{{ t.label }}{% if t.from_species %} · {{ t.from_species }}{% endif %}</span>
-            </button>
-            {% endfor %}
-          </div>
+          {{ thumbs(row, g, slot in pixel_slots) }}
         </details>
         {% endfor %}
+        {% if row.other %}
+        <details class="other-kinds" {% if row.other[0].has_chosen %}open{% endif %}>
+          <summary>Other kinds <span class="muted">({{ row.other_count }}) — pin a file of another kind to this field, e.g. a HOME render as artwork</span></summary>
+          {% for g in row.other %}
+          <details {% if g.has_chosen %}open{% endif %}>
+            <summary>{{ g.kind }} · {{ g.source }} <span class="muted">({{ g.thumbs|length }})</span></summary>
+            {{ thumbs(row, g, g.kind in pixel_kinds) }}
+          </details>
+          {% endfor %}
+        </details>
+        {% endif %}
       </div>
     </div>
     {% endfor %}

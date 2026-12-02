@@ -22,6 +22,6 @@
   </tbody>
 </table>
 {% if per_pokemon %}
-<p class="muted">Pokémon with their own rules (edit through the API or the YAML export for now): {% for k in per_pokemon %}<a href="/admin/pokemon/{{ k }}">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+<p class="muted">Pokémon with their own rules (edit them from the Pokémon’s page): {% for k in per_pokemon %}<a href="/admin/pokemon/{{ k }}#rules">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
 {% endif %}
 {% endblock %}

@@ -133,8 +133,28 @@ async def import_preferences(request: Request, conn: sqlite3.Connection = Depend
         prefs = prefs_mod.from_yaml(text)
     except PreferenceError as exc:
         raise HTTPException(422, str(exc)) from None
+    warnings = _unusable(conn, prefs)
     _save(conn, prefs)
-    return {"ok": True, "cache_flush": _flush(request, None)}
+    return {"ok": True, "cache_flush": _flush(request, None), "warnings": warnings}
+
+
+def _unusable(conn: sqlite3.Connection, prefs: Preferences) -> list[str]:
+    """What a valid document can still get wrong (#391): rules or pins for a
+    name that isn't a Pokémon or form, and pins to files the index doesn't
+    have. Both are saved, but do nothing until fixed (or until an import
+    brings the file)."""
+    out = []
+    keys = {r[0] for r in conn.execute("SELECT key FROM pokemon_key")}
+    for key in sorted(set(prefs.pokemon_rules) | set(prefs.pins)):
+        if keys and key not in keys:
+            out.append(f"{key}: not a PokéAPI Pokémon or form name, so its rules and pins do nothing")
+    for key, pins in sorted(prefs.pins.items()):
+        for p in pins:
+            if conn.execute("SELECT 1 FROM asset WHERE source_id = ? AND path = ?",
+                            (p.source, p.path)).fetchone() is None:
+                out.append(f"{key}: {p.field}{f' (gen {p.gen})' if p.gen else ''} pins {p.source}/{p.path},"
+                           " which is not in the index")
+    return out
 
 
 @router.post("/preferences/reset", summary="Replace every preference with the image's preferences.yaml")

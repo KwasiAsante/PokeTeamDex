@@ -112,6 +112,32 @@ def test_changes_to_an_alias_land_on_its_pokemon(client, flushes):
     assert "unown" not in client.get("/v1/admin/preferences", headers=AUTH).json().get("pokemon", {})
 
 
+def test_yaml_import_warns_about_names_and_files_it_cant_use(client):
+    # #391: the admin UI's YAML editor saves through this; a typo'd key or a
+    # pin to a file that isn't indexed is saved, but flagged.
+    text = f"""
+version: 1
+pokemon:
+  missingno:
+    pins:
+    - {{field: home, source: pokeapi, path: {P}other/home/0.png}}
+  unown:
+    pins:
+    - {{field: home, source: pokeapi, path: {P}other/home/nope.png}}
+    - {{field: home_shiny, source: pokeapi, path: {P}other/home/shiny/201-a.png}}
+"""
+    r = client.put("/v1/admin/preferences/export", headers={**AUTH, "Content-Type": "application/yaml"},
+                   content=text)
+    assert r.status_code == 200
+    warnings = r.json()["warnings"]
+    assert any("missingno" in w and "not a PokéAPI" in w for w in warnings)
+    assert any("unown" in w and "other/home/nope.png" in w and "not in the index" in w for w in warnings)
+    assert not any("shiny/201-a.png" in w for w in warnings)
+    assert "missingno" in client.get("/v1/admin/preferences", headers=AUTH).json()["pokemon"]  # saved anyway
+    bad = client.put("/v1/admin/preferences/export", headers=AUTH, content="rules: [")
+    assert bad.status_code == 422 and "invalid YAML" in bad.json()["detail"]
+
+
 def test_reset_loads_the_repo_seed(client, flushes):
     assert client.post("/v1/admin/preferences/reset", headers=AUTH).status_code == 200
     assert prefs_mod.from_doc(client.get("/v1/admin/preferences", headers=AUTH).json()) == \

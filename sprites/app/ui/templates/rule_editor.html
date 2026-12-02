@@ -1,12 +1,18 @@
 {% extends "base.html" %}
-{% block title %}{{ target }}.{{ scope }}{% endblock %}
+{% block title %}{% if key %}{{ key }}: {% endif %}{{ target }}.{{ scope }}{% endblock %}
 {% block main %}
+{% if key %}
+<p class="crumbs"><a href="/admin/pokemon">Pokémon</a> / <a href="/admin/pokemon/{{ key }}">{{ key }}</a> / <a href="/admin/pokemon/{{ key }}#rules">Own rules</a> / {{ target }}.{{ scope }}</p>
+<h1><code>{{ key }}</code>: <code>{{ target }}</code> · {{ scope_label }}</h1>
+<p class="muted">{{ key }}’s own list: it replaces the global <a href="/admin/rules/{{ target }}/{{ scope }}"><code>{{ target }}.{{ scope }}</code></a> for this Pokémon only. Pins still beat it.</p>
+{% else %}
 <p class="crumbs"><a href="/admin/defaults">Defaults</a> / <a href="/admin/rules">Rules</a> / {{ target }}.{{ scope }}</p>
 <h1><code>{{ target }}</code> · {{ scope_label }}</h1>
+{% endif %}
 <p class="muted">{% if exists %}Candidates are tried in order; the first with a file wins.{% else %}This rule doesn't exist yet: add candidates and save to create it.{% endif %}
 Drag the handle or use ↑ ↓ to reorder.</p>
 
-<div id="rule-editor" data-target="{{ target }}" data-scope="{{ scope }}" data-exists="{{ 'true' if exists else 'false' }}">
+<div id="rule-editor" data-key="{{ key or '' }}" data-target="{{ target }}" data-scope="{{ scope }}" data-exists="{{ 'true' if exists else 'false' }}">
   <ol class="cand-list" id="cand-list"></ol>
   <div class="actions left">
     <button type="button" id="add-cand">Add candidate</button>
