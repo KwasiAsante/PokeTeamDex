@@ -336,12 +336,12 @@
     - [x] Sprite admin UI: preferences hub (Defaults, Pokémon overrides, Advanced rules, YAML), per-Pokémon rules, cross-kind pins, preview of every save *(#391)*
     - [x] Sprite service: custom source for hand-picked art (e.g. fan-made Unown A official artwork, with credits) *(#392)*
 
-- [ ] **Supabase vs alternatives vs local hosting** — Supabase free-tier project at risk of pausing from inactivity; investigated keep-alive ping, alternative managed Postgres (Neon), and self-hosting alongside the already-self-hosted API; **decision: migrate to Neon** *(#311)*
+- [x] **Supabase vs alternatives vs local hosting** — Supabase free-tier project at risk of pausing from inactivity; investigated keep-alive ping, alternative managed Postgres (Neon), and self-hosting alongside the already-self-hosted API; **decision: migrate to Neon** *(#311)*
   - [x] Provision Neon project + database matching current schema *(#313)*
   - [x] Migrate production data from Supabase to Neon *(#314)*
   - [x] Point production `DATABASE_URL` at Neon *(#315)*
   - [x] Update `backend/SETUP.md` and `CLAUDE.md` for Neon architecture *(#316)*
-  - [ ] Decommission the Supabase project *(#317)*
+  - [x] Decommission the Supabase project *(#317)*
   - [x] Local Postgres backup target for Neon on the API server *(#323)*
 
 - [x] **Use PokeSprite as a resource for icons** — PokéAPI icon chain mixes 68×68, 40×30 and cropped HD (Scarlet/Violet) canvases so icons render at inconsistent scales; **decision: PokeSprite (Gen 1–8) → bamq/pokemon-sprites (Gen 9) → PokéAPI fallback**, hotlinked at pinned SHAs *(#231)*
