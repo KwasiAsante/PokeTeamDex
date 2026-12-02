@@ -61,6 +61,13 @@ def test_assign_takes_effect_at_once_and_can_be_removed(signed_in, queue, flushe
     assert _status(signed_in, "todo")["count"] == 1 and _status(signed_in, "assigned")["count"] == 0
 
 
+def test_assigning_an_alias_gives_the_file_to_its_pokemon(signed_in, queue):
+    # #390: shellos-west is Shellos; the file is Shellos's, as the matcher would file it.
+    r = signed_in.put(FILE, json={"keys": ["shellos-west", "shellos"]}, headers=UI)
+    assert r.status_code == 200 and r.json()["keys"] == ["shellos"]
+    assert _status(signed_in, "assigned")["files"][0]["keys"] == ["shellos"]
+
+
 @pytest.mark.parametrize("path, body, status", [
     (FILE, {"keys": ["missingno"]}, 404),
     (FILE, {"keys": "giratina-origin"}, 422),

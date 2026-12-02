@@ -127,7 +127,7 @@ def test_options_cover_counts_and_gen_filter(signed_in):
     assert "gen5/giratina-origin.png" not in html  # gen 8 offers no gen 5 sprites
     assert "dex/giratina-origin.png" in html or "dex/shellos-east.png" in html
     icon = signed_in.get("/admin/defaults/options?field=icon&tab=none").text
-    assert "covers 4" in icon  # PokeSprite gen8: giratina-origin, shellos-east, frillish, frillish-male
+    assert "covers 3" in icon  # PokeSprite gen8: giratina-origin, shellos-east, frillish (frillish-male is its alias, #390)
     assert 'class="thumb pick-option chosen' in icon  # the current first choice
     assert signed_in.get("/admin/defaults/options?field=nope").status_code == 404
 

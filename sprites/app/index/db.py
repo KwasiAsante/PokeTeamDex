@@ -5,7 +5,10 @@ the previous index while a rebuild runs in one transaction.
 
     source       one row per indexed source: the revision the index was built from
     pokemon_key  every PokéAPI Pokémon/form name, with its species; is_pokemon
-                 = the name of a Pokémon (a variety), not only of a form entry
+                 = the name of a Pokémon (a variety), not only of a form entry;
+                 alias_of = the Pokémon's key when this is its default form
+                 under another name (unown-a → unown, #390). No file or
+                 preference is keyed to an alias.
     asset        one row per image file: kind, gen, game, style, shiny, female,
                  bonus, size, sha256. URL = files/<source>/<revision>/<path>
     asset_key    asset → PokéAPI key, match = auto (matcher) | manual
@@ -28,8 +31,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359);
-#                    4: ignored_file (#359)
+SCHEMA_VERSION = 5  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359);
+#                    4: ignored_file (#359); 5: pokemon_key.alias_of (#390)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -50,7 +53,8 @@ CREATE TABLE IF NOT EXISTS pokemon_key (
     pokemon_id INTEGER,
     form_id    INTEGER,
     is_default INTEGER NOT NULL,
-    is_pokemon INTEGER  -- NULL: built before schema 2; rebuild the index
+    is_pokemon INTEGER,  -- NULL: built before schema 2; rebuild the index
+    alias_of   TEXT      -- the Pokémon's key, for its default form's name (#390)
 );
 CREATE INDEX IF NOT EXISTS pokemon_key_species ON pokemon_key(species_id);
 CREATE TABLE IF NOT EXISTS asset (
@@ -185,4 +189,49 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
         if "is_pokemon" not in columns:
             # NULL until the next build fills it (python -m app.index build).
             conn.execute("ALTER TABLE pokemon_key ADD COLUMN is_pokemon INTEGER")
+    if version < 5:
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(pokemon_key)")}
+        if "alias_of" not in columns:
+            conn.execute("ALTER TABLE pokemon_key ADD COLUMN alias_of TEXT")
+        # The aliases follow from the rows already there: a form entry whose
+        # form id is its Pokémon's id is that Pokémon. Its files move to the
+        # Pokémon's key (OR IGNORE: the Pokémon already has most of them).
+        conn.execute(
+            "UPDATE pokemon_key SET alias_of = (SELECT p.key FROM pokemon_key p"
+            " WHERE p.pokemon_id = pokemon_key.pokemon_id AND p.is_pokemon = 1)"
+            " WHERE is_pokemon = 0 AND form_id = pokemon_id")
+        fold_aliases(conn)
     conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+
+
+def aliases(conn: sqlite3.Connection) -> dict[str, str]:
+    """Alias → its Pokémon's key (``unown-a`` → ``unown``, #390)."""
+    return dict(conn.execute("SELECT key, alias_of FROM pokemon_key WHERE alias_of IS NOT NULL").fetchall())
+
+
+def alias_labels(conn: sqlite3.Connection) -> dict[str, str]:
+    """Pokémon key → the name the admin UI shows: its default form's name
+    (``unown`` → ``unown-a``). A Pokémon whose forms all alias it (Mothim)
+    keeps its own name."""
+    by_base: dict[str, list[str]] = {}
+    for alias, base in aliases(conn).items():
+        by_base.setdefault(base, []).append(alias)
+    return {base: names[0] for base, names in by_base.items() if len(names) == 1}
+
+
+def canonical_key(conn: sqlite3.Connection, key: str) -> str:
+    """``key``, or its Pokémon's key when ``key`` is an alias."""
+    row = conn.execute("SELECT alias_of FROM pokemon_key WHERE key = ?", (key,)).fetchone()
+    return row[0] if row is not None and row[0] else key
+
+
+def fold_aliases(conn: sqlite3.Connection) -> None:
+    """Re-key every file and hand-made assignment from an alias to its
+    Pokémon (#390)."""
+    for table in ("asset_key", "manual_key"):
+        conn.execute(
+            f"UPDATE OR IGNORE {table} SET pokemon_key = (SELECT k.alias_of FROM pokemon_key k"
+            f" WHERE k.key = {table}.pokemon_key)"
+            f" WHERE pokemon_key IN (SELECT key FROM pokemon_key WHERE alias_of IS NOT NULL)")
+        conn.execute(f"DELETE FROM {table} WHERE pokemon_key IN"
+                     " (SELECT key FROM pokemon_key WHERE alias_of IS NOT NULL)")

@@ -25,7 +25,7 @@ from app.index.db import connect, index_path
 from app.index.dex import load_dex, write_dex
 from app.index.imagesize import image_size
 from app.index.matchers import ARTWORK, FRONT, HOME, ICON, matcher_for
-from app.index.names import CSV_DIR, Names, load_names
+from app.index.names import CSV_DIR, Names, load_names, single_form_pokemon
 from app.index.resolve import Resolver
 
 NAMES_SOURCE = "pokeapi-data"
@@ -71,14 +71,15 @@ class BuildResult:
 
 
 def load_current_names(settings: Settings) -> tuple[Names, str]:
-    """PokéAPI names from the pokeapi-data source's current revision."""
+    """PokéAPI names from the pokeapi-data source's current revision, with
+    the Pokémon whose forms aren't real from shared/pokemon_registry.json."""
     current = RevisionStore(settings, NAMES_SOURCE).load_state().current
     if current is None:
         raise IndexBuildError(
             f"index: no PokéAPI names yet; import them first: python -m app.importers import {NAMES_SOURCE}")
     csv_dir = settings.files_dir / NAMES_SOURCE / current.revision / CSV_DIR
     try:
-        return load_names(csv_dir), current.revision
+        return load_names(csv_dir, single_form_pokemon(settings.shared_dir)), current.revision
     except (FileNotFoundError, KeyError, ValueError) as exc:
         raise IndexBuildError(f"index: can't read PokéAPI names from {csv_dir}: {exc}") from None
 
@@ -150,15 +151,17 @@ def _write_keys(conn, names: Names) -> None:
         default_form = next((f for f in names.forms_of_pokemon.get(p.id, [])
                              if f.is_default and f.name == p.name), None)
         rows[p.name] = [p.name, p.species_id, p.id, default_form.id if default_form else None,
-                        int(p.is_default and (default_form is None or default_form.is_default)), 1]
+                        int(p.is_default and (default_form is None or default_form.is_default)), 1, None]
     for f in names.forms.values():
         if f.name in rows:
             continue
         p = names.pokemon.get(f.pokemon_id)
         if p is None:
             continue
-        rows[f.name] = [f.name, p.species_id, p.id, f.id, int(p.is_default and f.is_default), 0]
-    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?, ?)", rows.values())
+        default = names.default_form(p.id) is f
+        rows[f.name] = [f.name, p.species_id, p.id, f.id, int(p.is_default and default), 0,
+                        names.alias_of.get(f.name)]
+    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?, ?, ?)", rows.values())
 
 
 def _index_source(conn, settings: Settings, name: str, names: Names, resolver: Resolver,
@@ -188,7 +191,8 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
         assets.append((asset_id, name, path, m.kind, m.gen, m.game, m.style, int(m.shiny),
                        int(m.female), int(m.bonus), dims[0], dims[1], sha256, size))
         if m.keys:
-            keys.extend((asset_id, k) for k in dict.fromkeys(m.keys))
+            # Never an alias: unown-a's files are unown's (#390).
+            keys.extend((asset_id, k) for k in dict.fromkeys(names.canonical(k) for k in m.keys))
             if m.bonus:
                 stats.bonus += 1
             else:
@@ -214,7 +218,7 @@ def _apply_manual(conn) -> int:
     is no longer in the queue (``queue_rows``), and removing the
     assignment puts it back without a rebuild."""
     rows = conn.execute(
-        "SELECT a.id, m.pokemon_key FROM manual_key m"
+        "SELECT a.id, COALESCE(k.alias_of, k.key) FROM manual_key m"
         " JOIN asset a ON a.source_id = m.source_id AND a.path = m.path"
         " JOIN pokemon_key k ON k.key = m.pokemon_key").fetchall()
     # OR IGNORE: a key the matcher found too stays 'auto', so removing the

@@ -10,17 +10,32 @@ A **key** is a PokéAPI Pokémon name (``giratina-origin``, ``indeedee-female``,
 ``xerneas-active``), the same names the app and backend use. Pokémon IDs and
 form IDs are separate numbering schemes: Pokémon 10034 is Charizard-Mega-X,
 form 10034 is Burmy-Sandy.
+
+A Pokémon's **default form** is the same Pokémon, so when its name differs
+(``unown-a``, ``burmy-plant``, ``shellos-west``; 26 species) it is an
+**alias** of the Pokémon's key (#390): files and preferences live under
+``unown``, the key the backend asks for. The default form is the one whose
+form id is the Pokémon's id; PokéAPI's ``is_default`` flag only decides for
+varieties (which have no such form), because it disagrees for Xerneas: the
+flag says Neutral, but form 716 is Active, as in the app.
+
+A Pokémon PokéAPI gives forms it doesn't have (Mothim's cloaks, Scatterbug's
+and Spewpa's patterns: ``noCosmeticFormsPokemon`` in
+``shared/pokemon_registry.json``, the list the app uses too) owns every one of
+those names: all are aliases of it.
 """
 
 from __future__ import annotations
 
 import csv
+import json
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 CSV_DIR = "data/v2/csv"
 CSV_FILES = ("pokemon_species.csv", "pokemon.csv", "pokemon_forms.csv")
+REGISTRY_FILE = "pokemon_registry.json"  # in shared/, with the app's and backend's name data
 
 
 @dataclass(frozen=True)
@@ -63,6 +78,8 @@ class Names:
     species: dict[int, Species]
     pokemon: dict[int, Pokemon]
     forms: dict[int, Form]
+    # Pokémon whose PokéAPI forms aren't real (all of them are the Pokémon).
+    single_form: frozenset[str] = frozenset()
     # Derived lookups, filled by __post_init__.
     species_by_name: dict[str, Species] = field(init=False)
     pokemon_by_name: dict[str, Pokemon] = field(init=False)
@@ -70,6 +87,7 @@ class Names:
     default_pokemon: dict[int, Pokemon] = field(init=False)  # species id -> default Pokémon
     pokemon_of_species: dict[int, list[Pokemon]] = field(init=False)
     forms_of_pokemon: dict[int, list[Form]] = field(init=False)
+    alias_of: dict[str, str] = field(init=False)  # default form's name -> its Pokémon's
     by_norm: dict[str, set[str]] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -85,6 +103,16 @@ class Names:
         self.forms_of_pokemon = {}
         for f in sorted(self.forms.values(), key=lambda f: f.id):
             self.forms_of_pokemon.setdefault(f.pokemon_id, []).append(f)
+        self.alias_of = {}
+        for p in self.pokemon.values():
+            if p.name in self.single_form:
+                forms = self.forms_of_pokemon.get(p.id, [])
+            else:
+                f = self.default_form(p.id)
+                forms = [f] if f is not None else []
+            for f in forms:
+                if f.name != p.name:
+                    self.alias_of[f.name] = p.name
         self.by_norm = {}
         for key in self.keys():
             self.by_norm.setdefault(norm(key), set()).add(key)
@@ -97,22 +125,27 @@ class Names:
     def is_key(self, name: str) -> bool:
         return name in self.pokemon_by_name or name in self.form_by_name
 
+    def default_form(self, pokemon_id: int) -> Form | None:
+        """The form that is the Pokémon itself: the one with the Pokémon's
+        id, else (varieties) the one PokéAPI flags as default."""
+        forms = self.forms_of_pokemon.get(pokemon_id, [])
+        return (next((f for f in forms if f.id == pokemon_id), None)
+                or next((f for f in forms if f.is_default), None))
+
+    def canonical(self, key: str) -> str:
+        """``key``, or the Pokémon's key when ``key`` names its default form
+        (``unown-a`` → ``unown``)."""
+        return self.alias_of.get(key, key)
+
     def keys_for_pokemon(self, pokemon_id: int) -> tuple[str, ...]:
-        """A Pokémon's name plus its default form's name when that differs
-        (Pokémon ``shellos`` → also ``shellos-west``; ``unown`` → ``unown-a``)."""
+        """The key a Pokémon's files are filed under: its name (its default
+        form, ``shellos-west``, is an alias of it)."""
         p = self.pokemon.get(pokemon_id)
-        if p is None:
-            return ()
-        out = [p.name]
-        for f in self.forms_of_pokemon.get(pokemon_id, []):
-            if f.is_default and f.name != p.name:
-                out.append(f.name)
-        return tuple(out)
+        return (p.name,) if p else ()
 
     def keys_for(self, key: str) -> tuple[str, ...]:
-        """``key`` widened like ``keys_for_pokemon`` when it names a Pokémon."""
-        p = self.pokemon_by_name.get(key)
-        return self.keys_for_pokemon(p.id) if p else (key,) if self.is_key(key) else ()
+        """``key``'s canonical key, or () when ``key`` isn't a name."""
+        return (self.canonical(key),) if self.is_key(key) else ()
 
     def species_of(self, key: str) -> Species | None:
         p = self.pokemon_by_name.get(key)
@@ -140,7 +173,17 @@ class Names:
         return name if self.is_key(name) else None
 
 
-def load_names(csv_dir: Path) -> Names:
+def single_form_pokemon(shared_dir: Path) -> frozenset[str]:
+    """``noCosmeticFormsPokemon`` from ``shared/pokemon_registry.json``: the
+    Pokémon whose PokéAPI forms aren't real. Empty without the file."""
+    try:
+        registry = json.loads((shared_dir / REGISTRY_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return frozenset()
+    return frozenset(registry.get("noCosmeticFormsPokemon", []))
+
+
+def load_names(csv_dir: Path, single_form: frozenset[str] | set[str] = frozenset()) -> Names:
     """Load the three CSVs from ``csv_dir`` (…/data/v2/csv)."""
     missing = [n for n in CSV_FILES if not (csv_dir / n).is_file()]
     if missing:
@@ -167,4 +210,4 @@ def load_names(csv_dir: Path) -> Names:
                            flag(r["is_default"]), flag(r["is_battle_only"]), flag(r["is_mega"]))
         for r in rows("pokemon_forms.csv")
     }
-    return Names(species, pokemon, forms)
+    return Names(species, pokemon, forms, frozenset(single_form))

@@ -11,7 +11,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | Path | Purpose |
 |------|---------|
 | `app/main.py` | `create_app()`: `GET /health`, `/files/*` static files (CORS + immutable cache headers) |
-| `app/config.py` | `Settings`: `DATA_DIR`, `PUBLIC_BASE_URL`, `file_url()` |
+| `app/config.py` | `Settings`: `DATA_DIR`, `PUBLIC_BASE_URL`, `SHARED_DIR` (the repo's `shared/`, for `pokemon_registry.json`; `/app/shared` in the image, `../shared` from a checkout), `file_url()` |
 | `app/importers/sources.py` | Every source: git repos, refs and folder rules; Showdown folders; `sources.toml` overrides |
 | `app/importers/git_import.py` | Sparse, shallow, blob-less clone per source → publish a revision |
 | `app/importers/showdown_import.py` | Showdown folder listings → incremental HTTP mirror → publish a revision |
@@ -71,7 +71,7 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 
 | Page | What it does |
 |------|--------------|
-| `/admin/pokemon?q=&gen=&game=&type=&sort=&forms=` | Every Pokémon in dex order with its icon, number and types, and the app Pokédex's filters: generation, game (its regional dex, in that dex's order; needs a generation, like the app), type, sort by dex number or name. `forms=true` adds form entries; a search (name or number) always includes them |
+| `/admin/pokemon?q=&gen=&game=&type=&sort=&forms=` | Every Pokémon in dex order with its icon, number and types, and the app Pokédex's filters: generation, game (its regional dex, in that dex's order; needs a generation, like the app), type, sort by dex number or name. `forms=true` adds form entries; a search (name or number) always includes them. A Pokémon whose default form has another name is listed once, by that name (`unown-a` links to `unown`, #390) |
 | `/admin/pokemon/{key}?gen=&species=` | Per `SpriteUrlsFull` field: the chosen file, the rule or pin behind it, and every file that could fill it, grouped by source (a gen's view lists only that gen's battle sprites). A bar links every Pokémon and form of the species, and a contents panel jumps to each field. `species=true` adds the species' default Pokémon's files. Click a file to pin it (every gen, or the gen shown); Unpin removes a pin |
 | `/admin/pokemon/{key}/icon` | Redirects to the key's Pokédex icon, so list rows load their icons as they scroll into view |
 | `/admin/pins` | Every pin, by Pokémon, with its file, gens and note; Unpin from here too |
@@ -188,6 +188,8 @@ Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the de
 
 `python -m app.index build` (run automatically after any import that changed something) maps every image in every source's current revision to **PokéAPI keys**: Pokémon names (`giratina-origin`, `indeedee-female`, `garchomp-mega-z`) and form names (`shellos-east`, `unown-b`, `xerneas-active`), from the `pokeapi-data` CSVs. Nothing is guessed: a file that can't be mapped is recorded as unmatched, with the reason and a best guess for review.
 
+**Default forms are aliases (#390).** A Pokémon's default form is the Pokémon itself, so when its name differs (`unown-a`, `burmy-plant`, `shellos-west`, `xerneas-active`: 26 species) it is an alias of the Pokémon's key (`unown`), the key the backend asks for. No file, pin or rule is stored under an alias: the build files its files under the Pokémon, the admin API saves a pin or rule sent for it on the Pokémon (the Pokémon's own wins on a clash), and the lookup API answers an alias like its Pokémon. The admin UI lists the Pokémon once, by the alias's name, and `/admin/pokemon/unown-a` redirects to `/admin/pokemon/unown`. The default form is the one whose form id is the Pokémon's id; PokéAPI's `is_default` flag decides only for varieties, because for Xerneas it names Neutral while form 716 (and the app's base form) is Active. A Pokémon PokéAPI gives forms it doesn't have (Mothim, Scatterbug, Spewpa: `noCosmeticFormsPokemon` in `shared/pokemon_registry.json`, the same list the app uses) owns all of them: every form name is an alias, and the admin lists it once by its own name. The build reads that list, so a change to it needs a rebuild (the image copies the file, so it also needs a new image).
+
 ```bash
 python -m app.index build                  # rebuild (also: after imports)
 python -m app.index unmatched              # files with no key; exits 1 if any
@@ -199,7 +201,7 @@ python -m app.index show garchomp-mega-z   # every file for one key, with kind, 
 | Table | Contents |
 |---|---|
 | `source` | Indexed revision per source |
-| `pokemon_key` | Every PokéAPI Pokémon/form name, its species, whether it's the species' default, and whether it's a Pokémon (`is_pokemon`) or only a form entry |
+| `pokemon_key` | Every PokéAPI Pokémon/form name, its species, whether it's the species' default, whether it's a Pokémon (`is_pokemon`) or only a form entry, and `alias_of`: the Pokémon's key for its default form's name (schema 5, #390). Opening an older index fills `alias_of` and moves the aliases' files to their Pokémon; Xerneas's files need a rebuild (`python -m app.index build`) to move off Neutral |
 | `asset` | One row per image: `kind` (`icon`, `battle_front`, `home`, `artwork`, `dream_world`), `gen`, `game`, `style`, `shiny`, `female`, `bonus`, width, height, sha256. URL: `files/<source>/<revision>/<path>` |
 | `asset_key` | Asset → key, `match` = `auto` or `manual` |
 | `unmatched` | Assets with no key: reason, guess, `known` (expected, e.g. an egg) |
@@ -211,7 +213,7 @@ python -m app.index show garchomp-mega-z   # every file for one key, with kind, 
 Schema version 2 (#357) adds `is_pokemon` and the preference tables. An older index is upgraded on open, but `is_pokemon` stays empty until the next build: run `python -m app.index build` once after deploying, or the lookup answers 503 asking for it.
 
 How files are matched:
-- **PokeAPI/sprites:** a number is a **Pokémon** ID (`10034` = `charizard-mega-x`) and also stands for that Pokémon's default form (`422` = `shellos` and `shellos-west`). `<number>-<form>` is a species' form (`422-east`, `201-b`, `869-ruby-cream-star-sweet`). Scarlet/Violet icons numbered above the last Pokémon ID use form IDs (`10344` = `sinistea-antique`). The folder gives kind, gen, game and style.
+- **PokeAPI/sprites:** a number is a **Pokémon** ID (`10034` = `charizard-mega-x`), which is also its default form (`422` = `shellos`; `shellos-west` is its alias). `<number>-<form>` is a species' form (`422-east`, `201-b`, `869-ruby-cream-star-sweet`). Scarlet/Violet icons numbered above the last Pokémon ID use form IDs (`10344` = `sinistea-antique`). The folder gives kind, gen, game and style.
 - **Showdown:** names are `toID(species)-toID(forme)` (`mrmime-galar`, `charizard-megax`, `indeedee-f`), compared to PokéAPI names with separators and accents removed. A bare name is Showdown's base forme, which for `maushold`, `minior` and `xerneas` isn't PokéAPI's default (aliases). CAP, Pokéstar and MissingNo. sprites are known extras.
 - **PokeSprite / bamq:** slugs are PokéAPI-style; a `female/` folder means the female Pokémon when PokéAPI has one (`indeedee-female`), otherwise a female flag.
 - **koenig:** style, shiny and female come from the file name (`Garchomp-Megaz-F-3DS-★`); `data.json` gives the species number (a match for another species is rejected) and marks Bonus, GO and Extra icons, which are indexed under their Pokémon as `bonus` and never as defaults. A Mega-named Switch icon (`Absol-Mega-Switch-LGPE`, `Garchomp-Megaz-Switch-SwSh`) shows the regular Pokémon with its Mega Stone, not the Mega (those games have no Mega icons), so it's a `bonus` of the regular Pokémon; the Mega's own icon is the plain name (`Garchomp-Megaz`, `Meowstic-F-Mega`).

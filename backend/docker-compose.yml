@@ -60,6 +60,7 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
     volumes:
       - ../sprites:/app
+      - ../shared:/app/shared:ro   # pokemon_registry.json (#390), like the image's copy
       - ./sprites-data:/data
 
 volumes:

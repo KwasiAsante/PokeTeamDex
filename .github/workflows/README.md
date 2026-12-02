@@ -41,7 +41,7 @@ Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as
 
 ## deploy-sprites.yml — Sprite service Docker image
 
-**Trigger:** push to any branch when any file under `sprites/` (or this workflow) changes; also manually dispatchable via `workflow_dispatch`
+**Trigger:** push to any branch when any file under `sprites/`, `shared/pokemon_registry.json` (copied into the image, #390) or this workflow changes; also manually dispatchable via `workflow_dispatch`
 
 Runs the sprite service's pytest suite, then builds the self-hosted sprite service (#244) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-sprites:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-sprite-service-skeleton`) for testing before merge. The image isn't pushed if the tests fail.
 

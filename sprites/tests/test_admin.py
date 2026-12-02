@@ -96,6 +96,22 @@ def test_invalid_yaml_is_rejected_and_changes_nothing(client, flushes):
     assert flushes == []
 
 
+def test_changes_to_an_alias_land_on_its_pokemon(client, flushes):
+    # #390: a pin or rule sent for unown-a is Unown's, the key the backend asks for.
+    r = client.put("/v1/admin/pokemon/unown-a/pins/home", headers=AUTH,
+                   json={"source": "pokeapi", "path": P + "other/home/201-a.png"})
+    assert r.status_code == 200
+    r = client.put("/v1/admin/pokemon/shellos-west/rules/home/any", headers=AUTH, json=[{"source": "showdown"}])
+    assert r.status_code == 200
+    pokemon = client.get("/v1/admin/preferences", headers=AUTH).json()["pokemon"]
+    assert "unown-a" not in pokemon and "shellos-west" not in pokemon
+    assert pokemon["unown"]["pins"][0]["path"] == P + "other/home/201-a.png"
+    assert "home" in pokemon["shellos"]["rules"]
+    assert _home(client, "unown").endswith("other/home/201-a.png")
+    assert client.delete("/v1/admin/pokemon/unown-a/pins/home", headers=AUTH).status_code == 200
+    assert "unown" not in client.get("/v1/admin/preferences", headers=AUTH).json().get("pokemon", {})
+
+
 def test_reset_loads_the_repo_seed(client, flushes):
     assert client.post("/v1/admin/preferences/reset", headers=AUTH).status_code == 200
     assert prefs_mod.from_doc(client.get("/v1/admin/preferences", headers=AUTH).json()) == \

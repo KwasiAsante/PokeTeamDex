@@ -30,7 +30,7 @@ from app.index.matchers import (
     ShowdownMatcher,
     parse_koenig_name,
 )
-from app.index.names import CSV_FILES, load_names, norm
+from app.index.names import CSV_FILES, load_names, norm, single_form_pokemon
 from app.index.resolve import Resolver
 
 FIXTURE_CSV = Path(__file__).parent / "fixtures" / "pokeapi_csv"
@@ -107,12 +107,52 @@ KG = "apps/pokemon-sprite/sprites/"
 
 # ── names and resolver ──────────────────────────────────────────────────────
 
-def test_keys_widen_a_pokemon_to_its_default_form(names):
-    assert names.keys_for_pokemon(422) == ("shellos", "shellos-west")
-    assert names.keys_for_pokemon(201) == ("unown", "unown-a")
+def test_a_pokemons_default_form_is_an_alias_of_it(names):
+    # #390: Shellos and Shellos-West are one Pokémon; the backend only asks
+    # for "shellos", so every file and preference lives under that key.
+    assert names.keys_for_pokemon(422) == ("shellos",)
+    assert names.keys_for_pokemon(201) == ("unown",)
+    assert names.alias_of["shellos-west"] == "shellos"
+    assert names.alias_of["unown-a"] == "unown"
+    assert names.canonical("unown-a") == "unown"
+    assert names.canonical("unown-b") == "unown-b"
+    assert names.canonical("unown") == "unown"
+    assert names.keys_for("shellos-west") == ("shellos",)
+    assert names.keys_for("shellos-east") == ("shellos-east",)
     # Pokémon and form numbering are separate: Pokémon 10034 is a Mega.
     assert names.keys_for_pokemon(10034) == ("charizard-mega-x",)
     assert names.forms[10034].name == "burmy-sandy"
+
+
+def test_default_form_is_the_form_with_the_pokemons_id(names):
+    # PokéAPI flags xerneas-neutral (form 10132) as the default, but form 716
+    # is xerneas-active, listed first, and the app's base Xerneas is Active.
+    assert names.default_form(716).name == "xerneas-active"
+    assert names.canonical("xerneas-active") == "xerneas"
+    assert names.canonical("xerneas-neutral") == "xerneas-neutral"
+    # Varieties have no form with their own id: PokéAPI's flag decides, and
+    # their default form has their name, so it isn't an alias.
+    assert names.default_form(10034).name == "charizard-mega-x"
+    assert "charizard-mega-x" not in names.alias_of
+
+
+def test_a_pokemon_without_forms_owns_every_form_name(names):
+    # #390: PokéAPI lists Plant/Sandy/Trash forms for Mothim, which has none
+    # (shared/pokemon_registry.json noCosmeticFormsPokemon); without the list,
+    # only its default form is an alias.
+    assert names.alias_of["mothim-plant"] == "mothim" and "mothim-sandy" not in names.alias_of
+    single = load_names(FIXTURE_CSV, single_form={"mothim"})
+    assert {k: single.alias_of[k] for k in ("mothim-plant", "mothim-sandy", "mothim-trash")} == {
+        "mothim-plant": "mothim", "mothim-sandy": "mothim", "mothim-trash": "mothim"}
+    assert single.keys_for("mothim-trash") == ("mothim",)
+    assert single.canonical("burmy-sandy") == "burmy-sandy"  # Burmy's cloaks are real forms
+
+
+def test_single_form_pokemon_come_from_the_shared_registry(tmp_path):
+    (tmp_path / "pokemon_registry.json").write_text(
+        '{"noCosmeticFormsPokemon": ["mothim", "spewpa"], "battleMeaningfulNames": []}')
+    assert single_form_pokemon(tmp_path) == frozenset({"mothim", "spewpa"})
+    assert single_form_pokemon(tmp_path / "missing") == frozenset()  # no registry: no extra aliases
 
 
 def test_norm_drops_separators_and_accents():
@@ -166,7 +206,7 @@ def test_form_entry_cosmetic_shellos_east(pokeapi, showdown, pokesprite, koenig)
     assert _keys(pokesprite.match("pokemon-gen8/regular/shellos-east.png")) == ("shellos-east",)
     assert _keys(koenig.match(KG + "Shellos-East.png")) == ("shellos-east",)
     # The plain file is the default (West) form.
-    assert _keys(showdown.match("gen5/shellos.png")) == ("shellos", "shellos-west")
+    assert _keys(showdown.match("gen5/shellos.png")) == ("shellos",)  # its default form is an alias (#390)
 
 
 def test_female_form_indeedee_f(pokeapi, showdown, pokesprite, koenig):
@@ -231,7 +271,7 @@ def test_pokeapi_quirks(pokeapi):
     # A Pokémon's own form name after its ID.
     assert _keys(pokeapi.match("sprites/pokemon/1007-sprinting.png")) == ("koraidon-sprinting-build",)
     m = pokeapi.match("sprites/pokemon/412-beta.png")
-    assert m.keys == ("burmy", "burmy-plant") and m.bonus
+    assert m.keys == ("burmy",) and m.bonus
     m = pokeapi.match("sprites/pokemon/egg.png")
     assert not m.keys and m.known
     m = pokeapi.match("sprites/pokemon/shiny/775-form-1.png")  # Komala, another pose
@@ -244,7 +284,7 @@ def test_showdown_folders_and_base_formes(showdown):
     assert showdown.match("ani/pikachu.gif").style == "animated-3d"
     assert showdown.match("home-shiny/pikachu.png").kind == HOME
     # Showdown's bare names are its base formes, not PokéAPI's defaults.
-    assert _keys(showdown.match("home/xerneas.png")) == ("xerneas-active",)
+    assert _keys(showdown.match("home/xerneas.png")) == ("xerneas",)  # Active = the base (#390)
     assert _keys(showdown.match("home/maushold.png")) == ("maushold-family-of-three",)
     assert _keys(showdown.match("home/minior.png")) == ("minior-red",)
     assert _keys(showdown.match("gen4/rotom-m.png")) == ("rotom-mow",)
@@ -259,7 +299,7 @@ def test_showdown_extras_are_known_not_guessed(showdown):
         assert not m.keys and m.known, path
     # Misnamed sprites of real Pokémon are bonus art, not extras.
     m = showdown.match("gen5ani/swepa.gif")
-    assert m.keys == ("spewpa", "spewpa-icy-snow") and m.bonus  # + its default form
+    assert m.keys == ("spewpa",) and m.bonus  # its default form is an alias (#390)
     m = showdown.match("dex/english.png")
     assert m.keys == ("grovyle",) and m.bonus
     m = showdown.match("gen5/pikachu-notaform.png")
@@ -397,6 +437,47 @@ def test_build_indexes_every_image(data):
     assert coverage(conn)[487] == [ICON, HOME, ARTWORK]
 
 
+def test_build_files_default_form_files_under_the_pokemon(data):
+    # #390: aliases stay in pokemon_key (so their names still resolve) but no
+    # file is keyed to one.
+    _publish(data, "pokeapi", {
+        "sprites/pokemon/other/home/201.png": png(512, 512, b"u"),
+        "sprites/pokemon/other/home/201-a.png": png(512, 512, b"v"),
+        "sprites/pokemon/other/official-artwork/716.png": png(475, 475, b"w"),
+        "sprites/pokemon/other/home/716-neutral.png": png(512, 512, b"x"),
+    }, revision="r2")
+    build_index(data, log=_quiet)
+    conn = connect(index_path(data.data_dir))
+    keys = dict(conn.execute(
+        "SELECT a.path, group_concat(k.pokemon_key) FROM asset a JOIN asset_key k ON k.asset_id = a.id"
+        " WHERE a.source_id = 'pokeapi' GROUP BY a.path").fetchall())
+    assert keys == {
+        "sprites/pokemon/other/home/201.png": "unown",
+        "sprites/pokemon/other/home/201-a.png": "unown",
+        "sprites/pokemon/other/official-artwork/716.png": "xerneas",
+        "sprites/pokemon/other/home/716-neutral.png": "xerneas-neutral",
+    }
+    aliases = dict(conn.execute(
+        "SELECT key, alias_of FROM pokemon_key WHERE key IN"
+        " ('unown-a', 'shellos-west', 'xerneas-active', 'xerneas-neutral', 'unown')").fetchall())
+    assert aliases == {"unown-a": "unown", "shellos-west": "shellos", "xerneas-active": "xerneas",
+                       "xerneas-neutral": None, "unown": None}
+
+
+def test_build_reads_single_form_pokemon_from_the_registry(data, tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "pokemon_registry.json").write_text('{"noCosmeticFormsPokemon": ["mothim"]}')
+    _publish(data, "pokeapi", {"sprites/pokemon/414-sandy.png": png(96, 96, b"m")}, revision="r3")
+    build_index(data.model_copy(update={"shared_dir": shared}), log=_quiet)
+    conn = connect(index_path(data.data_dir))
+    assert [tuple(r) for r in conn.execute(
+        "SELECT k.pokemon_key FROM asset a JOIN asset_key k ON k.asset_id = a.id"
+        " WHERE a.path = 'sprites/pokemon/414-sandy.png'")] == [("mothim",)]
+    assert dict(conn.execute("SELECT key, alias_of FROM pokemon_key WHERE species_id = 414").fetchall()) == {
+        "mothim": None, "mothim-plant": "mothim", "mothim-sandy": "mothim", "mothim-trash": "mothim"}
+
+
 def test_build_writes_dex_data_for_the_admin_list(data):
     build_index(data, log=_quiet)
     conn = connect(index_path(data.data_dir))
@@ -420,7 +501,7 @@ def test_build_without_dex_csvs_writes_species_only(tmp_path):
     lines = []
     build_index(s, log=lines.append)
     conn = connect(index_path(s.data_dir))
-    assert conn.execute("SELECT COUNT(*) FROM species").fetchone()[0] == 28
+    assert conn.execute("SELECT COUNT(*) FROM species").fetchone()[0] == 29
     assert conn.execute("SELECT COUNT(*) FROM pokemon_type").fetchone()[0] == 0
     assert any("no type/dex data yet" in line for line in lines)
 

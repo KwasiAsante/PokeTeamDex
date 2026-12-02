@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 from app.config import Settings
+from app.index.db import canonical_key
 from app.lookup.prefs import FIELDS, Candidate, Preferences
 
 _ASSET_COLUMNS = ("a.id, a.source_id, s.revision, a.path, a.kind, a.gen, a.game, a.style, a.shiny,"
@@ -100,6 +101,11 @@ class Chooser:
         self.conn = conn
         self.prefs = prefs
 
+    def canonical(self, key: str) -> str:
+        """``key``, or its Pokémon's key when ``key`` names the Pokémon's
+        default form (``unown-a`` → ``unown``, #390)."""
+        return canonical_key(self.conn, key)
+
     def is_key(self, key: str) -> bool:
         return self.conn.execute("SELECT 1 FROM pokemon_key WHERE key = ?", (key,)).fetchone() is not None
 
@@ -113,6 +119,7 @@ class Chooser:
         return bool(row[0])
 
     def assets(self, key: str) -> list[Asset]:
+        key = self.canonical(key)
         rows = self.conn.execute(
             f"SELECT {_ASSET_COLUMNS}, ak.match,"
             " (SELECT COUNT(*) FROM asset_key x WHERE x.asset_id = a.id) AS nkeys"
@@ -137,6 +144,7 @@ class Chooser:
                fields: Iterable[str] | None = None) -> dict[str, Choice | None]:
         """Every SpriteUrlsFull field for ``key`` at ``gen`` (None: no gen),
         or only ``fields`` (plus whatever they ``use``)."""
+        key = self.canonical(key)
         pool = [a for a in (self.assets(key) if assets is None else assets) if not a.bonus]
         species_pool: list[Asset] | None = None  # loaded on first `of: species`
         species_shas: set[str] | None = None  # loaded on first `distinct`

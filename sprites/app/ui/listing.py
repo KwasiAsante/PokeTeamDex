@@ -2,6 +2,10 @@
 app Pokédex's filters (generation, game, type) and sorts (dex number,
 name). Search also lists form entries, like the old search did.
 
+A Pokémon whose default form has another name is listed once, by that
+name (``unown-a``, linking to ``unown``): the default form is an alias of
+the Pokémon (#390).
+
 Everything comes from the index (``pokemon_key`` plus the dex tables from
 app/index/dex.py); about 1,600 keys, so filtering runs in Python.
 """
@@ -11,6 +15,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass, field
 
+from app.index.db import alias_labels
 from app.index.dex import GAMES, GENERATION_LABELS, game_order
 
 
@@ -36,6 +41,10 @@ class Entry:
     types: list[str]
     is_form: bool
     regional: int | None = None
+    label: str = ""  # the name shown: the default form's, for a Pokémon that has one (#390)
+
+    def __post_init__(self) -> None:
+        self.label = self.label or self.key
 
     @property
     def number(self) -> str:
@@ -81,13 +90,16 @@ def listing(conn: sqlite3.Connection, f: Filters) -> Listing:
     q = f.q.lower().lstrip("#").replace(" ", "-")
     show_forms = f.forms or bool(q)
     rows = conn.execute(
-        "SELECT key, species_id, pokemon_id, form_id, is_default, is_pokemon FROM pokemon_key").fetchall()
+        "SELECT key, species_id, pokemon_id, form_id, is_default, is_pokemon FROM pokemon_key"
+        " WHERE alias_of IS NULL").fetchall()
+    labels = alias_labels(conn)
     entries: list[Entry] = []
     for key, species_id, pokemon_id, form_id, is_default, is_pokemon in rows:
         is_form = not (is_default and is_pokemon)
         if is_form and not show_forms:
             continue
-        if q and q not in key and not (q.isdigit() and q in str(species_id)):
+        label = labels.get(key, key)
+        if q and q not in key and q not in label and not (q.isdigit() and q in str(species_id)):
             continue
         gen = gens.get(species_id)
         # A game's regional dex decides membership, so its gen filter is
@@ -101,10 +113,10 @@ def listing(conn: sqlite3.Connection, f: Filters) -> Listing:
         if f.type and f.type not in types:
             continue
         entries.append(Entry(key, species_id, gen, types, is_form,
-                             regional.get(species_id) if regional else None))
+                             regional.get(species_id) if regional else None, label))
 
     if f.sort == "name":
-        entries.sort(key=lambda e: e.key)
+        entries.sort(key=lambda e: e.label)
     else:
         entries.sort(key=lambda e: (e.regional if e.regional is not None else e.species_id,
                                     e.is_form, e.key))
@@ -115,10 +127,13 @@ def listing(conn: sqlite3.Connection, f: Filters) -> Listing:
 
 def forms_of(conn: sqlite3.Connection, key: str) -> list[dict]:
     """Every Pokémon and form of ``key``'s species: the default first, then
-    the other Pokémon (varieties), then form entries."""
+    the other Pokémon (varieties), then form entries. A Pokémon's default
+    form is the Pokémon (#390): not listed again, but its name is the label."""
+    labels = alias_labels(conn)
     rows = conn.execute(
         "SELECT o.key, o.is_default, o.is_pokemon FROM pokemon_key k"
-        " JOIN pokemon_key o ON o.species_id = k.species_id WHERE k.key = ?"
+        " JOIN pokemon_key o ON o.species_id = k.species_id WHERE k.key = ? AND o.alias_of IS NULL"
         " ORDER BY (o.is_default AND o.is_pokemon) DESC, o.is_pokemon DESC, o.pokemon_id, o.form_id, o.key",
         (key,)).fetchall()
-    return [{"key": r[0], "kind": "default" if (r[1] and r[2]) else "variety" if r[2] else "form"} for r in rows]
+    return [{"key": r[0], "label": labels.get(r[0], r[0]),
+             "kind": "default" if (r[1] and r[2]) else "variety" if r[2] else "form"} for r in rows]

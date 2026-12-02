@@ -2,7 +2,7 @@
 <section id="panel" data-key="{{ key }}" data-gen="{{ gen or '' }}"
          data-reload="/admin/pokemon/{{ key }}?{{ ('gen=' ~ gen ~ '&') if gen else '' }}{{ 'species=true' if species else '' }}">
   <header class="panel-head">
-    <h1>{{ key }}</h1>
+    <h1>{{ label }}{% if label != key %} <span class="muted small" title="Its default form is the Pokémon itself: preferences are stored under the Pokémon's key, which the backend asks for (#390).">({{ key }})</span>{% endif %}</h1>
     <nav class="tabs" aria-label="Generation">
       <a href="/admin/pokemon/{{ key }}?{{ qs_species[1:] }}" {% if not gen %}aria-current="page"{% endif %}>Pokédex</a>
       {% for g in gens %}<a href="/admin/pokemon/{{ key }}?gen={{ g }}{{ qs_species }}" {% if gen == g %}aria-current="page"{% endif %}>Gen {{ g }}</a>{% endfor %}
@@ -19,7 +19,7 @@
     <nav class="forms" id="forms" aria-label="Forms of this species">
       {% for fm in forms %}
       <a href="/admin/pokemon/{{ fm.key }}{{ ('?gen=' ~ gen) if gen }}" {% if fm.key == key %}aria-current="page"{% endif %} title="{{ fm.kind }}">
-        <img src="/admin/pokemon/{{ fm.key }}/icon" alt="" loading="lazy" class="pixel" width="40" height="30">{{ fm.key }}</a>
+        <img src="/admin/pokemon/{{ fm.key }}/icon" alt="" loading="lazy" class="pixel" width="40" height="30">{{ fm.label }}</a>
       {% endfor %}
     </nav>
     {% endif %}

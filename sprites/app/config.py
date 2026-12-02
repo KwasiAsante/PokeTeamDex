@@ -3,6 +3,16 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _default_shared_dir() -> Path:
+    """The repo's shared/ folder: copied into the image at /app/shared (and
+    mounted there by the local compose file); ../shared from a checkout."""
+    root = Path(__file__).resolve().parents[1]
+    for candidate in (root / "shared", root.parent / "shared"):
+        if candidate.is_dir():
+            return candidate
+    return root / "shared"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
@@ -10,6 +20,11 @@ class Settings(BaseSettings):
     # served at /files/<path>. In Docker this is a bind mount (SPRITES_DATA_DIR
     # on the host), so the data can move drives without touching the image.
     data_dir: Path = Path("/data")
+
+    # The repo's shared/ name data (#390): pokemon_registry.json's
+    # noCosmeticFormsPokemon, the Pokémon whose PokéAPI forms aren't real.
+    # Read at index build; missing = no such Pokémon.
+    shared_dir: Path = _default_shared_dir()
 
     # Public scheme + host the service is reached at, e.g.
     # https://sprites.poketeamdex.duckdns.org. Every public file URL is built
