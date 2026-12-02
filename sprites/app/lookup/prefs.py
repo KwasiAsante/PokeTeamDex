@@ -46,6 +46,8 @@ from typing import Any
 
 import yaml
 
+from app.index.db import aliases
+
 SLOTS = ("artwork", "home", "battle_front", "icon")
 SCOPES = ("any", "none") + tuple(str(g) for g in range(1, 10))
 
@@ -283,8 +285,29 @@ def to_doc(prefs: Preferences) -> dict[str, Any]:
 # ── database ────────────────────────────────────────────────────────────────
 
 
+def canonicalize(prefs: Preferences, aliases: dict[str, str]) -> Preferences:
+    """Move rules and pins set on an alias (``unown-a``) to its Pokémon
+    (``unown``), the key the backend asks for (#390). The Pokémon's own pin
+    for a field and gen, or own rule for a target and scope, wins."""
+    for alias, base in aliases.items():
+        own_rules = prefs.pokemon_rules.pop(alias, None)
+        if own_rules:
+            into = prefs.pokemon_rules.setdefault(base, {})
+            for target, scopes in own_rules.items():
+                for scope, cands in scopes.items():
+                    into.setdefault(target, {}).setdefault(scope, cands)
+        own_pins = prefs.pins.pop(alias, None)
+        if own_pins:
+            into_pins = prefs.pins.setdefault(base, [])
+            taken = {(p.field, p.gen) for p in into_pins}
+            into_pins.extend(p for p in own_pins if (p.field, p.gen) not in taken)
+    return prefs
+
+
 def save(conn: sqlite3.Connection, prefs: Preferences) -> None:
-    """Replace every stored preference with ``prefs``, in one transaction."""
+    """Replace every stored preference with ``prefs``, in one transaction.
+    Preferences sent for an alias are stored on its Pokémon (#390)."""
+    prefs = canonicalize(prefs, aliases(conn))
     rows = []
     for key, table in [("", prefs.rules), *prefs.pokemon_rules.items()]:
         for slot, scopes in table.items():
@@ -319,7 +342,8 @@ def load(conn: sqlite3.Connection) -> Preferences:
     for r in conn.execute("SELECT * FROM pref_pin ORDER BY pokemon_key, field, gen"):
         prefs.pins.setdefault(r["pokemon_key"], []).append(
             Pin(field=r["field"], source=r["source_id"], path=r["path"], gen=r["gen"], note=r["note"]))
-    return prefs
+    # Saved before #390 (or before the index knew its aliases).
+    return canonicalize(prefs, aliases(conn))
 
 
 def is_empty(conn: sqlite3.Connection) -> bool:

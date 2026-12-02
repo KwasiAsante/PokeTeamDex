@@ -257,8 +257,12 @@ def test_list_shows_every_species_in_dex_order(signed_in):
     assert r.status_code == 200
     assert _keys(r.text) == ["unown", "shellos", "giratina-altered", "frillish", "xerneas"]
     assert "#0201" in r.text and 't-ghost">ghost' in r.text
-    with_forms = _keys(signed_in.get("/admin/pokemon?forms=true").text)
-    assert with_forms[:3] == ["unown", "unown-a", "unown-b"] and "giratina-origin" in with_forms
+    with_forms = signed_in.get("/admin/pokemon?forms=true").text
+    # #390: a Pokémon's default form is the Pokémon, listed once under its
+    # form name: unown-a, unown-b, not unown, unown-a, unown-b.
+    assert _keys(with_forms)[:2] == ["unown", "unown-b"] and "giratina-origin" in _keys(with_forms)
+    assert "unown-a" not in _keys(with_forms) and "shellos-west" not in _keys(with_forms)
+    assert '<span class="name">unown-a' in with_forms and '<span class="name">shellos-west' in with_forms
 
 
 def test_list_filters_and_sorts(signed_in):
@@ -286,6 +290,7 @@ def test_search_lists_forms_and_matches_numbers(signed_in):
     assert _keys(signed_in.get("/admin/pokemon?q=shellos east").text) == ["shellos-east"]
     assert _keys(signed_in.get("/admin/pokemon?q=%23716").text)[0] == "xerneas"
     assert "Nothing matches" in signed_in.get("/admin/pokemon?q=zzz_%").text
+    assert _keys(signed_in.get("/admin/pokemon?q=unown-a").text) == ["unown"]  # its form name finds it
 
 
 def test_list_without_dex_data_says_how_to_get_it(signed_in, settings):
@@ -308,11 +313,18 @@ def test_icon_redirects_lazily(signed_in, client):
 
 
 def test_forms_bar_links_every_form_of_the_species(signed_in):
-    html = signed_in.get("/admin/pokemon/xerneas-active?gen=6").text
+    html = signed_in.get("/admin/pokemon/xerneas?gen=6").text
     forms = html[html.index('<nav class="forms"'):html.index("</nav>", html.index('<nav class="forms"'))]
-    assert forms.index('/admin/pokemon/xerneas?gen=6"') < forms.index("/admin/pokemon/xerneas-active?gen=6")
-    assert 'href="/admin/pokemon/xerneas-active?gen=6" aria-current="page"' in forms
-    assert "xerneas-neutral" in forms
+    # #390: Xerneas is listed once, by its default form's name (Active).
+    assert 'href="/admin/pokemon/xerneas?gen=6" aria-current="page"' in forms
+    assert forms.index("xerneas-active") < forms.index("/admin/pokemon/xerneas-neutral?gen=6")
+    assert "/admin/pokemon/xerneas-active" not in forms
+    assert "<h1>xerneas-active" in html
+
+
+def test_an_alias_page_redirects_to_its_pokemon(signed_in):
+    r = signed_in.get("/admin/pokemon/xerneas-active?gen=6")
+    assert r.status_code in (302, 303, 307) and r.headers["location"] == "/admin/pokemon/xerneas?gen=6"
 
 
 def test_contents_link_every_field(signed_in):
@@ -329,7 +341,7 @@ def test_contents_link_every_field(signed_in):
 def test_pins_page_lists_every_pin(signed_in):
     r = signed_in.get("/admin/pins")
     assert r.status_code == 200
-    assert '<a href="/admin/pokemon/xerneas">xerneas</a>' in r.text and "716-active" in r.text
+    assert '<a href="/admin/pokemon/xerneas">xerneas-active</a>' in r.text and "716-active" in r.text  # labelled by its default form (#390)
     assert 'data-key="xerneas" data-field="home"' in r.text
     signed_in.put("/v1/admin/pokemon/shellos-east/pins/icon", headers=UI,
                   json={"source": "pokesprite", "path": "pokemon-gen8/regular/shellos-east.png", "note": "n"})
@@ -364,6 +376,6 @@ def test_filter_form_round_trips_like_a_browser(signed_in):
     assert _form_fields(page) == {"q": "", "gen": "", "type": "", "sort": "dex"}
     # The search box's htmx request includes the whole form too.
     r = signed_in.get("/admin/pokemon", params={**_form_fields(page), "q": "xern"}, headers={"HX-Request": "true"})
-    assert r.status_code == 200 and _keys(r.text) == ["xerneas", "xerneas-active", "xerneas-neutral"]
+    assert r.status_code == 200 and _keys(r.text) == ["xerneas", "xerneas-neutral"]  # xerneas-active is xerneas (#390)
     # A hand-typed bad value is ignored, not an error page.
     assert signed_in.get("/admin/pokemon?gen=12&sort=nope").status_code == 200

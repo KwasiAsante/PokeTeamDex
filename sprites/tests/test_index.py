@@ -107,12 +107,33 @@ KG = "apps/pokemon-sprite/sprites/"
 
 # ── names and resolver ──────────────────────────────────────────────────────
 
-def test_keys_widen_a_pokemon_to_its_default_form(names):
-    assert names.keys_for_pokemon(422) == ("shellos", "shellos-west")
-    assert names.keys_for_pokemon(201) == ("unown", "unown-a")
+def test_a_pokemons_default_form_is_an_alias_of_it(names):
+    # #390: Shellos and Shellos-West are one Pokémon; the backend only asks
+    # for "shellos", so every file and preference lives under that key.
+    assert names.keys_for_pokemon(422) == ("shellos",)
+    assert names.keys_for_pokemon(201) == ("unown",)
+    assert names.alias_of["shellos-west"] == "shellos"
+    assert names.alias_of["unown-a"] == "unown"
+    assert names.canonical("unown-a") == "unown"
+    assert names.canonical("unown-b") == "unown-b"
+    assert names.canonical("unown") == "unown"
+    assert names.keys_for("shellos-west") == ("shellos",)
+    assert names.keys_for("shellos-east") == ("shellos-east",)
     # Pokémon and form numbering are separate: Pokémon 10034 is a Mega.
     assert names.keys_for_pokemon(10034) == ("charizard-mega-x",)
     assert names.forms[10034].name == "burmy-sandy"
+
+
+def test_default_form_is_the_form_with_the_pokemons_id(names):
+    # PokéAPI flags xerneas-neutral (form 10132) as the default, but form 716
+    # is xerneas-active, listed first, and the app's base Xerneas is Active.
+    assert names.default_form(716).name == "xerneas-active"
+    assert names.canonical("xerneas-active") == "xerneas"
+    assert names.canonical("xerneas-neutral") == "xerneas-neutral"
+    # Varieties have no form with their own id: PokéAPI's flag decides, and
+    # their default form has their name, so it isn't an alias.
+    assert names.default_form(10034).name == "charizard-mega-x"
+    assert "charizard-mega-x" not in names.alias_of
 
 
 def test_norm_drops_separators_and_accents():
@@ -166,7 +187,7 @@ def test_form_entry_cosmetic_shellos_east(pokeapi, showdown, pokesprite, koenig)
     assert _keys(pokesprite.match("pokemon-gen8/regular/shellos-east.png")) == ("shellos-east",)
     assert _keys(koenig.match(KG + "Shellos-East.png")) == ("shellos-east",)
     # The plain file is the default (West) form.
-    assert _keys(showdown.match("gen5/shellos.png")) == ("shellos", "shellos-west")
+    assert _keys(showdown.match("gen5/shellos.png")) == ("shellos",)  # its default form is an alias (#390)
 
 
 def test_female_form_indeedee_f(pokeapi, showdown, pokesprite, koenig):
@@ -231,7 +252,7 @@ def test_pokeapi_quirks(pokeapi):
     # A Pokémon's own form name after its ID.
     assert _keys(pokeapi.match("sprites/pokemon/1007-sprinting.png")) == ("koraidon-sprinting-build",)
     m = pokeapi.match("sprites/pokemon/412-beta.png")
-    assert m.keys == ("burmy", "burmy-plant") and m.bonus
+    assert m.keys == ("burmy",) and m.bonus
     m = pokeapi.match("sprites/pokemon/egg.png")
     assert not m.keys and m.known
     m = pokeapi.match("sprites/pokemon/shiny/775-form-1.png")  # Komala, another pose
@@ -244,7 +265,7 @@ def test_showdown_folders_and_base_formes(showdown):
     assert showdown.match("ani/pikachu.gif").style == "animated-3d"
     assert showdown.match("home-shiny/pikachu.png").kind == HOME
     # Showdown's bare names are its base formes, not PokéAPI's defaults.
-    assert _keys(showdown.match("home/xerneas.png")) == ("xerneas-active",)
+    assert _keys(showdown.match("home/xerneas.png")) == ("xerneas",)  # Active = the base (#390)
     assert _keys(showdown.match("home/maushold.png")) == ("maushold-family-of-three",)
     assert _keys(showdown.match("home/minior.png")) == ("minior-red",)
     assert _keys(showdown.match("gen4/rotom-m.png")) == ("rotom-mow",)
@@ -259,7 +280,7 @@ def test_showdown_extras_are_known_not_guessed(showdown):
         assert not m.keys and m.known, path
     # Misnamed sprites of real Pokémon are bonus art, not extras.
     m = showdown.match("gen5ani/swepa.gif")
-    assert m.keys == ("spewpa", "spewpa-icy-snow") and m.bonus  # + its default form
+    assert m.keys == ("spewpa",) and m.bonus  # its default form is an alias (#390)
     m = showdown.match("dex/english.png")
     assert m.keys == ("grovyle",) and m.bonus
     m = showdown.match("gen5/pikachu-notaform.png")
@@ -395,6 +416,33 @@ def test_build_indexes_every_image(data):
     ]
     # Giratina (default Altered) has a front sprite but nothing else here.
     assert coverage(conn)[487] == [ICON, HOME, ARTWORK]
+
+
+def test_build_files_default_form_files_under_the_pokemon(data):
+    # #390: aliases stay in pokemon_key (so their names still resolve) but no
+    # file is keyed to one.
+    _publish(data, "pokeapi", {
+        "sprites/pokemon/other/home/201.png": png(512, 512, b"u"),
+        "sprites/pokemon/other/home/201-a.png": png(512, 512, b"v"),
+        "sprites/pokemon/other/official-artwork/716.png": png(475, 475, b"w"),
+        "sprites/pokemon/other/home/716-neutral.png": png(512, 512, b"x"),
+    }, revision="r2")
+    build_index(data, log=_quiet)
+    conn = connect(index_path(data.data_dir))
+    keys = dict(conn.execute(
+        "SELECT a.path, group_concat(k.pokemon_key) FROM asset a JOIN asset_key k ON k.asset_id = a.id"
+        " WHERE a.source_id = 'pokeapi' GROUP BY a.path").fetchall())
+    assert keys == {
+        "sprites/pokemon/other/home/201.png": "unown",
+        "sprites/pokemon/other/home/201-a.png": "unown",
+        "sprites/pokemon/other/official-artwork/716.png": "xerneas",
+        "sprites/pokemon/other/home/716-neutral.png": "xerneas-neutral",
+    }
+    aliases = dict(conn.execute(
+        "SELECT key, alias_of FROM pokemon_key WHERE key IN"
+        " ('unown-a', 'shellos-west', 'xerneas-active', 'xerneas-neutral', 'unown')").fetchall())
+    assert aliases == {"unown-a": "unown", "shellos-west": "shellos", "xerneas-active": "xerneas",
+                       "xerneas-neutral": None, "unown": None}
 
 
 def test_build_writes_dex_data_for_the_admin_list(data):

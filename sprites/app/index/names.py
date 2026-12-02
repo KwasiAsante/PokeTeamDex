@@ -10,6 +10,14 @@ A **key** is a PokéAPI Pokémon name (``giratina-origin``, ``indeedee-female``,
 ``xerneas-active``), the same names the app and backend use. Pokémon IDs and
 form IDs are separate numbering schemes: Pokémon 10034 is Charizard-Mega-X,
 form 10034 is Burmy-Sandy.
+
+A Pokémon's **default form** is the same Pokémon, so when its name differs
+(``unown-a``, ``burmy-plant``, ``shellos-west``; 26 species) it is an
+**alias** of the Pokémon's key (#390): files and preferences live under
+``unown``, the key the backend asks for. The default form is the one whose
+form id is the Pokémon's id; PokéAPI's ``is_default`` flag only decides for
+varieties (which have no such form), because it disagrees for Xerneas: the
+flag says Neutral, but form 716 is Active, as in the app.
 """
 
 from __future__ import annotations
@@ -70,6 +78,7 @@ class Names:
     default_pokemon: dict[int, Pokemon] = field(init=False)  # species id -> default Pokémon
     pokemon_of_species: dict[int, list[Pokemon]] = field(init=False)
     forms_of_pokemon: dict[int, list[Form]] = field(init=False)
+    alias_of: dict[str, str] = field(init=False)  # default form's name -> its Pokémon's
     by_norm: dict[str, set[str]] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -85,6 +94,11 @@ class Names:
         self.forms_of_pokemon = {}
         for f in sorted(self.forms.values(), key=lambda f: f.id):
             self.forms_of_pokemon.setdefault(f.pokemon_id, []).append(f)
+        self.alias_of = {}
+        for p in self.pokemon.values():
+            f = self.default_form(p.id)
+            if f is not None and f.name != p.name:
+                self.alias_of[f.name] = p.name
         self.by_norm = {}
         for key in self.keys():
             self.by_norm.setdefault(norm(key), set()).add(key)
@@ -97,22 +111,27 @@ class Names:
     def is_key(self, name: str) -> bool:
         return name in self.pokemon_by_name or name in self.form_by_name
 
+    def default_form(self, pokemon_id: int) -> Form | None:
+        """The form that is the Pokémon itself: the one with the Pokémon's
+        id, else (varieties) the one PokéAPI flags as default."""
+        forms = self.forms_of_pokemon.get(pokemon_id, [])
+        return (next((f for f in forms if f.id == pokemon_id), None)
+                or next((f for f in forms if f.is_default), None))
+
+    def canonical(self, key: str) -> str:
+        """``key``, or the Pokémon's key when ``key`` names its default form
+        (``unown-a`` → ``unown``)."""
+        return self.alias_of.get(key, key)
+
     def keys_for_pokemon(self, pokemon_id: int) -> tuple[str, ...]:
-        """A Pokémon's name plus its default form's name when that differs
-        (Pokémon ``shellos`` → also ``shellos-west``; ``unown`` → ``unown-a``)."""
+        """The key a Pokémon's files are filed under: its name (its default
+        form, ``shellos-west``, is an alias of it)."""
         p = self.pokemon.get(pokemon_id)
-        if p is None:
-            return ()
-        out = [p.name]
-        for f in self.forms_of_pokemon.get(pokemon_id, []):
-            if f.is_default and f.name != p.name:
-                out.append(f.name)
-        return tuple(out)
+        return (p.name,) if p else ()
 
     def keys_for(self, key: str) -> tuple[str, ...]:
-        """``key`` widened like ``keys_for_pokemon`` when it names a Pokémon."""
-        p = self.pokemon_by_name.get(key)
-        return self.keys_for_pokemon(p.id) if p else (key,) if self.is_key(key) else ()
+        """``key``'s canonical key, or () when ``key`` isn't a name."""
+        return (self.canonical(key),) if self.is_key(key) else ()
 
     def species_of(self, key: str) -> Species | None:
         p = self.pokemon_by_name.get(key)

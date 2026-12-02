@@ -40,7 +40,7 @@ from app.admin.backend import pokemon_ids
 from app.config import Settings
 from app.importers.run import resolve_names
 from app.index.build import QUEUE_STATUSES, queue_rows
-from app.index.db import connect, index_path
+from app.index.db import canonical_key, connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.prefs import FIELDS, SCOPES, TARGETS, PreferenceError, Preferences
 from app.ui.session import UI_HEADER, current_admin
@@ -89,9 +89,13 @@ def _check_target(target: str, scope: str) -> None:
         raise HTTPException(404, f"unknown scope {scope!r}: any, none or 1-9")
 
 
-def _check_key(conn: sqlite3.Connection, key: str) -> None:
+def _check_key(conn: sqlite3.Connection, key: str) -> str:
+    """The key preferences and files are stored under: ``key``, or its
+    Pokémon's key when ``key`` is the Pokémon's default form (``unown-a`` →
+    ``unown``, #390)."""
     if conn.execute("SELECT 1 FROM pokemon_key WHERE key = ?", (key,)).fetchone() is None:
         raise HTTPException(404, f"{key!r} is not a PokéAPI Pokémon or form name")
+    return canonical_key(conn, key)
 
 
 def _candidates(body: object, where: str):
@@ -166,7 +170,7 @@ def delete_rule(target: str, scope: str, request: Request,
 @router.put("/pokemon/{key}/rules/{target}/{scope}", summary="Set one Pokémon's own candidate list")
 def put_pokemon_rule(key: str, target: str, scope: str, request: Request, body: list = Body(...),
                      conn: sqlite3.Connection = Depends(index_conn)) -> dict:
-    _check_key(conn, key)
+    key = _check_key(conn, key)
     _check_target(target, scope)
     prefs = prefs_mod.load(conn)
     prefs.pokemon_rules.setdefault(key, {}).setdefault(target, {})[scope] = _candidates(
@@ -179,6 +183,7 @@ def put_pokemon_rule(key: str, target: str, scope: str, request: Request, body: 
 def delete_pokemon_rule(key: str, target: str, scope: str, request: Request,
                         conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     _check_target(target, scope)
+    key = canonical_key(conn, key)
     prefs = prefs_mod.load(conn)
     own = prefs.pokemon_rules.get(key, {})
     if scope not in own.get(target, {}):
@@ -196,7 +201,7 @@ def delete_pokemon_rule(key: str, target: str, scope: str, request: Request,
 def put_pin(key: str, field: str, request: Request, body: dict = Body(...),
             gen: int = Query(default=0, ge=0, le=9, description="0 or omitted: every gen"),
             conn: sqlite3.Connection = Depends(index_conn)) -> dict:
-    _check_key(conn, key)
+    key = _check_key(conn, key)
     if field not in FIELDS:
         raise HTTPException(404, f"{field!r} is not a SpriteUrlsFull field")
     try:
@@ -217,6 +222,7 @@ def put_pin(key: str, field: str, request: Request, body: dict = Body(...),
 def delete_pin(key: str, field: str, request: Request,
                gen: int = Query(default=0, ge=0, le=9),
                conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    key = canonical_key(conn, key)
     prefs = prefs_mod.load(conn)
     pins = prefs.pins.get(key, [])
     kept = [p for p in pins if not (p.field == field and p.gen == gen)]
@@ -268,9 +274,7 @@ def put_file_keys(request: Request, source: str, path: str, body: dict = Body(..
     raw = body.get("keys")
     if not isinstance(raw, list) or not all(isinstance(k, str) for k in raw):
         raise HTTPException(422, 'body must be {"keys": ["pokemon-or-form-name", ...]}')
-    keys = list(dict.fromkeys(k.strip().lower() for k in raw if k.strip()))
-    for key in keys:
-        _check_key(conn, key)
+    keys = list(dict.fromkeys(_check_key(conn, k.strip().lower()) for k in raw if k.strip()))
     asset_id = _asset_id(conn, source, path)
     if asset_id is None and keys:
         raise HTTPException(422, f"{source}/{path} is not in the index")

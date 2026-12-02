@@ -150,15 +150,17 @@ def _write_keys(conn, names: Names) -> None:
         default_form = next((f for f in names.forms_of_pokemon.get(p.id, [])
                              if f.is_default and f.name == p.name), None)
         rows[p.name] = [p.name, p.species_id, p.id, default_form.id if default_form else None,
-                        int(p.is_default and (default_form is None or default_form.is_default)), 1]
+                        int(p.is_default and (default_form is None or default_form.is_default)), 1, None]
     for f in names.forms.values():
         if f.name in rows:
             continue
         p = names.pokemon.get(f.pokemon_id)
         if p is None:
             continue
-        rows[f.name] = [f.name, p.species_id, p.id, f.id, int(p.is_default and f.is_default), 0]
-    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?, ?)", rows.values())
+        default = names.default_form(p.id) is f
+        rows[f.name] = [f.name, p.species_id, p.id, f.id, int(p.is_default and default), 0,
+                        names.alias_of.get(f.name)]
+    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?, ?, ?)", rows.values())
 
 
 def _index_source(conn, settings: Settings, name: str, names: Names, resolver: Resolver,
@@ -188,7 +190,8 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
         assets.append((asset_id, name, path, m.kind, m.gen, m.game, m.style, int(m.shiny),
                        int(m.female), int(m.bonus), dims[0], dims[1], sha256, size))
         if m.keys:
-            keys.extend((asset_id, k) for k in dict.fromkeys(m.keys))
+            # Never an alias: unown-a's files are unown's (#390).
+            keys.extend((asset_id, k) for k in dict.fromkeys(names.canonical(k) for k in m.keys))
             if m.bonus:
                 stats.bonus += 1
             else:
@@ -214,7 +217,7 @@ def _apply_manual(conn) -> int:
     is no longer in the queue (``queue_rows``), and removing the
     assignment puts it back without a rebuild."""
     rows = conn.execute(
-        "SELECT a.id, m.pokemon_key FROM manual_key m"
+        "SELECT a.id, COALESCE(k.alias_of, k.key) FROM manual_key m"
         " JOIN asset a ON a.source_id = m.source_id AND a.path = m.path"
         " JOIN pokemon_key k ON k.key = m.pokemon_key").fetchall()
     # OR IGNORE: a key the matcher found too stays 'auto', so removing the

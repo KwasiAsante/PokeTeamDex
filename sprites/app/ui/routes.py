@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings
-from app.index.db import connect, index_path
+from app.index.db import aliases, connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Chooser, Choice, IndexOutdated
 from app.lookup.prefs import FIELDS, SLOTS
@@ -207,6 +207,7 @@ def pins_page(request: Request) -> Response:
         return _no_index(request)
     try:
         chooser = Chooser(conn, prefs_mod.load(conn))
+        labels = {base: alias for alias, base in aliases(conn).items()}
         order = list(FIELDS)
         groups = []
         for key in sorted(chooser.prefs.pins):
@@ -215,7 +216,7 @@ def pins_page(request: Request) -> Response:
                 asset = chooser.file(p.source, p.path)
                 rows.append({"pin": p, "url": settings.file_url(asset.file) if asset else None,
                              "pixel": FIELDS[p.field][0] in PIXEL_SLOTS})
-            groups.append({"key": key, "pins": rows})
+            groups.append({"key": key, "label": labels.get(key, key), "pins": rows})
     finally:
         conn.close()
     name = "_pins.html" if request.headers.get("HX-Request") else "pins.html"
@@ -322,6 +323,10 @@ def pokemon_page(request: Request, key: str,
         if not chooser.is_key(key):
             return render(request, "message.html", status=404, title="Not found",
                           message=f"{key!r} is not a PokéAPI Pokémon or form name.")
+        base = chooser.canonical(key)
+        if base != key:  # a default form is its Pokémon's page (#390)
+            query = f"?{request.url.query}" if request.url.query else ""
+            return RedirectResponse(f"/admin/pokemon/{quote(base)}{query}", status_code=303)
         try:
             rows = browser_rows(chooser, settings, key, gen, species)
         except IndexOutdated as exc:
@@ -329,8 +334,9 @@ def pokemon_page(request: Request, key: str,
         bases = chooser._species_default(key)
         forms = forms_of(conn, key)
         pins = sorted(chooser.prefs.pins.get(key, []), key=lambda p: (list(FIELDS).index(p.field), p.gen))
+        label = next((f["label"] for f in forms if f["key"] == key), key)
     finally:
         conn.close()
     name = "_panel.html" if request.headers.get("HX-Request") else "pokemon.html"
-    return render(request, name, key=key, gen=gen, gens=GENS, species=species, bases=bases, rows=rows,
+    return render(request, name, key=key, label=label, gen=gen, gens=GENS, species=species, bases=bases, rows=rows,
                   pins=pins, forms=forms, slot_labels=SLOT_LABELS, slots=SLOTS, pixel_slots=PIXEL_SLOTS)

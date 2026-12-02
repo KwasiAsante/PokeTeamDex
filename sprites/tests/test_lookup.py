@@ -38,6 +38,9 @@ KEYS = [
     ("unown", 201, 1, 1), ("unown-a", 201, 0, 1), ("unown-b", 201, 0, 0),
     ("xerneas", 716, 1, 1), ("xerneas-active", 716, 0, 0), ("xerneas-neutral", 716, 0, 0),
 ]
+# A Pokémon's default form is an alias of its key (#390): no file is keyed to one.
+ALIASES = {"shellos-west": "shellos", "frillish-male": "frillish", "unown-a": "unown",
+           "xerneas-active": "xerneas"}
 
 
 def _a(source, path, kind, keys, *, gen=None, game=None, style="", shiny=0, female=0, bonus=0):
@@ -64,20 +67,20 @@ ASSETS = [
     _a("showdown", "home/shellos-east.png", "home", ["shellos-east"]),
     _a("pokesprite", "pokemon-gen8/regular/shellos-east.png", "icon", ["shellos-east"], style="gen8"),
     # Frillish: the female HOME render is filed under the species with a flag
-    _a("pokeapi", P + "other/home/592.png", "home", ["frillish", "frillish-male"]),
-    _a("pokeapi", P + "other/home/female/592.png", "home", ["frillish", "frillish-male"], female=1),
-    _a("pokesprite", "pokemon-gen8/regular/frillish.png", "icon", ["frillish", "frillish-male"], style="gen8"),
+    _a("pokeapi", P + "other/home/592.png", "home", ["frillish"]),
+    _a("pokeapi", P + "other/home/female/592.png", "home", ["frillish"], female=1),
+    _a("pokesprite", "pokemon-gen8/regular/frillish.png", "icon", ["frillish"], style="gen8"),
     _a("pokesprite", "pokemon-gen8/regular/female/frillish.png", "icon", ["frillish-female"],
        style="gen8", female=1),
     _a("pokeapi", P + "versions/generation-viii/sword-shield/icons/female/592.png", "icon",
-       ["frillish", "frillish-male"], game="sword-shield", female=1),
+       ["frillish"], game="sword-shield", female=1),
     # Unown and Xerneas: what the seed's pins point at
-    _a("pokeapi", P + "other/home/201.png", "home", ["unown", "unown-a"]),
-    _a("pokeapi", P + "other/home/201-a.png", "home", ["unown-a"]),
-    _a("pokeapi", P + "other/home/shiny/201-a.png", "home", ["unown-a"], shiny=1),
-    _a("pokeapi", P + "other/home/716.png", "home", ["xerneas", "xerneas-neutral"]),
+    _a("pokeapi", P + "other/home/201.png", "home", ["unown"]),
+    _a("pokeapi", P + "other/home/201-a.png", "home", ["unown"]),
+    _a("pokeapi", P + "other/home/shiny/201-a.png", "home", ["unown"], shiny=1),
+    _a("pokeapi", P + "other/home/716.png", "home", ["xerneas"]),
     _a("pokeapi", P + "other/home/716-neutral.png", "home", ["xerneas-neutral"]),
-    _a("pokeapi", P + "other/home/716-active.png", "home", ["xerneas-active"]),
+    _a("pokeapi", P + "other/home/716-active.png", "home", ["xerneas"]),
 ]
 
 RULES_YAML = """
@@ -125,8 +128,8 @@ def build_index(data_dir: Path, *, assets=ASSETS, keys=KEYS) -> Path:
     conn = connect(path)
     for source, rev in REV.items():
         conn.execute("INSERT INTO source VALUES (?, ?, 'x', 'now', 0, 0)", (source, rev))
-    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, NULL, NULL, ?, ?)",
-                     [(k, sp, default, is_pokemon) for k, sp, is_pokemon, default in keys])
+    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, NULL, NULL, ?, ?, ?)",
+                     [(k, sp, default, is_pokemon, ALIASES.get(k)) for k, sp, is_pokemon, default in keys])
     for i, a in enumerate(assets, start=1):
         conn.execute("INSERT INTO asset VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 68, 56, ?, 1)",
                      (i, a["source"], a["path"], a["kind"], a["gen"], a["game"], a["style"],
@@ -231,6 +234,42 @@ def test_seed_pins_unown_artwork_to_its_form_a_home_render(data):
         "pin", P + "other/home/201-a.png")
     assert (choices["official_artwork_shiny"].why, choices["official_artwork_shiny"].asset.path) == (
         "pin", P + "other/home/shiny/201-a.png")
+
+
+def test_an_alias_resolves_like_its_pokemon(chooser):
+    # #390: unown-a is Unown itself; asking for either gives the same answer.
+    assert chooser.is_key("unown-a")
+    assert chooser.canonical("unown-a") == "unown" and chooser.canonical("unown-b") == "unown-b"
+    assert chooser.choose("unown-a", None) == chooser.choose("unown", None)
+    assert chooser.assets("shellos-west") == chooser.assets("shellos")
+
+
+def test_preferences_on_an_alias_move_to_its_pokemon(data):
+    conn = connect(index_path(data.data_dir))
+    prefs_mod.save(conn, from_yaml(f"""
+version: 1
+pokemon:
+  unown:
+    pins:
+    - {{field: home, source: pokeapi, path: {P}other/home/201.png}}
+  unown-a:
+    pins:
+    - {{field: home, source: pokeapi, path: {P}other/home/201-a.png}}
+    - {{field: home_shiny, source: pokeapi, path: {P}other/home/shiny/201-a.png}}
+  shellos-west:
+    rules:
+      home:
+        any:
+        - {{source: showdown}}
+"""))
+    loaded = prefs_mod.load(conn)
+    # The Pokémon's own pin wins over its alias's for the same field and gen.
+    assert {(p.field, p.path) for p in loaded.pins["unown"]} == {
+        ("home", P + "other/home/201.png"), ("home_shiny", P + "other/home/shiny/201-a.png")}
+    assert loaded.pokemon_rules["shellos"]["home"]["any"] == [Candidate(source="showdown")]
+    assert "unown-a" not in loaded.pins and "shellos-west" not in loaded.pokemon_rules
+    assert conn.execute("SELECT COUNT(*) FROM pref_pin WHERE pokemon_key = 'unown-a'").fetchone()[0] == 0
+    conn.close()
 
 
 def test_gen_specific_pin_beats_every_gen_pin():
@@ -398,6 +437,31 @@ def test_schema_1_index_is_migrated(tmp_path):
     assert prefs_mod.is_empty(conn)
 
 
+def test_schema_4_index_gets_its_aliases_without_a_rebuild(tmp_path):
+    # #390: an index built before aliases learns them from its own rows (a
+    # form row whose form id is its Pokémon's id), and the files keyed to an
+    # alias move to the Pokémon's key.
+    path = index_path(tmp_path)
+    old = connect(path)
+    old.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
+    old.execute("ALTER TABLE pokemon_key DROP COLUMN alias_of")
+    old.executemany("INSERT INTO pokemon_key VALUES (?, 201, 201, ?, ?, ?)", [
+        ("unown", None, 1, 1), ("unown-a", 201, 1, 0), ("unown-b", 10001, 0, 0)])
+    old.execute("INSERT INTO source VALUES ('pokeapi', 'r', 'x', 'now', 0, 0)")
+    old.executemany("INSERT INTO asset VALUES (?, 'pokeapi', ?, 'home', NULL, NULL, '', 0, 0, 0, 1, 1, ?, 1)",
+                    [(1, "home/201.png", "a"), (2, "home/201-a.png", "b"), (3, "home/201-b.png", "c")])
+    old.executemany("INSERT INTO asset_key VALUES (?, ?, 'auto')",
+                    [(1, "unown"), (1, "unown-a"), (2, "unown-a"), (3, "unown-b")])
+    old.close()
+
+    conn = connect(path)
+    assert conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == str(SCHEMA_VERSION)
+    assert dict(conn.execute("SELECT key, alias_of FROM pokemon_key").fetchall()) == {
+        "unown": None, "unown-a": "unown", "unown-b": None}
+    assert sorted(tuple(r) for r in conn.execute("SELECT asset_id, pokemon_key FROM asset_key")) == [
+        (1, "unown"), (2, "unown"), (3, "unown-b")]
+
+
 # ── API ──────────────────────────────────────────────────────────────────────
 
 
@@ -419,6 +483,11 @@ def test_resolved_endpoint(api):
     assert body["sprite_urls"]["official_artwork"] is None
     assert len(body["sprite_urls"]) == 16
     assert body["why"]["game_front"] == "battle_front.5[0]"
+
+
+def test_resolved_endpoint_for_an_alias(api):
+    assert (api.get("/v1/pokemon/unown-a/resolved").json()["sprite_urls"]
+            == api.get("/v1/pokemon/unown/resolved").json()["sprite_urls"])
 
 
 def test_resolved_errors(api):

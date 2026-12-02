@@ -3,7 +3,7 @@
   {% if not groups %}<p>No pins yet. Open a Pokémon and click a file to pin it.</p>{% endif %}
   {% for g in groups %}
   <section class="card pins">
-    <h2><a href="/admin/pokemon/{{ g.key }}">{{ g.key }}</a></h2>
+    <h2><a href="/admin/pokemon/{{ g.key }}">{{ g.label }}</a></h2>
     <table>
       <thead><tr><th></th><th>Field</th><th>Gens</th><th>File</th><th>Note</th><th></th></tr></thead>
       <tbody>
