@@ -82,7 +82,8 @@ _GEN_SPRITE_CONFIG: dict[int, tuple[str, str, str, str]] = {
     3: ("generation-iii/emerald",                  "",            "png", "shiny"),
     4: ("generation-iv/heartgold-soulsilver",      "",            "png", "shiny"),
     5: ("generation-v/black-white",                "animated",    "gif", "animated/shiny"),
-    6: ("generation-vi/omegaruby-alphasapphire",   "",            "png", "shiny"),
+    # PokéAPI renamed the ORAS folder and response key (was omegaruby-alphasapphire, #375)
+    6: ("generation-vi/omega-ruby-alpha-sapphire", "",            "png", "shiny"),
     7: ("generation-vii/ultra-sun-ultra-moon",     "",            "png", "shiny"),
     # gen 8 has no versioned sprite directories in the PokeAPI repo — Showdown fallback
     9: ("generation-ix/scarlet-violet",            "",            "png", ""),          # no shiny dir in gen 9 repo
@@ -211,7 +212,8 @@ def _build_pokeapi_sprite_url(
 
     sprite_id is either a numeric ID string ("10034") for varieties or
     an ID-suffix string ("201-b") for cosmetic forms.
-    Returns None for gen 6+ (no versioned sprites) or gen 1 shiny (no shinies).
+    Returns None for gens without a versioned folder (gen 8), gen 1 and
+    gen 9 shinies (no shiny folder) and female sprites before gen 4.
     """
     if gen not in _GEN_SPRITE_CONFIG:
         return None
@@ -246,7 +248,9 @@ def _build_showdown_sprite_url(
             return f"{_SHOWDOWN_CDN}/{shiny_dir}/{ps_name}.png"
         return f"{_SHOWDOWN_CDN}/{gen_dir}/{ps_name}.png"
     elif gen == 6:
-        dir_name = "gen6-shiny" if shiny else "gen6"
+        # Showdown has gen6/ but no gen6-shiny/ (404, #369): shinies use the
+        # model sprites, like gen 7+.
+        dir_name = "dex-shiny" if shiny else "gen6"
         return f"{_SHOWDOWN_CDN}/{dir_name}/{ps_name}.png"
     else:
         dir_name = "dex-shiny" if shiny else "dex"

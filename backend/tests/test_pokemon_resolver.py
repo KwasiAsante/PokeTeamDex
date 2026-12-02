@@ -658,9 +658,24 @@ class TestBuildPokeapiSpriteUrl:
         assert "201-b.gif" in url
 
     def test_gen6_returns_oras_url(self):
-        url = _build_pokeapi_sprite_url("6", 6)
-        assert url is not None
-        assert "generation-vi/omegaruby-alphasapphire/6.png" in url
+        # PokéAPI renamed the folder from omegaruby-alphasapphire (#375).
+        oras = "sprites/pokemon/versions/generation-vi/omega-ruby-alpha-sapphire"
+        assert _build_pokeapi_sprite_url("6", 6).endswith(f"{oras}/6.png")
+        assert _build_pokeapi_sprite_url("6", 6, shiny=True).endswith(f"{oras}/shiny/6.png")
+        assert _build_pokeapi_sprite_url("3", 6, female=True).endswith(f"{oras}/female/3.png")
+        assert _build_pokeapi_sprite_url("3", 6, shiny=True, female=True).endswith(
+            f"{oras}/shiny/female/3.png")
+
+    def test_gen6_reads_the_oras_key_of_the_pokeapi_response(self):
+        """The /pokemon response's generation-vi key was renamed too: its
+        URLs are used as given, so a gen-6 sprite PokéAPI lists is never
+        rebuilt from the config (#375)."""
+        listed = "https://example.test/oras/3.png"
+        sprites = {"versions": {"generation-vi": {"omega-ruby-alpha-sapphire": {
+            "front_default": listed, "front_shiny": None}}}}
+        urls = _make_service()._build_variety_sprite_urls(sprites, "venusaur", 3, 6)
+        assert urls.game_front == listed
+        assert "omega-ruby-alpha-sapphire/shiny/3.png" in urls.game_front_shiny
 
     def test_gen9_returns_scarlet_violet_url(self):
         url = _build_pokeapi_sprite_url("6", 9)
@@ -688,6 +703,11 @@ class TestBuildShowdownSpriteUrl:
     def test_gen6(self):
         url = _build_showdown_sprite_url("charizard", 6)
         assert "gen6/charizard.png" in url
+
+    def test_gen6_shiny_uses_dex_shiny(self):
+        # Showdown has no gen6-shiny/ folder (404, #369).
+        url = _build_showdown_sprite_url("charizard", 6, shiny=True)
+        assert url.endswith("/dex-shiny/charizard.png")
 
     def test_gen9_uses_dex(self):
         url = _build_showdown_sprite_url("charizard", 9)

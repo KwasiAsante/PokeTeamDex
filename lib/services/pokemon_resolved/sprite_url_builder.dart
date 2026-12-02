@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:poke_team_dex/services/pokemon_resolved/models.dart';
 
 /// Mirrors the backend's `pokemon_resolver.py` sprite-URL construction
@@ -43,7 +44,8 @@ const Map<int, (String, String, String, String)> _kGenSpriteConfig = {
   3: ('generation-iii/emerald', '', 'png', 'shiny'),
   4: ('generation-iv/heartgold-soulsilver', '', 'png', 'shiny'),
   5: ('generation-v/black-white', 'animated', 'gif', 'animated/shiny'),
-  6: ('generation-vi/omegaruby-alphasapphire', '', 'png', 'shiny'),
+  // PokéAPI renamed the ORAS folder and response key (was omegaruby-alphasapphire, #375).
+  6: ('generation-vi/omega-ruby-alpha-sapphire', '', 'png', 'shiny'),
   7: ('generation-vii/ultra-sun-ultra-moon', '', 'png', 'shiny'),
   // gen 8 has no versioned sprite directories — Showdown fallback only.
   9: ('generation-ix/scarlet-violet', '', 'png', ''),
@@ -109,7 +111,8 @@ String? _buildPokeApiSpriteUrl(
 }
 
 /// Mirrors the backend's `_build_showdown_sprite_url`.
-String? _buildShowdownSpriteUrl(String psName, int gen, {bool shiny = false}) {
+@visibleForTesting
+String? buildShowdownSpriteUrl(String psName, int gen, {bool shiny = false}) {
   if (shiny && gen == 1) return null;
   if (gen <= 5) {
     final genDir = _kShowdownGenDirs[gen] ?? 'dex';
@@ -119,7 +122,9 @@ String? _buildShowdownSpriteUrl(String psName, int gen, {bool shiny = false}) {
     }
     return '$_kShowdownCdn/$genDir/$psName.png';
   } else if (gen == 6) {
-    final dirName = shiny ? 'gen6-shiny' : 'gen6';
+    // Showdown has gen6/ but no gen6-shiny/ (404, #369): shinies use the
+    // model sprites, like gen 7+.
+    final dirName = shiny ? 'dex-shiny' : 'gen6';
     return '$_kShowdownCdn/$dirName/$psName.png';
   } else {
     final dirName = shiny ? 'dex-shiny' : 'dex';
@@ -366,10 +371,10 @@ SpriteUrlsFull buildVarietySpriteUrls({
     final pool = subdir.isNotEmpty ? (_asMap(versionedMap[subdir]) ?? {}) : versionedMap;
     gameFront = pool['front_default'] as String? ??
         _buildPokeApiSpriteUrl(spriteId, gen) ??
-        _buildShowdownSpriteUrl(psName, gen);
+        buildShowdownSpriteUrl(psName, gen);
     gameFrontShiny = pool['front_shiny'] as String? ??
         _buildPokeApiSpriteUrl(spriteId, gen, shiny: true) ??
-        _buildShowdownSpriteUrl(psName, gen, shiny: true);
+        buildShowdownSpriteUrl(psName, gen, shiny: true);
     gameFrontFemale = pool['front_female'] as String? ??
         _buildPokeApiSpriteUrl(spriteId, gen, female: true);
     gameFrontFemaleShiny = pool['front_shiny_female'] as String? ??
@@ -530,9 +535,9 @@ SpriteUrlsFull buildFormSpriteUrls({
   // crystal/animated/201-a.gif is correct even for the default/A form.
   // Showdown fallback uses homePsName (base name for default form).
   final gameFront =
-      _buildPokeApiSpriteUrl(spriteId, gen) ?? _buildShowdownSpriteUrl(homePsName, gen);
+      _buildPokeApiSpriteUrl(spriteId, gen) ?? buildShowdownSpriteUrl(homePsName, gen);
   final gameFrontShiny = _buildPokeApiSpriteUrl(spriteId, gen, shiny: true) ??
-      _buildShowdownSpriteUrl(homePsName, gen, shiny: true);
+      buildShowdownSpriteUrl(homePsName, gen, shiny: true);
 
   // Prefer PokeAPI CDN (no CORS on web). Fall back to Showdown (works on
   // mobile/desktop but blocked by CORS policy in browsers).

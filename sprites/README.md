@@ -281,7 +281,7 @@ python -m app.lookup snapshot [-v]                       # compare with the back
 |---|---|---|
 | same | 9,326 | Same file; only the host differs |
 | pinned | 28 | The Unown and Xerneas fixes |
-| broken | 855 | The backend's URL is a 404 today. Mostly Gen 6 (it builds `omegaruby-alphasapphire/`, upstream renamed it `omega-ruby-alpha-sapphire/`, #375), plus versioned sprites guessed for forms that don't have them. The chooser returns the real file or nothing. |
+| broken | 855 | The backend's URL was a 404 when captured. Mostly Gen 6 (it built `omegaruby-alphasapphire/`, upstream renamed it `omega-ruby-alpha-sapphire/`; its fallback builders use the new name since #375), plus versioned sprites guessed for forms that don't have them. The chooser returns the real file or nothing. |
 | otherform | 35 | The backend's file is indexed under another form. Mostly box icons the games share (Urshifu-Rapid-Strike uses the base icon; PokéAPI's own icons for it are byte-identical), so the picture doesn't change; the chooser uses the file indexed under the key. Mimikyu-Busted, its Totem and Urshifu-Rapid-Strike change on purpose: koenig's icons for their own look instead of the base form's (`distinct`). Also male forms the box-icon map gives a female icon. |
 | filled | 405 | The backend had nothing; the chooser has a file under this exact key (Unown and Vivillon forms' shiny artwork, Pikachu caps' Showdown HOME renders) |
 | fallback | 20 | Ogerpon's female fields: the backend copied the regular file there; the chooser leaves them empty and the app falls back to the same regular file |
