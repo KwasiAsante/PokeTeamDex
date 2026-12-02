@@ -619,6 +619,31 @@ class KoenigMatcher:
         return m
 
 
+class CustomMatcher:
+    """custom (#392): ``<key>/<kind>[-shiny][-female][-genN][--label].<ext>``,
+    see app/importers/custom_import.py. The folder names the Pokémon, so
+    nothing is guessed; an alias is its Pokémon (#390)."""
+
+    def __init__(self, names: Names):
+        self.names = names
+
+    def match(self, path: str) -> Match | None:
+        from app.importers.custom_import import parse_name  # the importer owns the naming
+
+        key, _, name = path.partition("/")
+        if not name or "/" in name:
+            return None
+        parsed = parse_name(name)
+        if parsed is None:
+            return Match(kind="artwork", reason=f"can't read the file name {name!r}: "
+                                                "<kind>[-shiny][-female][-genN][--label].png|gif|webp", guess=key)
+        if not self.names.is_key(key):
+            return Match(kind=parsed.kind, gen=parsed.gen, style=parsed.style, shiny=parsed.shiny,
+                         female=parsed.female, reason=f"{key!r} is not a PokéAPI Pokémon or form name")
+        return Match(kind=parsed.kind, gen=parsed.gen, style=parsed.style, shiny=parsed.shiny,
+                     female=parsed.female, keys=(self.names.canonical(key),))
+
+
 def matcher_for(source: str, names: Names, resolver: Resolver, root: Path):
     if source == "pokeapi":
         return PokeApiMatcher(names, resolver, root)
@@ -628,4 +653,6 @@ def matcher_for(source: str, names: Names, resolver: Resolver, root: Path):
         return BoxIconMatcher(names, resolver, root, source)
     if source == "koenig":
         return KoenigMatcher(names, resolver, root)
+    if source == "custom":
+        return CustomMatcher(names)
     return None

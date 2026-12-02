@@ -19,7 +19,7 @@ from fastapi.responses import Response
 from app.config import Settings
 from app.importers import history
 from app.importers.revisions import Diff, RevisionInfo, RevisionStore, diff_manifests
-from app.importers.sources import GitSource, load_sources
+from app.importers.sources import CustomSource, GitSource, load_sources
 from app.index.build import QUEUE_STATUSES, queue
 from app.ui.defaults import cached
 from app.ui.routes import PIXEL_SLOTS, _login_redirect, _no_index, _NoIndex, _open, _settings, render
@@ -87,6 +87,8 @@ class SourceView:
 def _upstream(source) -> str:
     if isinstance(source, GitSource):
         return f"{source.repo} @ {source.ref}"
+    if isinstance(source, CustomSource):
+        return "<DATA_DIR>/custom/: uploads and files dropped there (#392)"
     return getattr(source, "base_url", "") or "Pokémon Showdown"
 
 

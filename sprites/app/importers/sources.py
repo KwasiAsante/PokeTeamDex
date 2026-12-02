@@ -103,7 +103,17 @@ class ShowdownSource:
         return f"{self.base_url.rstrip('/')}/{folder}/"
 
 
-Source = GitSource | ShowdownSource
+@dataclass(frozen=True)
+class CustomSource:
+    """Hand-picked files in <DATA_DIR>/custom/ (#392): uploaded through the
+    admin UI or dropped there; see app/importers/custom_import.py."""
+
+    name: str
+    enabled: bool = True
+    description: str = ""
+
+
+Source = GitSource | ShowdownSource | CustomSource
 
 
 def _matches(path: str, prefix: str) -> bool:
@@ -209,6 +219,10 @@ DEFAULT_SOURCES: dict[str, Source] = {
             folders=SHOWDOWN_FOLDERS,
             description="Pokémon Showdown: battle sprites per gen, animated, dex and HOME renders",
         ),
+        CustomSource(
+            name="custom",
+            description="Hand-picked art (uploads and <DATA_DIR>/custom/), used only where a pin or rule names it",
+        ),
     ]
 }
 
@@ -248,6 +262,12 @@ def load_sources(data_dir: Path) -> dict[str, Source]:
         if name not in sources:
             raise ValueError(f"{path}: unknown source [{name}] (known: {', '.join(sources)})")
         base = sources[name]
+        if isinstance(base, CustomSource):
+            unknown = set(values) - {"enabled"}
+            if unknown:
+                raise ValueError(f"{path}: [{name}]: only 'enabled' can be set (not {', '.join(sorted(unknown))})")
+            sources[name] = replace(base, enabled=bool(values.get("enabled", base.enabled)))
+            continue
         if isinstance(base, ShowdownSource):
             sources[name] = _apply_showdown(path, base, values)
             continue

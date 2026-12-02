@@ -19,7 +19,9 @@
   // A string body with a contentType is sent as is (the YAML editor, #391).
   async function api(method, path, body, contentType) {
     const init = { method, headers: { "X-Admin-UI": "1" }, credentials: "same-origin" };
-    if (body !== undefined) {
+    if (body instanceof FormData) {
+      init.body = body;  // a file upload: the browser sets the multipart Content-Type
+    } else if (body !== undefined) {
       init.headers["Content-Type"] = contentType || "application/json";
       init.body = contentType ? body : JSON.stringify(body);
     }
@@ -544,6 +546,104 @@
       } catch (err) {
         toast("Couldn't restore: " + err.message, true);
       }
+    }
+  });
+})();
+
+// ── Custom art (#392): upload, credits, delete ──
+(function () {
+  const { api, toast, reloadPanel, flushNote } = window.spriteAdmin;
+  const dialog = document.getElementById("upload-dialog");
+
+  // "Upload your own…" on a Pokémon's field: the dialog, prefilled.
+  document.addEventListener("click", (event) => {
+    const open = event.target.closest("button.upload-custom");
+    if (open && dialog) {
+      const form = dialog.querySelector("form");
+      form.reset();
+      form.elements.kind.value = open.dataset.kind;
+      form.elements.shiny.value = open.dataset.shiny === "1" ? "true" : "false";
+      form.elements.female.value = open.dataset.female === "1" ? "true" : "false";
+      form.elements.pin_field.value = open.dataset.field;
+      document.getElementById("upload-for").textContent = open.dataset.field;
+      form.querySelector('[data-role="error"]').hidden = true;
+      dialog.showModal();
+      return;
+    }
+    if (event.target.closest("button.close-upload") && dialog) dialog.close();
+  });
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("form.custom-upload");
+    if (!form) return;
+    event.preventDefault();
+    const error = form.querySelector('[data-role="error"]');
+    const button = form.querySelector('button[type="submit"]');
+    const data = new FormData(form);
+    // Checkboxes and the prefilled hidden fields → the API's booleans.
+    for (const name of ["shiny", "female"]) {
+      const input = form.elements[name];
+      data.set(name, input.type === "checkbox" ? String(input.checked) : (input.value || "false"));
+    }
+    const pin = form.elements.pin && form.elements.pin.checked;
+    data.delete("pin");
+    if (!form.elements.pin_field) {
+      // The Custom art tab: the field follows from the kind and variant.
+      const prefix = { artwork: "official_artwork", home: "home", battle_front: "game_front", icon: "icon" }[data.get("kind")];
+      if (pin) data.set("pin_field", prefix + (data.get("female") === "true" ? "_female" : "") +
+                                     (data.get("shiny") === "true" ? "_shiny" : ""));
+      if (pin && data.get("gen")) data.set("pin_gen", data.get("gen"));
+    } else if (!pin) {
+      data.delete("pin_field");
+    }
+    if (!data.get("gen")) data.delete("gen");
+    error.hidden = true;
+    button.disabled = true;
+    button.textContent = "Uploading and indexing…";
+    try {
+      const result = await api("POST", "/v1/admin/custom", data);
+      if (dialog && dialog.open) dialog.close();
+      toast("Uploaded " + result.path + (result.pinned ? " and pinned it to " + result.pinned : "") + "." + flushNote(result));
+      form.reset();
+      await reloadPanel();
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Upload";
+    }
+  });
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("form.credit-form");
+    if (!form) return;
+    event.preventDefault();
+    const body = Object.fromEntries(["artist", "link", "note"].map((k) => [k, form.elements[k].value.trim()]));
+    try {
+      await api("PUT", "/v1/admin/custom/credit?path=" + encodeURIComponent(form.dataset.path), body);
+      toast("Saved the credit.");
+      await reloadPanel();
+    } catch (err) {
+      toast("Couldn't save the credit: " + err.message, true);
+    }
+  });
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("button.delete-custom");
+    if (!button) return;
+    const pins = Number(button.dataset.pins) || 0;
+    const what = button.dataset.path;
+    if (!confirm("Delete custom/" + what + "?" + (pins ? " It's pinned in " + pins + (pins === 1 ? " place" : " places") +
+      "; those pins are removed and the defaults apply again." : ""))) return;
+    button.disabled = true;
+    try {
+      const result = await api("DELETE", "/v1/admin/custom?path=" + encodeURIComponent(what));
+      toast("Deleted " + what + "." + flushNote(result));
+      await reloadPanel();
+    } catch (err) {
+      toast("Couldn't delete: " + err.message, true);
+      button.disabled = false;
     }
   });
 })();

@@ -15,6 +15,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/importers/sources.py` | Every source: git repos, refs and folder rules; Showdown folders; `sources.toml` overrides |
 | `app/importers/git_import.py` | Sparse, shallow, blob-less clone per source → publish a revision |
 | `app/importers/showdown_import.py` | Showdown folder listings → incremental HTTP mirror → publish a revision |
+| `app/importers/custom_import.py` | The `custom` source (#392): `<DATA_DIR>/custom/` → publish a revision; file names, credits, uploads |
 | `app/importers/revisions.py` | Revision folders, manifests, diffs, hard-linking, prune (shared by all importers) |
 | `app/importers/common.py` | Import errors and results, the per-source lock, revision pruning |
 | `app/importers/__main__.py` | CLI: `import`, `status`, `prune` |
@@ -77,9 +78,10 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 | `/admin/pokemon/{key}/rules/{target}/{scope}` | The rule editor for one Pokémon's own list (#391): it replaces the global list of that target and scope for this Pokémon; Restore loads `preferences.yaml`'s own list for it, if any. An alias edits its Pokémon's (#390) |
 | `/admin/pokemon/{key}/icon` | Redirects to the key's Pokédex icon, so list rows load their icons as they scroll into view |
 | `/admin/pins` | Every pin, by Pokémon, with its file, gens and note; Unpin from here too |
-| `/admin/preferences` | The **Preferences** hub (#391), one top-bar link with four tabs: Defaults, Pokémon overrides, Advanced rules, YAML. Opens Defaults. **Every save previews first:** a dialog lists each Pokémon/form whose image the change would affect, before → after, grouped by field (`POST /v1/admin/preferences/preview`); Save applies it, Cancel leaves everything as it was |
+| `/admin/preferences` | The **Preferences** hub (#391), one top-bar link with five tabs: Defaults, Pokémon overrides, Custom art, Advanced rules, YAML. Opens Defaults. **Every save previews first:** a dialog lists each Pokémon/form whose image the change would affect, before → after, grouped by field (`POST /v1/admin/preferences/preview`); Save applies it, Cancel leaves everything as it was |
 | `/admin/defaults?tab=&sample=` | *Defaults tab.* Global defaults. Tabs: Every tab (scope `any`), Pokédex (`none`), Gen 1–9. Per field: what it uses, a preview for a sample Pokémon (global rules only), **Change** and, once picked, **Reset** |
 | `/admin/defaults/options?field=&tab=` | Every source/style with files for the field (a gen tab: that gen's battle sprites), with a sample image and how many Pokémon/forms it covers. Click one to pick it |
+| `/admin/preferences/custom` | *Custom art tab* (#392): every custom file with its image, credit (artist, link, note), what it fills and the pins that use it, or why it isn't indexed. **Upload** (Pokémon, kind, gen, shiny/female, file, credit; "Pin it now"), **Edit credit**, **Delete** (removes its pins too, after a confirm) |
 | `/admin/preferences/overrides` | *Pokémon overrides tab* (#391): every Pokémon with its own pins or rules, as images. Each pin shows the file it pins, with its note, **Change** (that field on the Pokémon page) and **Unpin**; each own rule shows the files it gives the Pokémon, with **Edit**. **Find a Pokémon** to add one |
 | `/admin/rules`, `/admin/rules/{target}/{scope}` | *Advanced rules tab.* Every global rule list (changed from `preferences.yaml` marked), and an editor for one list: drag or ↑↓ to reorder, add, remove, every candidate option; Save, Restore `preferences.yaml`'s, Delete |
 | `/admin/preferences/yaml` | *YAML tab.* Every rule and pin as YAML (#391): edit and Save (`PUT /v1/admin/preferences/export`; a parse error is shown and nothing changes; names that aren't Pokémon and pins to files that aren't indexed are saved but listed), Download, Revert unsaved changes, Restore `preferences.yaml` (after a confirm). Comments aren't kept |
@@ -93,6 +95,10 @@ Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flu
 | Route | Description |
 |-------|-------------|
 | `GET /v1/admin/preferences` | The stored preferences, in the YAML document's structure |
+| `GET /v1/admin/custom` | Every custom file (#392): path, Pokémon, kind and variant, the field it fills, indexed or why not, URL, credit, the pins that use it |
+| `POST /v1/admin/custom` | Upload (multipart: `file`, `key`, `kind`, `shiny`, `female`, `gen`, `style`, `artist` (required), `link`, `note`, optional `pin_field`/`pin_gen`): saves it under its name (replacing the same kind and variant), imports `custom`, rebuilds the index, and pins it when asked. 422 for a missing artist, an unknown kind, a gen on a non-battle sprite, or a file that isn't a PNG/GIF/WebP; 404 for an unknown Pokémon; 413 over 20 MB |
+| `PUT /v1/admin/custom/credit?path=` | Replace a file's credit (`{"artist", "link", "note"}`, artist required) |
+| `DELETE /v1/admin/custom?path=` | Delete a custom file and the pins that use it; re-imports |
 | `POST /v1/admin/preferences/preview` | What a change would do, saving nothing (#391). Body `{"rule": {"key": <Pokémon or null>, "target", "scope", "cands": [...] or null to delete}}`, `{"yaml": "..."}` or `{"reset": true}`. Returns, per field, every Pokémon/form whose file changes (before/after URL, why, and the gens: `everywhere` or a list). Only runs the chooser where a key's pins or candidate lists differ, so an unchanged document takes under a second and a broad rule change a few seconds |
 | `GET` / `PUT /v1/admin/preferences/export` | The preferences as YAML / replace them all with a YAML body (422 and no change if it doesn't parse). The reply's `warnings` lists names that aren't Pokémon or forms and pins to files not in the index: saved, but they do nothing (#391) |
 | `POST /v1/admin/preferences/reset` | Replace them with the image's `preferences.yaml` |
@@ -121,6 +127,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 | `mirror/showdown/` | Showdown files as last downloaded, plus `.mirror-state.json` (listed size and date, ETag, Last-Modified per file). Makes imports incremental and resumable. |
 | `index.sqlite` | The index (below), rebuilt after imports, and the preferences (never touched by a rebuild); WAL mode |
 | `sources.toml` | Optional overrides (below) |
+| `custom/` | Hand-picked art (#392), the `custom` source's own folder: `<pokémon>/<kind>[-flags].<ext>` and `credits.yaml`. Uploads write here; files can also be dropped in by hand. Back it up: nothing else has these files |
 
 ## Importers
 
@@ -167,6 +174,24 @@ How the Showdown import works:
 - **Resume:** download progress is saved to `mirror/showdown/.mirror-state.json` as it goes, also when an import fails, so the next run fetches only what's left.
 - **Publish:** the mirror becomes `files/showdown/<date>/`, with files hard-linked from the mirror (a changed file is written to a new file and renamed, so older revisions keep their bytes). Same report and pruning as the git sources; the mirror itself is never pruned.
 - **Skipped names:** a name that differs from another in the same folder only by case (`ani-shiny/unown-L.gif` next to `unown-l.gif`) or that Windows can't store (`types/???.png`) is skipped and reported, so a revision is the same on every filesystem. The import still checks that mirrored + skipped equals the listed count.
+
+### Custom art (#392)
+
+The `custom` source is art no other source has (a fan-made Unown A in the official-artwork style, …), from `<DATA_DIR>/custom/`. Its files are named for what they are, under the PokéAPI key they're for (an alias goes to its Pokémon, #390):
+
+| Name | Fills |
+|---|---|
+| `unown/artwork.png` | `official_artwork` (`artwork-shiny`, `-female`, `-female-shiny` for the others) |
+| `unown/home.png` | `home` and its variants the same way |
+| `pikachu/battle_front-gen5.gif` | the gen 5 battle sprite; without `-genN`, the Pokédex's (no gen) |
+| `meowstic/icon-female-shiny.webp` | `icon_female_shiny` |
+| `unown/artwork--fanart.png` | `--<label>` sets the file's style, to keep two versions apart (`style: fanart` in a rule) |
+
+PNG, GIF or WebP; lower case. `credits.yaml` maps a file to `artist` (required for an upload), `link` and `note` (e.g. the licence or permission); the admin UI shows them next to the file. A name it can't read, or a folder that isn't a Pokémon, lands in the Unmatched queue with the reason.
+
+- **Import:** `python -m app.importers import custom` (or Imports → custom, or any upload) publishes the folder's images as `files/custom/<time>/…` when they changed, then rebuilds the index. Credits stay in the folder, so editing one publishes nothing.
+- **Never a default:** no rule in `preferences.yaml` names `custom`, so a custom file is only used where a pin or a rule asks for it.
+- **Admin UI:** "Upload your own…" on any field of a Pokémon page (prefilled; "Pin it now" pins it to that field), or Preferences → Custom art (every file with its credit and pins; upload, edit credit, delete). An upload takes a few seconds: it imports and rebuilds the index.
 
 Folder rules (git sources): each rule is a repo-relative folder (ending in `/`) or file, and the longest matching rule decides. That lets an excluded folder keep a re-included subfolder.
 

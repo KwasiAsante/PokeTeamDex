@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from app.config import Settings
-from app.importers import git_import, history, showdown_import
+from app.importers import custom_import, git_import, history, showdown_import
 from app.importers.common import SourceImportError
-from app.importers.sources import ShowdownSource, load_sources
+from app.importers.sources import CustomSource, ShowdownSource, load_sources
 from app.index.build import build_index
 from app.notify import GREEN, ORANGE, RED, Notifier, code_block
 
@@ -99,6 +99,7 @@ def _run(settings: Settings, names: list[str], *, force: bool, prune: bool, inde
     for name in names:
         source = sources[name]
         importer = (showdown_import.import_showdown if isinstance(source, ShowdownSource)
+                    else custom_import.import_custom if isinstance(source, CustomSource)
                     else git_import.import_git_source)
         try:
             outcome = importer(settings, source, force=force, prune=prune, log=log)
