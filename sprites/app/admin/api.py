@@ -29,6 +29,7 @@ how the flush went (``cache_flush``); a failed flush doesn't undo the change.
 
 from __future__ import annotations
 
+import copy
 import hmac
 import sqlite3
 from collections.abc import Iterator
@@ -40,9 +41,10 @@ from app.admin.backend import pokemon_ids
 from app.config import Settings
 from app.importers.run import resolve_names
 from app.index.build import QUEUE_STATUSES, queue_rows
-from app.index.db import canonical_key, connect, index_path
+from app.index.db import aliases, canonical_key, connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.prefs import FIELDS, SCOPES, TARGETS, PreferenceError, Preferences
+from app.lookup.preview import preview
 from app.ui.session import UI_HEADER, current_admin
 
 
@@ -155,6 +157,40 @@ def _unusable(conn: sqlite3.Connection, prefs: Preferences) -> list[str]:
                 out.append(f"{key}: {p.field}{f' (gen {p.gen})' if p.gen else ''} pins {p.source}/{p.path},"
                            " which is not in the index")
     return out
+
+
+@router.post("/preferences/preview", summary="What a change would do to the app's images, without saving it")
+def preview_preferences(request: Request, body: dict = Body(...),
+                        conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    """Body: one of ``{"rule": {"key": <Pokémon or null>, "target", "scope",
+    "cands": [...] or null to delete}}``, ``{"yaml": "<document>"}`` or
+    ``{"reset": true}`` (the image's preferences.yaml). Returns, per field,
+    every Pokémon/form whose file would change, before and after (#391)."""
+    old = prefs_mod.load(conn)
+    if "yaml" in body:
+        try:
+            new = prefs_mod.canonicalize(prefs_mod.from_yaml(str(body["yaml"])), aliases(conn))
+        except PreferenceError as exc:
+            raise HTTPException(422, str(exc)) from None
+    elif body.get("reset") is True:
+        new = prefs_mod.from_yaml(prefs_mod.DEFAULT_YAML.read_text(encoding="utf-8"))
+    elif isinstance(body.get("rule"), dict):
+        rule = body["rule"]
+        target, scope, key = str(rule.get("target")), str(rule.get("scope")), rule.get("key")
+        _check_target(target, scope)
+        new = copy.deepcopy(old)
+        if key:
+            key = _check_key(conn, str(key))
+            table = new.pokemon_rules.setdefault(key, {})
+        else:
+            table = new.rules
+        if rule.get("cands") is None:
+            table.get(target, {}).pop(scope, None)
+        else:
+            table.setdefault(target, {})[scope] = _candidates(rule["cands"], f"{key or ''} {target}.{scope}".strip())
+    else:
+        raise HTTPException(422, 'body must be {"rule": {...}}, {"yaml": "..."} or {"reset": true}')
+    return preview(conn, old, new, _settings(request))
 
 
 @router.post("/preferences/reset", summary="Replace every preference with the image's preferences.yaml")

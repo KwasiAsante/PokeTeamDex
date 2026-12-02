@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Preferences{% endblock %}
 {% block main %}
-<p class="crumbs"><a href="/admin/defaults">Defaults</a> / Preferences</p>
 <h1>Preferences</h1>
+{% set pref_tab = "yaml" %}{% include "_pref_tabs.html" %}
 <p class="muted">Every rule and pin, as YAML: the same format as <code>sprites/preferences.yaml</code> in the repo
 (<code>sprites/app/lookup/prefs.py</code> describes it). Saving replaces all of them and flushes the API's cache.
 Comments aren't kept. {% if is_seed %}These are exactly the repo's <code>preferences.yaml</code>.{% else %}They differ from the repo's <code>preferences.yaml</code>.{% endif %}</p>

@@ -8,8 +8,10 @@ calling PUT/DELETE /v1/admin/preferences/rules/{target}/{scope}.
     GET /admin/rules/{target}/{scope}          edit one list: reorder, add, remove, every option
     GET /admin/pokemon/{key}/rules/{target}/{scope}
                                                the same editor for one Pokémon's own list (#391)
-    GET /admin/preferences                     every preference as YAML: edit, save, download,
-                                               restore the repo's preferences.yaml (#391)
+    GET /admin/preferences                     the Preferences hub (#391): its Defaults tab
+    GET /admin/preferences/overrides           every Pokémon's own pins and rules, as images
+    GET /admin/preferences/yaml                every preference as YAML: edit, save, download,
+                                               restore the repo's preferences.yaml
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.index.db import canonical_key
+from app.index.db import alias_labels, canonical_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated
 from app.lookup.prefs import FIELDS, SCOPES, SLOTS, TARGETS
@@ -212,6 +214,59 @@ def _rule_editor(request: Request, target: str, scope: str, key: str | None = No
 
 
 @router.get("/preferences")
+def preferences_hub() -> Response:
+    return RedirectResponse("/admin/defaults", status_code=303)
+
+
+@router.get("/preferences/overrides")
+def overrides_page(request: Request) -> Response:
+    """Every Pokémon with its own pins or rules, each shown as the images it
+    gives the app (#391)."""
+    if not current_admin(request):
+        return _login_redirect(request)
+    settings = _settings(request)
+    try:
+        conn = _open(settings)
+    except _NoIndex:
+        return _no_index(request)
+    try:
+        prefs = prefs_mod.load(conn)
+        chooser = Chooser(conn, prefs)
+        labels = alias_labels(conn)
+        species = dict(conn.execute("SELECT key, species_id FROM pokemon_key").fetchall())
+        order = list(FIELDS)
+        cards = []
+        for key in sorted(set(prefs.pins) | set(prefs.pokemon_rules), key=lambda k: (species.get(k, 1 << 30), k)):
+            known = key in species
+            pins = []
+            for p in sorted(prefs.pins.get(key, []), key=lambda p: (order.index(p.field), p.gen)):
+                asset = chooser.file(p.source, p.path)
+                pins.append({"pin": p, "url": settings.file_url(asset.file) if asset else None,
+                             "pixel": FIELDS[p.field][0] in PIXEL_SLOTS})
+            rules = []
+            own = prefs.pokemon_rules.get(key, {})
+            for target in TARGETS:
+                for scope in SCOPES:
+                    if scope not in own.get(target, {}):
+                        continue
+                    gen = int(scope) if scope.isdigit() else None
+                    fields = [f for f, (slot, _s, _f) in FIELDS.items() if target in (f, slot)]
+                    choices = chooser.choose(key, gen, fields=fields) if known else {}
+                    results = []
+                    for f in fields:
+                        c = choices.get(f)
+                        results.append({"field": f, "url": settings.file_url(c.asset.file) if c else None,
+                                        "pixel": FIELDS[f][0] in PIXEL_SLOTS})
+                    rules.append({"target": target, "scope": scope, "scope_label": SCOPE_LABELS[scope],
+                                  "cands": [d.describe(c) for c in own[target][scope]], "results": results})
+            cards.append({"key": key, "label": labels.get(key, key), "known": known, "pins": pins, "rules": rules})
+    finally:
+        conn.close()
+    name = "_overrides.html" if request.headers.get("HX-Request") else "overrides.html"
+    return render(request, name, cards=cards)
+
+
+@router.get("/preferences/yaml")
 def preferences_page(request: Request) -> Response:
     """Saving is the page's script calling PUT /v1/admin/preferences/export;
     "Restore" calls POST /v1/admin/preferences/reset."""

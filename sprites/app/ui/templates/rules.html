@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Rules{% endblock %}
 {% block main %}
-<p class="crumbs"><a href="/admin/defaults">Defaults</a> / Rules</p>
-<h1>Rules</h1>
+<h1>Preferences</h1>
+{% set pref_tab = "rules" %}{% include "_pref_tabs.html" %}
 <p class="muted">Every global rule: for a slot (all four of its fields) or one field, and a scope. The chooser uses the field's rule before its slot's, and the asked gen's (or the Pokédex's) before <code>any</code>, then tries each candidate in order. Changed from <code>preferences.yaml</code> is marked.</p>
 <form class="new-rule" method="get" action="/admin/rules/_new" id="new-rule">
   <label>Target <select name="target">{% for t in targets %}<option>{{ t }}</option>{% endfor %}</select></label>

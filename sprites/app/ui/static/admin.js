@@ -56,7 +56,97 @@
     return "/v1/admin/pokemon/" + key + "/pins/" + encodeURIComponent(field) + (gen ? "?gen=" + gen : "");
   }
 
-  window.spriteAdmin = { api, toast, reloadPanel, flushNote };
+  // ── Preview changes (#391): before a preference change is saved, list
+  // every Pokémon/form whose image it changes, before → after. Resolves
+  // true when the admin clicks Save, false on Cancel; rejects (dialog
+  // closed) when the change can't be previewed, e.g. YAML that doesn't parse.
+  const PREVIEW_SHOWN = 24;  // per field, until "Show all"
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+    }
+    node.append(...children.filter(Boolean));
+    return node;
+  }
+
+  function frame(url, alt, pixel) {
+    return el("div", { class: "frame small" + (pixel ? " pixel" : "") },
+      url ? el("img", { src: url, alt, loading: "lazy" }) : el("span", { class: "none", text: "none" }));
+  }
+
+  function previewItem(item, pixel) {
+    return el("div", { class: "pitem" },
+      el("div", { class: "pname" }, el("a", { href: "/admin/pokemon/" + encodeURIComponent(item.key), text: item.label,
+        target: "_blank", rel: "noopener" }), el("span", { class: "muted small", text: " " + item.gens })),
+      el("div", { class: "pimgs" }, frame(item.before, item.label + " before", pixel),
+        el("span", { class: "arrow", "aria-hidden": "true", text: "→" }), frame(item.after, item.label + " after", pixel)));
+  }
+
+  function renderPreview(body, result) {
+    body.replaceChildren();
+    result.fields.forEach((group, i) => {
+      const grid = el("div", { class: "pgrid" });
+      const n = group.items.length;
+      const pixel = /^(game_front|icon)/.test(group.field);  // battle sprites and box icons
+      group.items.slice(0, PREVIEW_SHOWN).forEach((item) => grid.append(previewItem(item, pixel)));
+      const details = el("details", i < 3 ? { open: "" } : {},
+        el("summary", {}, el("code", { text: group.field }),
+          el("span", { class: "muted", text: " — " + n + (n === 1 ? " image changes" : " images change") })), grid);
+      if (n > PREVIEW_SHOWN) {
+        const more = el("button", { type: "button", class: "small", text: "Show all " + n });
+        more.addEventListener("click", () => {
+          group.items.slice(PREVIEW_SHOWN).forEach((item) => grid.append(previewItem(item, pixel)));
+          more.remove();
+        });
+        details.append(more);
+      }
+      body.append(details);
+    });
+  }
+
+  function confirmWithPreview(change) {
+    const dialog = document.getElementById("preview-dialog");
+    if (!dialog) return Promise.resolve(true);
+    const summary = document.getElementById("preview-summary");
+    const body = document.getElementById("preview-body");
+    const apply = document.getElementById("preview-apply");
+    const cancel = document.getElementById("preview-cancel");
+    summary.textContent = "Working out which images change…";
+    summary.classList.remove("error");
+    body.replaceChildren();
+    apply.disabled = true;
+    dialog.showModal();
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (ok, err) => {
+        if (done) return;
+        done = true;
+        apply.removeEventListener("click", onApply);
+        cancel.removeEventListener("click", onCancel);
+        dialog.removeEventListener("close", onCancel);
+        if (dialog.open) dialog.close();
+        if (err) reject(err); else resolve(ok);
+      };
+      const onApply = () => finish(true);
+      const onCancel = () => finish(false);
+      apply.addEventListener("click", onApply);
+      cancel.addEventListener("click", onCancel);
+      dialog.addEventListener("close", onCancel);
+      api("POST", "/v1/admin/preferences/preview", change).then((result) => {
+        if (done) return;
+        summary.textContent = result.total
+          ? result.total + (result.total === 1 ? " image" : " images") + " change, for " + result.keys +
+            (result.keys === 1 ? " Pokémon or form." : " Pokémon and forms.") + " Nothing is saved until you click Save."
+          : "No image changes: the app shows the same files either way.";
+        renderPreview(body, result);
+        apply.disabled = false;
+      }).catch((err) => finish(false, err));
+    });
+  }
+
+  window.spriteAdmin = { api, toast, reloadPanel, flushNote, confirmWithPreview };
 
   // ── pin dialog ──
   let pending = null;
@@ -124,7 +214,7 @@
 
 // ── Defaults page: pick a source/style per field, or reset it ──
 (function () {
-  const { api, toast, reloadPanel, flushNote } = window.spriteAdmin;
+  const { api, toast, reloadPanel, flushNote, confirmWithPreview } = window.spriteAdmin;
   const rulePath = (field, tab) =>
     "/v1/admin/preferences/rules/" + encodeURIComponent(field) + "/" + encodeURIComponent(tab);
 
@@ -133,9 +223,16 @@
     const reset = event.target.closest("button.reset-pick");
     const button = pick || reset;
     if (!button) return;
+    const { field, tab } = button.dataset;
+    const cands = button.dataset.body ? JSON.parse(button.dataset.body) : null;
+    try {
+      if (!(await confirmWithPreview({ rule: { target: field, scope: tab, cands } }))) return;
+    } catch (err) {
+      toast("Can't preview this change: " + err.message, true);
+      return;
+    }
     button.disabled = true;
     try {
-      const { field, tab } = button.dataset;
       const data = button.dataset.body
         ? await api("PUT", rulePath(field, tab), JSON.parse(button.dataset.body))
         : await api("DELETE", rulePath(field, tab));
@@ -244,7 +341,10 @@
 
   async function send(method, body, done) {
     errorBox.hidden = true;
+    const change = { rule: { key: root.dataset.key || null, target: root.dataset.target, scope: root.dataset.scope,
+                             cands: method === "DELETE" ? null : body } };
     try {
+      if (!(await window.spriteAdmin.confirmWithPreview(change))) return;
       const result = await api(method, path, body);
       toast(done + "." + window.spriteAdmin.flushNote(result));
       // A deleted Pokémon rule goes back to the Pokémon's page.
@@ -369,7 +469,7 @@
 (function () {
   const root = document.getElementById("prefs-editor");
   if (!root) return;
-  const { api, toast, flushNote } = window.spriteAdmin;
+  const { api, toast, flushNote, confirmWithPreview } = window.spriteAdmin;
   const text = document.getElementById("prefs-yaml");
   const errorBox = document.getElementById("prefs-error");
   const warningList = document.getElementById("prefs-warnings");
@@ -393,6 +493,15 @@
     const id = event.target.id;
     if (id === "save-prefs") {
       errorBox.hidden = true;
+      // A document that doesn't parse can't be previewed: the parser's
+      // message shows here and nothing is saved.
+      try {
+        if (!(await confirmWithPreview({ yaml: text.value }))) return;
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.hidden = false;
+        return;
+      }
       event.target.disabled = true;
       try {
         const data = await api("PUT", "/v1/admin/preferences/export", text.value, "application/yaml");
@@ -416,6 +525,12 @@
       errorBox.hidden = true;
     } else if (id === "restore-prefs") {
       if (!confirm("Replace every preference with the repo's preferences.yaml? Your own rules and pins are lost (download them first to keep a copy).")) return;
+      try {
+        if (!(await confirmWithPreview({ reset: true }))) return;
+      } catch (err) {
+        toast("Can't preview the restore: " + err.message, true);
+        return;
+      }
       try {
         const data = await api("POST", "/v1/admin/preferences/reset");
         toast("Restored preferences.yaml." + flushNote(data));

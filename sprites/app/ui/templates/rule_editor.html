@@ -6,7 +6,8 @@
 <h1><code>{{ key }}</code>: <code>{{ target }}</code> · {{ scope_label }}</h1>
 <p class="muted">{{ key }}’s own list: it replaces the global <a href="/admin/rules/{{ target }}/{{ scope }}"><code>{{ target }}.{{ scope }}</code></a> for this Pokémon only. Pins still beat it.</p>
 {% else %}
-<p class="crumbs"><a href="/admin/defaults">Defaults</a> / <a href="/admin/rules">Rules</a> / {{ target }}.{{ scope }}</p>
+{% set pref_tab = "rules" %}{% include "_pref_tabs.html" %}
+<p class="crumbs"><a href="/admin/rules">Advanced rules</a> / {{ target }}.{{ scope }}</p>
 <h1><code>{{ target }}</code> · {{ scope_label }}</h1>
 {% endif %}
 <p class="muted">{% if exists %}Candidates are tried in order; the first with a file wins.{% else %}This rule doesn't exist yet: add candidates and save to create it.{% endif %}

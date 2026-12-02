@@ -39,6 +39,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/importers/history.py` | Records each run in `imports/last-run.json` for the Imports page |
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
 | `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in, the Pokémon list, the Pokémon page and the Pins page. Pages only read; changes go through the admin API |
+| `app/lookup/preview.py` | `preview()`: what a preference change would do to every Pokémon's images (the admin UI's Preview changes dialog, #391) |
 | `app/ui/listing.py` | The Pokémon list's filters and sorts (generation, game, type; dex number or name), and a species' forms |
 | `app/ui/defaults.py` | Global defaults: the rule a pick writes (the pick, then the field's previous rules as fallbacks), Reset, and the source/style options per field with how many Pokémon each covers |
 | `app/ui/rule_pages.py` | The Defaults page, its option picker, and the Advanced rule list and editor |
@@ -76,10 +77,12 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 | `/admin/pokemon/{key}/rules/{target}/{scope}` | The rule editor for one Pokémon's own list (#391): it replaces the global list of that target and scope for this Pokémon; Restore loads `preferences.yaml`'s own list for it, if any. An alias edits its Pokémon's (#390) |
 | `/admin/pokemon/{key}/icon` | Redirects to the key's Pokédex icon, so list rows load their icons as they scroll into view |
 | `/admin/pins` | Every pin, by Pokémon, with its file, gens and note; Unpin from here too |
-| `/admin/defaults?tab=&sample=` | Global defaults. Tabs: Every tab (scope `any`), Pokédex (`none`), Gen 1–9. Per field: what it uses, a preview for a sample Pokémon (global rules only), **Change** and, once picked, **Reset** |
+| `/admin/preferences` | The **Preferences** hub (#391), one top-bar link with four tabs: Defaults, Pokémon overrides, Advanced rules, YAML. Opens Defaults. **Every save previews first:** a dialog lists each Pokémon/form whose image the change would affect, before → after, grouped by field (`POST /v1/admin/preferences/preview`); Save applies it, Cancel leaves everything as it was |
+| `/admin/defaults?tab=&sample=` | *Defaults tab.* Global defaults. Tabs: Every tab (scope `any`), Pokédex (`none`), Gen 1–9. Per field: what it uses, a preview for a sample Pokémon (global rules only), **Change** and, once picked, **Reset** |
 | `/admin/defaults/options?field=&tab=` | Every source/style with files for the field (a gen tab: that gen's battle sprites), with a sample image and how many Pokémon/forms it covers. Click one to pick it |
-| `/admin/rules`, `/admin/rules/{target}/{scope}` | Advanced: every global rule list (changed from `preferences.yaml` marked), and an editor for one list: drag or ↑↓ to reorder, add, remove, every candidate option; Save, Restore `preferences.yaml`'s, Delete |
-| `/admin/preferences` | Every rule and pin as YAML (#391): edit and Save (`PUT /v1/admin/preferences/export`; a parse error is shown and nothing changes; names that aren't Pokémon and pins to files that aren't indexed are saved but listed), Download, Revert unsaved changes, Restore `preferences.yaml` (after a confirm). Comments aren't kept |
+| `/admin/preferences/overrides` | *Pokémon overrides tab* (#391): every Pokémon with its own pins or rules, as images. Each pin shows the file it pins, with its note, **Change** (that field on the Pokémon page) and **Unpin**; each own rule shows the files it gives the Pokémon, with **Edit**. **Find a Pokémon** to add one |
+| `/admin/rules`, `/admin/rules/{target}/{scope}` | *Advanced rules tab.* Every global rule list (changed from `preferences.yaml` marked), and an editor for one list: drag or ↑↓ to reorder, add, remove, every candidate option; Save, Restore `preferences.yaml`'s, Delete |
+| `/admin/preferences/yaml` | *YAML tab.* Every rule and pin as YAML (#391): edit and Save (`PUT /v1/admin/preferences/export`; a parse error is shown and nothing changes; names that aren't Pokémon and pins to files that aren't indexed are saved but listed), Download, Revert unsaved changes, Restore `preferences.yaml` (after a confirm). Comments aren't kept |
 | `/admin/unmatched?status=&source=` | Files with no PokéAPI name, by state: To do, Expected extras (grouped by reason), Ignored, Assigned by hand. Assign one to Pokémon/forms (the guess is filled in; comma-separate several), Ignore it, or undo either |
 | `/admin/imports` | Per source: where it comes from, current and previous revision (files, size), files indexed and unmatched to do, and what the current revision added, removed and changed (loaded per source). Import or Force one source or all; the last run (or the running one, with its log, refreshed every 2 s) |
 
@@ -90,6 +93,7 @@ Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flu
 | Route | Description |
 |-------|-------------|
 | `GET /v1/admin/preferences` | The stored preferences, in the YAML document's structure |
+| `POST /v1/admin/preferences/preview` | What a change would do, saving nothing (#391). Body `{"rule": {"key": <Pokémon or null>, "target", "scope", "cands": [...] or null to delete}}`, `{"yaml": "..."}` or `{"reset": true}`. Returns, per field, every Pokémon/form whose file changes (before/after URL, why, and the gens: `everywhere` or a list). Only runs the chooser where a key's pins or candidate lists differ, so an unchanged document takes under a second and a broad rule change a few seconds |
 | `GET` / `PUT /v1/admin/preferences/export` | The preferences as YAML / replace them all with a YAML body (422 and no change if it doesn't parse). The reply's `warnings` lists names that aren't Pokémon or forms and pins to files not in the index: saved, but they do nothing (#391) |
 | `POST /v1/admin/preferences/reset` | Replace them with the image's `preferences.yaml` |
 | `PUT` / `DELETE /v1/admin/preferences/rules/{target}/{scope}` | A global candidate list (JSON list body), e.g. `.../rules/icon_shiny/any` |

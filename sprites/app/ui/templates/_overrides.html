@@ -1,0 +1,48 @@
+<section id="panel" data-reload="/admin/preferences/overrides">
+{% if not cards %}<p class="muted">No Pokémon has its own pins or rules yet.</p>{% endif %}
+{% for c in cards %}
+<article class="card override" id="o-{{ c.key }}">
+  <header>
+    <img src="/admin/pokemon/{{ c.key }}/icon" alt="" loading="lazy" class="pixel" width="40" height="30">
+    <h2><a href="/admin/pokemon/{{ c.key }}">{{ c.label }}</a></h2>
+    {% if not c.known %}<span class="badge warn" title="Not a PokéAPI Pokémon or form name: these settings do nothing">unknown name</span>{% endif %}
+  </header>
+  {% if c.pins %}
+  <h3>Pins</h3>
+  <div class="ogrid">
+    {% for p in c.pins %}
+    <figure class="ocell">
+      <div class="frame small {{ 'pixel' if p.pixel }}">{% if p.url %}<img src="{{ p.url }}" alt="{{ c.label }} {{ p.pin.field }}" loading="lazy">{% else %}<span class="none" title="This file isn't in the index">missing</span>{% endif %}</div>
+      <figcaption>
+        <code>{{ p.pin.field }}</code>{% if p.pin.gen %} · gen {{ p.pin.gen }}{% endif %}
+        {% if p.pin.note %}<div class="muted small">{{ p.pin.note }}</div>{% endif %}
+        <div class="muted small" title="{{ p.pin.source }}/{{ p.pin.path }}">{{ p.pin.source }} · {{ p.pin.path.split('/')[-1] }}</div>
+        <div class="acts">
+          <a class="small" href="/admin/pokemon/{{ c.key }}{{ ('?gen=' ~ p.pin.gen) if p.pin.gen }}#f-{{ p.pin.field }}">Change</a>
+          <button class="danger unpin small" data-key="{{ c.key }}" data-field="{{ p.pin.field }}" data-gen="{{ p.pin.gen }}">Unpin</button>
+        </div>
+      </figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if c.rules %}
+  <h3>Own rules</h3>
+  {% for r in c.rules %}
+  <div class="orule">
+    <div><code>{{ r.target }}</code> · {{ r.scope_label }}: {{ r.cands|join(', then ') }}
+      <a class="small" href="/admin/pokemon/{{ c.key }}/rules/{{ r.target }}/{{ r.scope }}">Edit</a></div>
+    <div class="ogrid">
+      {% for x in r.results %}
+      <figure class="ocell">
+        <div class="frame small {{ 'pixel' if x.pixel }}">{% if x.url %}<img src="{{ x.url }}" alt="{{ c.label }} {{ x.field }}" loading="lazy">{% else %}<span class="none">none</span>{% endif %}</div>
+        <figcaption><code>{{ x.field }}</code></figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+</article>
+{% endfor %}
+</section>

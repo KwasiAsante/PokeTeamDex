@@ -392,14 +392,49 @@ def test_rules_page_links_each_pokemons_rules(signed_in):
 
 
 def test_preferences_page_edits_the_whole_yaml(signed_in, client):
-    # #391: view, edit and save every preference as YAML.
-    html = signed_in.get("/admin/preferences").text
+    # #391: view, edit and save every preference as YAML (the YAML tab).
+    html = signed_in.get("/admin/preferences/yaml").text
     assert '<textarea id="prefs-yaml"' in html and "716-active.png" in html
     for button in ("save-prefs", "download-prefs", "revert-prefs", "restore-prefs"):
         assert f'id="{button}"' in html
-    assert 'href="/admin/preferences"' in html  # top navigation
     signed_in.post("/admin/logout")
-    assert client.get("/admin/preferences").status_code == 303
+    assert client.get("/admin/preferences/yaml").status_code == 303
+
+
+def test_preferences_hub_tabs(signed_in):
+    # One "Preferences" top link; its tabs: Defaults, Pokémon overrides,
+    # Advanced rules, YAML, on each of those pages.
+    r = signed_in.get("/admin/preferences")
+    assert r.status_code == 303 and r.headers["location"] == "/admin/defaults"
+    tabs = ['href="/admin/defaults"', 'href="/admin/preferences/overrides"', 'href="/admin/rules"',
+            'href="/admin/preferences/yaml"']
+    for page, current in (("/admin/defaults", 0), ("/admin/preferences/overrides", 1), ("/admin/rules", 2),
+                          ("/admin/rules/home/any", 2), ("/admin/preferences/yaml", 3)):
+        html = signed_in.get(page).text
+        nav = html[html.index('<nav class="tabs pref-tabs"'):]
+        nav = nav[:nav.index("</nav>")]
+        assert all(t in nav for t in tabs), page
+        assert f'{tabs[current]} aria-current="page"' in nav, page
+        assert 'id="preview-dialog"' in html, page  # every save shows what it changes first
+    top = signed_in.get("/admin/pokemon").text
+    top = top[top.index('<header class="top">'):top.index("</header>")]
+    assert 'href="/admin/preferences"' in top and 'href="/admin/defaults"' not in top
+
+
+def test_overrides_tab_shows_each_pokemons_pins_and_rules_as_images(signed_in):
+    html = signed_in.get("/admin/preferences/overrides").text
+    # Xerneas's HOME pin, with the file it pins as an image, and Unpin.
+    card = html[html.index('id="o-xerneas"'):]
+    card = card[:card.index("</article>")]
+    assert "files/pokeapi/aaaaaaaaaaaa/sprites/pokemon/other/home/716-active.png" in card
+    assert 'class="danger unpin small" data-key="xerneas" data-field="home"' in card
+    assert 'href="/admin/pokemon/xerneas#f-home"' in card
+    # Shellos-East's own HOME rule: what it results in, and its editor.
+    card = html[html.index('id="o-shellos-east"'):]
+    card = card[:card.index("</article>")]
+    assert "showdown/2026-12-01/home/shellos-east.png" in card
+    assert 'href="/admin/pokemon/shellos-east/rules/home/any"' in card
+    assert 'action="/admin/pokemon"' in html  # find a Pokémon to add an override
 
 
 def test_contents_link_every_field(signed_in):

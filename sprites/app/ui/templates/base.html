@@ -15,7 +15,6 @@
     {% if admin %}
     <nav>
       <a href="/admin/pokemon">Pokémon</a>
-      <a href="/admin/defaults">Defaults</a>
       <a href="/admin/preferences">Preferences</a>
       <a href="/admin/pins">Pins</a>
       <a href="/admin/unmatched">Unmatched</a>
@@ -29,5 +28,16 @@
   </header>
   <main>{% block main %}{% endblock %}</main>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  {% if admin %}
+  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+    <h2 id="preview-title">Preview changes</h2>
+    <p id="preview-summary" class="muted" aria-live="polite"></p>
+    <div id="preview-body"></div>
+    <div class="actions">
+      <button type="button" id="preview-cancel">Cancel</button>
+      <button type="button" class="primary" id="preview-apply">Save</button>
+    </div>
+  </dialog>
+  {% endif %}
 </body>
 </html>

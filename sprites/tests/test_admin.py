@@ -138,6 +138,57 @@ pokemon:
     assert bad.status_code == 422 and "invalid YAML" in bad.json()["detail"]
 
 
+# ── preview (#391) ───────────────────────────────────────────────────────────
+
+
+def _preview(client, body):
+    r = client.post("/v1/admin/preferences/preview", headers=AUTH, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _items(result, field):
+    return {i["key"]: i for g in result["fields"] if g["field"] == field for i in g["items"]}
+
+
+def test_preview_lists_every_image_a_rule_change_affects(client, flushes):
+    # HOME from Showdown only: the Pokémon with only PokéAPI HOME files lose
+    # theirs everywhere; Shellos-East keeps its own rule, Xerneas its pin.
+    result = _preview(client, {"rule": {"target": "home", "scope": "any", "cands": [{"source": "showdown"}]}})
+    home = _items(result, "home")
+    assert {"giratina-origin", "unown", "xerneas-neutral"} <= set(home)
+    assert "shellos-east" not in home and "xerneas" not in home
+    item = home["giratina-origin"]
+    assert item["before"].endswith("pokeapi/aaaaaaaaaaaa/sprites/pokemon/other/home/10007.png")
+    assert item["after"] is None and item["gens"] == "everywhere"
+    assert result["keys"] == len(set(home) | {i["key"] for g in result["fields"] for i in g["items"]})
+    # Nothing is saved, nothing flushed.
+    assert _home(client, "giratina-origin").endswith("other/home/10007.png") and flushes == []
+
+
+def test_preview_reports_the_gens_a_change_applies_to(client):
+    # Gen 5 battle sprites from Showdown first: only gen 5 changes.
+    result = _preview(client, {"rule": {"target": "battle_front", "scope": "5",
+                                        "cands": [{"source": "showdown", "gen": 5, "style": ""}]}})
+    item = _items(result, "game_front")["giratina-origin"]
+    assert item["gens"] == "gen 5" and item["after"].endswith("showdown/2026-12-01/gen5/giratina-origin.png")
+
+
+def test_preview_of_a_pokemons_own_rule_and_of_yaml(client):
+    own = _preview(client, {"rule": {"key": "giratina-origin", "target": "home", "scope": "any",
+                                     "cands": [{"source": "showdown"}]}})
+    assert {i["key"] for g in own["fields"] for i in g["items"]} == {"giratina-origin"}
+    # Deleting Shellos-East's own HOME rule: the global list finds the same file.
+    assert _preview(client, {"rule": {"key": "shellos-east", "target": "home", "scope": "any",
+                                      "cands": None}})["total"] == 0
+    current = client.get("/v1/admin/preferences/export", headers=AUTH).text
+    assert _preview(client, {"yaml": current})["total"] == 0
+    assert _preview(client, {"reset": True})["fields"] is not None
+    bad = client.post("/v1/admin/preferences/preview", headers=AUTH, json={"yaml": "rules: ["})
+    assert bad.status_code == 422 and "invalid YAML" in bad.json()["detail"]
+    assert client.post("/v1/admin/preferences/preview", headers=AUTH, json={}).status_code == 422
+
+
 def test_reset_loads_the_repo_seed(client, flushes):
     assert client.post("/v1/admin/preferences/reset", headers=AUTH).status_code == 200
     assert prefs_mod.from_doc(client.get("/v1/admin/preferences", headers=AUTH).json()) == \
