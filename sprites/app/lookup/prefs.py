@@ -324,6 +324,7 @@ def save(conn: sqlite3.Connection, prefs: Preferences) -> None:
         conn.execute("DELETE FROM pref_pin")
         conn.executemany("INSERT INTO pref_rule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
         conn.executemany("INSERT INTO pref_pin VALUES (?, ?, ?, ?, ?, ?)", pins)
+        conn.execute("INSERT OR REPLACE INTO meta VALUES (?, '1')", (SAVED_FLAG,))
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -346,7 +347,15 @@ def load(conn: sqlite3.Connection) -> Preferences:
     return canonicalize(prefs, aliases(conn))
 
 
+SAVED_FLAG = "prefs_saved"  # meta key: preferences were saved (or seeded) at least once
+
+
 def is_empty(conn: sqlite3.Connection) -> bool:
+    """Never had preferences: no rules, and nothing ever saved. Preferences
+    saved with no global rules (only pins, or none at all) aren't empty
+    (#391): the seed must not replace them."""
+    if conn.execute("SELECT 1 FROM meta WHERE key = ?", (SAVED_FLAG,)).fetchone() is not None:
+        return False
     return conn.execute("SELECT 1 FROM pref_rule LIMIT 1").fetchone() is None
 
 

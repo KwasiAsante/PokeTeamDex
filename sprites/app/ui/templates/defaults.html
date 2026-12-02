@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Defaults{% endblock %}
 {% block main %}
-<h1>Defaults</h1>
-<p class="muted">Pick the source and style each image uses for every Pokémon. A pick goes first; Pokémon it has no file for keep their current image (the rules below it stay as fallbacks). Pins on a Pokémon still beat everything. <a href="/admin/rules">Advanced: edit the full rules</a></p>
+<h1>Preferences</h1>
+{% set pref_tab = "defaults" %}{% include "_pref_tabs.html" %}
+<p class="muted">Pick the source and style each image uses for every Pokémon. A pick goes first; Pokémon it has no file for keep their current image (the rules below it stay as fallbacks). Pins on a Pokémon still beat everything. Before anything is saved you see every image the change affects.</p>
 {% include "_defaults.html" %}
 {% endblock %}

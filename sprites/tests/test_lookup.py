@@ -179,6 +179,18 @@ def test_database_round_trip(data):
     assert prefs_mod.load(conn) == custom
 
 
+def test_saved_preferences_are_never_reseeded(data):
+    # #391: preferences saved with no global rules (only pins, or nothing at
+    # all) are what the admin wants, not an empty database to seed.
+    conn = connect(index_path(data.data_dir))
+    only_pins = Preferences(pins={"unown": [Pin("home", "pokeapi", P + "other/home/201.png")]})
+    prefs_mod.save(conn, only_pins)
+    assert prefs_mod.ensure_seeded(conn) is False and prefs_mod.load(conn) == only_pins
+    prefs_mod.save(conn, Preferences())
+    assert prefs_mod.ensure_seeded(conn) is False and prefs_mod.load(conn) == Preferences()
+    conn.close()
+
+
 @pytest.mark.parametrize("text, message", [
     ("rules: {sprite: {any: []}}", "unknown target"),
     ("rules: {home: {10: []}}", "unknown scope"),

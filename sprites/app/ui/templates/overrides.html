@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Pokémon overrides{% endblock %}
+{% block main %}
+<h1>Preferences</h1>
+{% set pref_tab = "overrides" %}{% include "_pref_tabs.html" %}
+<p class="muted">Pokémon with settings of their own. A <strong>pin</strong> is one exact file for one field; an <strong>own rule</strong> replaces a default for that Pokémon only. Both beat the defaults.</p>
+<form class="find" method="get" action="/admin/pokemon">
+  <label>Add an override: find a Pokémon <input type="search" name="q" placeholder="name or number" size="24"></label>
+  <button type="submit">Find</button>
+  <span class="muted small">then click a file to pin it, or add a rule under “Own rules”.</span>
+</form>
+{% include "_overrides.html" %}
+{% endblock %}

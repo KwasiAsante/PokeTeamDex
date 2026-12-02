@@ -339,6 +339,104 @@ def test_an_alias_page_redirects_to_its_pokemon(signed_in):
     assert r.status_code in (302, 303, 307) and r.headers["location"] == "/admin/pokemon/xerneas?gen=6"
 
 
+def _row(html: str, field: str) -> str:
+    start = html.index(f'id="f-{field}"')
+    end = html.find('<div class="row"', start)
+    return html[start:end if end != -1 else None]
+
+
+def test_a_field_offers_files_of_other_kinds_to_pin(signed_in):
+    # #391: PokéAPI has no form A artwork, so Unown's official_artwork row
+    # offers its HOME files (collapsed), and pinning one goes through the API.
+    row = _row(signed_in.get("/admin/pokemon/unown").text, "official_artwork")
+    assert "Other kinds" in row
+    assert 'data-field="official_artwork" data-source="pokeapi" data-path="sprites/pokemon/other/home/201-a.png"' in row
+    # Same variant only: the shiny HOME file is offered for the shiny field.
+    assert "shiny/201-a.png" not in row
+    assert "shiny/201-a.png" in _row(signed_in.get("/admin/pokemon/unown").text, "official_artwork_shiny")
+    r = signed_in.put("/v1/admin/pokemon/unown/pins/official_artwork", headers=UI,
+                      json={"source": "pokeapi", "path": "sprites/pokemon/other/home/201-a.png"})
+    assert r.status_code == 200
+    row = _row(signed_in.get("/admin/pokemon/unown").text, "official_artwork")
+    assert 'badge pin">pinned' in row and "thumb chosen pinned" in row
+
+
+def test_pokemon_page_lists_its_own_rules(signed_in):
+    # #391: per-Pokémon rules are edited from the Pokémon page.
+    html = signed_in.get("/admin/pokemon/shellos-east").text
+    rules = html[html.index('id="rules"'):]
+    assert 'href="/admin/pokemon/shellos-east/rules/home/any"' in rules
+    assert 'action="/admin/pokemon/shellos-east/rules/_new"' in rules
+    assert 'href="#rules"' in html  # in the contents panel
+    r = signed_in.get("/admin/pokemon/shellos-east/rules/_new?target=icon&scope=5")
+    assert r.status_code == 303 and r.headers["location"] == "/admin/pokemon/shellos-east/rules/icon/5"
+
+
+def test_per_pokemon_rule_editor(signed_in):
+    html = signed_in.get("/admin/pokemon/shellos-east/rules/home/any").text
+    assert 'data-key="shellos-east"' in html and 'data-target="home"' in html
+    assert '"source": "showdown"' in html  # the stored list, for the editor's script
+    assert 'href="/admin/pokemon/shellos-east"' in html  # crumbs back to the Pokémon
+    # A rule the Pokémon doesn't have yet opens empty, ready to create.
+    assert "doesn't exist yet" in signed_in.get("/admin/pokemon/shellos-east/rules/icon/5").text
+    # An alias edits its Pokémon's rules (#390); unknown names and targets are 404s.
+    r = signed_in.get("/admin/pokemon/shellos-west/rules/home/any")
+    assert r.status_code == 303 and r.headers["location"] == "/admin/pokemon/shellos/rules/home/any"
+    assert signed_in.get("/admin/pokemon/missingno/rules/home/any").status_code == 404
+    assert signed_in.get("/admin/pokemon/shellos-east/rules/sprite/any").status_code == 404
+
+
+def test_rules_page_links_each_pokemons_rules(signed_in):
+    html = signed_in.get("/admin/rules").text
+    assert 'href="/admin/pokemon/shellos-east#rules"' in html and "through the API" not in html
+
+
+def test_preferences_page_edits_the_whole_yaml(signed_in, client):
+    # #391: view, edit and save every preference as YAML (the YAML tab).
+    html = signed_in.get("/admin/preferences/yaml").text
+    assert '<textarea id="prefs-yaml"' in html and "716-active.png" in html
+    for button in ("save-prefs", "download-prefs", "revert-prefs", "restore-prefs"):
+        assert f'id="{button}"' in html
+    signed_in.post("/admin/logout")
+    assert client.get("/admin/preferences/yaml").status_code == 303
+
+
+def test_preferences_hub_tabs(signed_in):
+    # One "Preferences" top link; its tabs: Defaults, Pokémon overrides,
+    # Advanced rules, YAML, on each of those pages.
+    r = signed_in.get("/admin/preferences")
+    assert r.status_code == 303 and r.headers["location"] == "/admin/defaults"
+    tabs = ['href="/admin/defaults"', 'href="/admin/preferences/overrides"', 'href="/admin/rules"',
+            'href="/admin/preferences/yaml"']
+    for page, current in (("/admin/defaults", 0), ("/admin/preferences/overrides", 1), ("/admin/rules", 2),
+                          ("/admin/rules/home/any", 2), ("/admin/preferences/yaml", 3)):
+        html = signed_in.get(page).text
+        nav = html[html.index('<nav class="tabs pref-tabs"'):]
+        nav = nav[:nav.index("</nav>")]
+        assert all(t in nav for t in tabs), page
+        assert f'{tabs[current]} aria-current="page"' in nav, page
+        assert 'id="preview-dialog"' in html, page  # every save shows what it changes first
+    top = signed_in.get("/admin/pokemon").text
+    top = top[top.index('<header class="top">'):top.index("</header>")]
+    assert 'href="/admin/preferences"' in top and 'href="/admin/defaults"' not in top
+
+
+def test_overrides_tab_shows_each_pokemons_pins_and_rules_as_images(signed_in):
+    html = signed_in.get("/admin/preferences/overrides").text
+    # Xerneas's HOME pin, with the file it pins as an image, and Unpin.
+    card = html[html.index('id="o-xerneas"'):]
+    card = card[:card.index("</article>")]
+    assert "files/pokeapi/aaaaaaaaaaaa/sprites/pokemon/other/home/716-active.png" in card
+    assert 'class="danger unpin small" data-key="xerneas" data-field="home"' in card
+    assert 'href="/admin/pokemon/xerneas#f-home"' in card
+    # Shellos-East's own HOME rule: what it results in, and its editor.
+    card = html[html.index('id="o-shellos-east"'):]
+    card = card[:card.index("</article>")]
+    assert "showdown/2026-12-01/home/shellos-east.png" in card
+    assert 'href="/admin/pokemon/shellos-east/rules/home/any"' in card
+    assert 'action="/admin/pokemon"' in html  # find a Pokémon to add an override
+
+
 def test_contents_link_every_field(signed_in):
     html = signed_in.get("/admin/pokemon/giratina-origin").text
     toc = html[html.index('<nav class="toc"'):]

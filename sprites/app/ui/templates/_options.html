@@ -1,5 +1,9 @@
 <div class="option-panel">
-  <p class="muted small">Every source and style with <code>{{ field }}</code> files{% if tab.isdigit() and field.startswith('game_front') %} for gen {{ tab }}{% endif %}. “Covers” counts Pokémon and forms with such a file, of {{ total }}. Click one to make it the pick.</p>
+  <div class="option-head">
+    <strong>Pick a new source for <code>{{ field }}</code></strong>
+    <button type="button" class="small close-options">Cancel</button>
+  </div>
+  <p class="muted small">Every source and style with <code>{{ field }}</code> files{% if tab.isdigit() and field.startswith('game_front') %} for gen {{ tab }}{% endif %}. “Covers” counts Pokémon and forms with such a file, of {{ total }}. Click one to see every image it would change, then Save or Cancel.</p>
   {% if not groups %}<p class="muted">No files for this field.</p>{% endif %}
   {% for source, items in groups.items() %}
   <details {% if loop.first or items|selectattr('current')|list %}open{% endif %}>
