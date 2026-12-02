@@ -330,7 +330,7 @@
     - [x] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
     - [x] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
     - [x] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
-    - [ ] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
+    - [x] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
     - [ ] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
     - [ ] Sprite service: merge each Pokémon's default form into its base entry (`burmy-plant` → `burmy`; default = form id equal to the Pokémon id, so Xerneas is Active) *(#390)*
     - [ ] Sprite admin UI: preferences editor (full YAML, per-Pokémon rules, cross-kind pins) *(#391)*
