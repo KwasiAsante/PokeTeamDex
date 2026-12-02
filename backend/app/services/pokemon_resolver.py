@@ -1258,11 +1258,10 @@ class PokemonResolverService:
         )
         row = result.scalar_one_or_none()
         if row:
-            try:
-                response = PokemonResolvedResponse(**row.data, resolved_at=row.resolved_at)
+            response = _cached_response(row.data, row.resolved_at, gen)
+            if response is not None:
                 return self._trim_response(response, includes, data_gen, filter_to_gen=gen)
-            except Exception:
-                pass  # stale cache format; fall through to re-fetch
+            # else: stale cache format or a pre-#376 gen-9 row; re-fetch
 
         # 2. Fetch from PokéAPI
         try:
@@ -1430,11 +1429,18 @@ class PokemonResolverService:
         if first_form_suffix in {"male", "female"}:
             first_form_suffix = None
         gen_sprite_id = f"{pokemon_id}-{first_form_suffix}" if first_form_suffix else None
-        sprite_urls = self._build_base_sprite_urls(
-            pokemon_data.get("sprites") or {}, ps_sprite_name, pokemon_id, gen,
-            gen_sprite_id=gen_sprite_id,
-            pokemon_name=pokemon_name,
-        )
+
+        def base_sprites(for_gen: int | None) -> SpriteUrlsFull:
+            return self._build_base_sprite_urls(
+                pokemon_data.get("sprites") or {}, ps_sprite_name, pokemon_id, for_gen,
+                gen_sprite_id=gen_sprite_id,
+                pokemon_name=pokemon_name,
+            )
+
+        # The row is for data_gen; a gen-9 row also serves no-gen requests,
+        # which have their own sprites (#376), so it stores both sets.
+        sprite_urls = base_sprites(data_gen)
+        no_gen_sprite_urls = base_sprites(None) if data_gen == 9 else None
 
         # 8. Varieties (always fetched on cache miss, trimmed at response time)
         raw_varieties = species_data.get("varieties", [])
@@ -1497,8 +1503,7 @@ class PokemonResolverService:
         )
 
         # 11. Upsert full data to cache
-        data_dict = response.model_dump(mode="json")
-        data_dict.pop("resolved_at", None)
+        data_dict = _cache_row_data(response, no_gen_sprite_urls)
         stmt = (
             pg_insert(PokemonResolved)
             .values(
@@ -1516,7 +1521,9 @@ class PokemonResolverService:
         await db.execute(stmt)
         await db.commit()
 
-        # 12. Trim and return
+        # 12. Trim and return, with the request's sprites
+        if gen is None and no_gen_sprite_urls is not None:
+            response = response.model_copy(update={"sprite_urls": no_gen_sprite_urls})
         return self._trim_response(response, includes, data_gen, filter_to_gen=gen)
 
     # ------------------------------------------------------------------
@@ -1756,6 +1763,54 @@ def _smogon_display_name(pokeapi_pokemon_name: str, english_species_name: str) -
     if pokeapi_pokemon_name == species_slug or pokeapi_pokemon_name == species_slug.replace("-", ""):
         return english_species_name
     return "-".join(w.title() for w in pokeapi_pokemon_name.split("-"))
+
+
+# ------------------------------------------------------------------
+# Cache rows (#376)
+# ------------------------------------------------------------------
+
+# No gen (the Pokédex) and gen 9 share the gen-9 cache row: the same data,
+# but not the same sprite_urls (no gen uses PokéAPI's root sprites, gen 9
+# the Scarlet/Violet ones). The row's sprite_urls is the gen-9 set; this key
+# holds the no-gen set.
+NO_GEN_SPRITES_KEY = "sprite_urls_no_gen"
+
+
+def _cache_row_data(
+    response: PokemonResolvedResponse, no_gen_sprites: SpriteUrlsFull | None
+) -> dict:
+    """What a cache row stores for ``response`` (built for its own gen).
+    A gen-9 row also stores the no-gen sprites."""
+    data = response.model_dump(mode="json")
+    data.pop("resolved_at", None)
+    if no_gen_sprites is not None:
+        data[NO_GEN_SPRITES_KEY] = no_gen_sprites.model_dump(mode="json")
+    return data
+
+
+def _cached_response(
+    data: dict, resolved_at: datetime, gen: int | None
+) -> PokemonResolvedResponse | None:
+    """The cached response for a request's ``gen`` (None: no gen), with
+    that request's sprites. None when the row must be fetched again: it
+    doesn't parse, or it's a gen-9 row from before #376 (its sprite_urls
+    are whichever request filled it first)."""
+    data = dict(data)
+    no_gen = data.pop(NO_GEN_SPRITES_KEY, None)
+    try:
+        response = PokemonResolvedResponse(**data, resolved_at=resolved_at)
+    except Exception:
+        return None
+    if response.gen != 9:
+        return response
+    if no_gen is None:
+        return None
+    if gen is None:
+        try:
+            response = response.model_copy(update={"sprite_urls": SpriteUrlsFull(**no_gen)})
+        except Exception:
+            return None
+    return response
 
 
 def _overlay_varieties(
