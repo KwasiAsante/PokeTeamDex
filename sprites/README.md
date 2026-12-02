@@ -231,7 +231,7 @@ A candidate filters by `source` and optionally `kind` (default: the slot), `gen`
 
 Bonus art is never chosen. When several files match, the one indexed under the fewest keys wins (`home/716-neutral.png` over `home/716.png`, which also stands for Xerneas itself). For a female Pokémon or form (`indeedee-female`), a file flagged female is its regular look, and its species' female files count too.
 
-`preferences.yaml` is the seed and the reviewable copy: the service loads it into an empty database, and `prefs export` writes the database back out. It's seeded from the backend's sprite URL builders, plus fixes: base Unown's HOME image is `201-a.png`, and base Xerneas's is `716-active.png` (upstream `716.png` is Neutral); both from the investigation.
+`preferences.yaml` is the seed and the reviewable copy: the service loads it into an empty database, and `prefs export` writes the database back out. It's seeded from the backend's sprite URL builders, plus fixes: base Unown's HOME image is `201-a.png`, and base Xerneas's is `716-active.png` (upstream `716.png` is Neutral); both from the investigation. PokéAPI has no form A official artwork for Unown, so its `official_artwork` fields are pinned to the HOME `201-a.png` too (#360, replacing the app's own override). An existing database keeps its preferences: apply new seed pins with the admin API (or the admin UI) rather than `reset`, which would drop your own changes.
 
 ```bash
 python -m app.lookup resolve xerneas --gen 6 --explain   # chosen files and the rule behind each

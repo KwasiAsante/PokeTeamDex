@@ -20,9 +20,6 @@ class PokemonDataRegistry {
   // from evolution_chain_builder.dart
   final Map<String, String> baseFormNameOverrides;
   final Map<String, String> cosmeticFormLabels;
-  final Map<String, String> cosmeticFormHomeUrlOverrides;
-  final Map<String, String> cosmeticFormHomeShinyUrlOverrides;
-  final Map<String, ({String homeUrl, String shinyUrl})> baseFormCosmeticHomeUrls;
   final Map<String, String> baseFormSuffixOverrides;
   final Map<String, String> regionalFormLookup;
 
@@ -49,8 +46,8 @@ class PokemonDataRegistry {
   final Map<String, String> gameIdToVersionPath;
   final Map<int, String> genToDefaultGameId;
 
-  // from pokemon_list_tile.dart
-  final Map<String, String?> vgToSubpath;
+  // gen → its last version group (learnsets; the backend's learnset_service
+  // reads the same map)
   final Map<int, String> genToLastVg;
 
   // variety name → icon sprite_id override — mirrors the backend's
@@ -70,9 +67,6 @@ class PokemonDataRegistry {
     required this.mutableFormSpeciesIds,
     required this.baseFormNameOverrides,
     required this.cosmeticFormLabels,
-    required this.cosmeticFormHomeUrlOverrides,
-    required this.cosmeticFormHomeShinyUrlOverrides,
-    required this.baseFormCosmeticHomeUrls,
     required this.baseFormSuffixOverrides,
     required this.regionalFormLookup,
     required this.battleMeaningfulNames,
@@ -85,7 +79,6 @@ class PokemonDataRegistry {
     required this.genToVersionGroups,
     required this.gameIdToVersionPath,
     required this.genToDefaultGameId,
-    required this.vgToSubpath,
     required this.genToLastVg,
     required this.varietyIconIdOverrides,
     required this.boxIcons,
@@ -107,14 +100,6 @@ class PokemonDataRegistry {
       mutableFormSpeciesIds: (j['mutableFormSpeciesIds'] as List).cast<int>().toSet(),
       baseFormNameOverrides: _strMap(j['baseFormNameOverrides']),
       cosmeticFormLabels: _strMap(j['cosmeticFormLabels']),
-      cosmeticFormHomeUrlOverrides: _strMap(j['cosmeticFormHomeUrlOverrides']),
-      cosmeticFormHomeShinyUrlOverrides: _strMap(j['cosmeticFormHomeShinyUrlOverrides']),
-      baseFormCosmeticHomeUrls: (j['baseFormCosmeticHomeUrls'] as Map<String, dynamic>).map(
-        (k, v) {
-          final m = v as Map<String, dynamic>;
-          return MapEntry(k, (homeUrl: m['homeUrl'] as String, shinyUrl: m['shinyUrl'] as String));
-        },
-      ),
       baseFormSuffixOverrides: _strMap(j['baseFormSuffixOverrides']),
       regionalFormLookup: _strMap(j['regionalFormLookup']),
       battleMeaningfulNames: (j['battleMeaningfulNames'] as List).cast<String>().toSet(),
@@ -133,9 +118,6 @@ class PokemonDataRegistry {
       gameIdToVersionPath: _strMap(j['gameIdToVersionPath']),
       genToDefaultGameId: (j['genToDefaultGameId'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(int.parse(k), v as String),
-      ),
-      vgToSubpath: (j['vgToSubpath'] as Map<String, dynamic>).map(
-        (k, v) => MapEntry(k, v as String?),
       ),
       genToLastVg: (j['genToLastVg'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(int.parse(k), v as String),

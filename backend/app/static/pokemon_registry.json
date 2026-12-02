@@ -306,20 +306,6 @@
     "eiscue-noice": "Noice Face",
     "magearna-original": "Original Color"
   },
-  "cosmeticFormHomeUrlOverrides": {
-    "xerneas-active": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/716-neutral.png",
-    "mimikyu-busted": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/10143.png"
-  },
-  "cosmeticFormHomeShinyUrlOverrides": {
-    "xerneas-active": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/716-neutral.png",
-    "mimikyu-busted": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/10143.png"
-  },
-  "baseFormCosmeticHomeUrls": {
-    "unown": {
-      "homeUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/201-a.png",
-      "shinyUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/201-a.png"
-    }
-  },
   "baseFormSuffixOverrides": {
     "basculin-white-striped": "hisui"
   },
@@ -690,29 +676,6 @@
     "3": "emerald",
     "4": "hgss",
     "5": "bw"
-  },
-  "vgToSubpath": {
-    "red-blue": "versions/generation-i/red-blue",
-    "yellow": "versions/generation-i/yellow",
-    "gold-silver": "versions/generation-ii/gold",
-    "crystal": "versions/generation-ii/crystal",
-    "ruby-sapphire": "versions/generation-iii/ruby-sapphire",
-    "emerald": "versions/generation-iii/emerald",
-    "firered-leafgreen": "versions/generation-iii/firered-leafgreen",
-    "diamond-pearl": "versions/generation-iv/diamond-pearl",
-    "platinum": "versions/generation-iv/platinum",
-    "heartgold-soulsilver": "versions/generation-iv/heartgold-soulsilver",
-    "black-white": "versions/generation-v/black-white",
-    "black-2-white-2": "versions/generation-v/black-white",
-    "x-y": null,
-    "omega-ruby-alpha-sapphire": null,
-    "sun-moon": null,
-    "ultra-sun-ultra-moon": null,
-    "lets-go-pikachu-lets-go-eevee": null,
-    "sword-shield": null,
-    "brilliant-diamond-and-shining-pearl": null,
-    "legends-arceus": null,
-    "scarlet-violet": null
   },
   "genToLastVg": {
     "1": "yellow",

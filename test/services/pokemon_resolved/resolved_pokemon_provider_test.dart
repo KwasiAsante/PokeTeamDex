@@ -124,9 +124,36 @@ void main() {
 
     verify(() => mockBox.put('resolved_6_g5', any())).called(1);
   });
+
+  // #360: a female chip's artwork is the base Pokémon's backend home_female
+  // (the sprite service's choice), not a client-built home/female/{id}.png.
+  test('female cosmetic entry carries the base home_female as its artwork', () async {
+    const art = 'https://sprites.example.test/files/pokeapi/rev/sprites/pokemon/other/home';
+    when(() => mockRepo.fetchResolved(521, gen: any(named: 'gen')))
+        .thenAnswer((_) async => _makeBackendResponse({
+              'pokemon_id': 521, 'name': 'unfezant', 'species_name': 'unfezant',
+              'forms': [{'name': 'unfezant', 'form_id': 521, 'is_default': true,
+                         'front_sprite_url': null, 'sprite_urls': null}],
+              'sprite_urls': {
+                'official_artwork': '$art/../official-artwork/521.png',
+                'home': '$art/521.png',
+                'home_female': '$art/female/521.png',
+                'home_female_shiny': '$art/shiny/female/521.png',
+              },
+            }));
+
+    final container = makeContainer();
+    final result =
+        await container.read(resolvedPokemonProvider((id: 521, gen: null)).future);
+
+    final female = result.cosmeticForms.singleWhere((f) => f.formName == 'female');
+    expect(female.name, 'unfezant-female');
+    expect(female.officialArtworkUrl, '$art/female/521.png');
+    expect(female.officialArtworkShinyUrl, '$art/shiny/female/521.png');
+  });
 }
 
-PokemonResolvedBackendResponse _makeBackendResponse() =>
+PokemonResolvedBackendResponse _makeBackendResponse([Map<String, dynamic> overrides = const {}]) =>
     PokemonResolvedBackendResponse.fromJson({
       'pokemon_id': 6, 'gen': 9, 'name': 'charizard',
       'types': ['Fire', 'Flying'],
@@ -154,6 +181,7 @@ PokemonResolvedBackendResponse _makeBackendResponse() =>
       'egg_groups': ['monster', 'dragon'], 'flavor_text_entries': [],
       'flavor_text_url': null, 'is_baby': false,
       'is_legendary': false, 'is_mythical': false, 'evolution_chain_id': 2,
+      ...overrides,
     });
 
 /// Mirrors what [resolvedPokemonProvider]'s `_fromBackendResponse` +

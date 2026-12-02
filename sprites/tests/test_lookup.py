@@ -74,6 +74,7 @@ ASSETS = [
     # Unown and Xerneas: what the seed's pins point at
     _a("pokeapi", P + "other/home/201.png", "home", ["unown", "unown-a"]),
     _a("pokeapi", P + "other/home/201-a.png", "home", ["unown-a"]),
+    _a("pokeapi", P + "other/home/shiny/201-a.png", "home", ["unown-a"], shiny=1),
     _a("pokeapi", P + "other/home/716.png", "home", ["xerneas", "xerneas-neutral"]),
     _a("pokeapi", P + "other/home/716-neutral.png", "home", ["xerneas-neutral"]),
     _a("pokeapi", P + "other/home/716-active.png", "home", ["xerneas-active"]),
@@ -214,6 +215,22 @@ def test_form_entry_shellos_east(chooser):
 def test_pin_beats_rules(chooser):
     choice = chooser.choose("xerneas", 6)["home"]
     assert choice.why == "pin" and choice.asset.path.endswith("716-active.png")
+
+
+def test_seed_pins_unown_artwork_to_its_form_a_home_render(data):
+    # Investigation §2.3, #360: official-artwork/201.png is form F and PokéAPI
+    # has no form A artwork, so the seed pins Unown's artwork fields to the
+    # form A HOME render (a cross-kind pin), as the app's override did.
+    conn = connect(index_path(data.data_dir))
+    try:
+        seed = from_yaml(prefs_mod.DEFAULT_YAML.read_text(encoding="utf-8"))
+        choices = Chooser(conn, seed).choose("unown", None)
+    finally:
+        conn.close()
+    assert (choices["official_artwork"].why, choices["official_artwork"].asset.path) == (
+        "pin", P + "other/home/201-a.png")
+    assert (choices["official_artwork_shiny"].why, choices["official_artwork_shiny"].asset.path) == (
+        "pin", P + "other/home/shiny/201-a.png")
 
 
 def test_gen_specific_pin_beats_every_gen_pin():

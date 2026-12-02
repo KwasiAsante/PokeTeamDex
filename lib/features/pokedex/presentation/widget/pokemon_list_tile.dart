@@ -62,10 +62,7 @@ List<(String?, String, String?)> _buildAllForms({
           ? v.name.substring(sn.length + 1)
           : v.name;
       final full = varietiesData?.where((vd) => vd.name == v.name).firstOrNull;
-      final spriteUrl =
-          PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides[v.name] ??
-          full?.spriteUrls?.officialArtwork ??
-          full?.spriteUrls?.home;
+      final spriteUrl = full?.spriteUrls?.officialArtwork ?? full?.spriteUrls?.home;
       return (
         v.name,
         PokemonDataRegistry.instance.cosmeticFormLabels[v.name] ?? cosmeticFormLabel(suffix),
@@ -75,11 +72,9 @@ List<(String?, String, String?)> _buildAllForms({
     ...cosmeticFormEntries.map((f) => (
       f.name,
       PokemonDataRegistry.instance.cosmeticFormLabels[f.name] ?? cosmeticFormLabel(f.formName),
-      PokemonDataRegistry.instance.cosmeticFormHomeUrlOverrides[f.name] ??
-          (() {
-            final full = formsData?.where((fd) => fd.name == f.name).firstOrNull;
-            return full?.spriteUrls?.officialArtwork ?? full?.spriteUrls?.home;
-          })() ??
+      PokemonDataResolver.cosmeticFormArtworkUrl(f,
+              formSpriteUrls:
+                  formsData?.where((fd) => fd.name == f.name).firstOrNull?.spriteUrls) ??
           f.spriteUrl,
     )),
   ];
@@ -170,17 +165,26 @@ class _PokemonListTileState extends ConsumerState<PokemonListTile> {
     final selectedVarietySpriteUrls = (_selectedFormName != null && selectedCosmeticEntry == null)
         ? varietiesData?.where((vd) => vd.name == _selectedFormName).firstOrNull?.spriteUrls
         : null;
+    // Sprite mode with a gen (or game) filter shows that gen's battle sprite:
+    // the backend's /resolved?gen= game_front (one game per gen, #360).
+    final spriteGen =
+        widget.imageType == PokedexImageType.sprite ? filter.generation : null;
+    final genSpriteUrls = spriteGen != null
+        ? ref
+            .watch(resolvedPokemonProvider((id: widget.pokemon.id, gen: spriteGen)))
+            .asData
+            ?.value
+            .spriteUrls
+        : null;
     final imageUrl = PokemonDataResolver.resolvePokedexImageUrl(
       pokemonId: widget.pokemon.id,
-      baseSpecies: basePokemon?.speciesName ?? widget.pokemon.name,
-      selectedFormName: _selectedFormName,
       imageType: widget.imageType,
       formEntry: formEntry,
       cosmeticEntry: selectedCosmeticEntry,
-      filter: filter,
       spriteUrls: resolved?.spriteUrls,
       formSpriteUrls: selectedFormSpriteUrls,
       varietySpriteUrls: selectedVarietySpriteUrls,
+      genSpriteUrls: genSpriteUrls,
     );
     final fallbackUrl = PokemonDataResolver.resolvePokedexFallbackUrl(
       pokemonId: widget.pokemon.id,
