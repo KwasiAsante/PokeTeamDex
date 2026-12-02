@@ -55,11 +55,13 @@
     return "/v1/admin/pokemon/" + key + "/pins/" + encodeURIComponent(field) + (gen ? "?gen=" + gen : "");
   }
 
+  window.spriteAdmin = { api, toast, reloadPanel, flushNote };
+
   // ── pin dialog ──
   let pending = null;
 
   document.addEventListener("click", async (event) => {
-    const thumb = event.target.closest("button.thumb");
+    const thumb = event.target.closest("button.thumb[data-path]");
     if (thumb && panel()) {
       const dialog = document.getElementById("pin-dialog");
       pending = { field: thumb.dataset.field, source: thumb.dataset.source, path: thumb.dataset.path };
@@ -116,5 +118,160 @@
     } finally {
       save.disabled = false;
     }
+  });
+})();
+
+// ── Defaults page: pick a source/style per field, or reset it ──
+(function () {
+  const { api, toast, reloadPanel, flushNote } = window.spriteAdmin;
+  const rulePath = (field, tab) =>
+    "/v1/admin/preferences/rules/" + encodeURIComponent(field) + "/" + encodeURIComponent(tab);
+
+  document.addEventListener("click", async (event) => {
+    const pick = event.target.closest("button.pick-option");
+    const reset = event.target.closest("button.reset-pick");
+    const button = pick || reset;
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const { field, tab } = button.dataset;
+      const data = button.dataset.body
+        ? await api("PUT", rulePath(field, tab), JSON.parse(button.dataset.body))
+        : await api("DELETE", rulePath(field, tab));
+      toast((pick ? "Picked " : "Reset ") + field + "." + flushNote(data));
+      await reloadPanel();
+    } catch (err) {
+      toast((pick ? "Couldn't pick: " : "Couldn't reset: ") + err.message, true);
+      button.disabled = false;
+    }
+  });
+})();
+
+// ── Advanced rule editor ──
+(function () {
+  const root = document.getElementById("rule-editor");
+  if (!root) return;
+  const { api, toast } = window.spriteAdmin;
+  const list = document.getElementById("cand-list");
+  const template = document.getElementById("cand-template");
+  const errorBox = document.getElementById("rule-error");
+  const data = JSON.parse(document.getElementById("rule-data").textContent);
+  const path = "/v1/admin/preferences/rules/" + encodeURIComponent(root.dataset.target) + "/" +
+    encodeURIComponent(root.dataset.scope);
+  const NONE = "(none)";
+
+  function field(li, k) { return li.querySelector('[data-k="' + k + '"]'); }
+
+  function showMode(li) {
+    const mode = field(li, "mode").value;
+    li.querySelectorAll(".m-source, .m-use").forEach((el) => { el.hidden = true; });
+    li.querySelectorAll(mode === "source" ? ".m-source" : mode === "use" ? ".m-use" : ".none").forEach((el) => {
+      el.hidden = false;
+    });
+  }
+
+  function add(c) {
+    const li = template.content.firstElementChild.cloneNode(true);
+    const mode = c.use ? "use" : c.same_as ? "same_as" : "source";
+    field(li, "mode").value = mode;
+    if (c.source) field(li, "source").value = c.source;
+    field(li, "kind").value = c.kind || "";
+    field(li, "gen").value = c.gen ? String(c.gen) : "";
+    field(li, "game").value = c.game === undefined ? "" : (c.game === "" ? NONE : c.game);
+    field(li, "style").value = c.style === undefined ? "" : (c.style === "" ? NONE : c.style);
+    if (c.use) field(li, "use").value = c.use;
+    field(li, "for").value = c.for || "";
+    field(li, "of").value = c.of || "";
+    field(li, "distinct").checked = !!c.distinct;
+    field(li, "authoritative").checked = !!c.authoritative;
+    list.appendChild(li);
+    showMode(li);
+    number();
+  }
+
+  function number() {
+    list.querySelectorAll(".cand-no").forEach((el, i) => { el.textContent = String(i + 1) + "."; });
+  }
+
+  function read(li) {
+    const mode = field(li, "mode").value;
+    if (mode === "use") return { use: field(li, "use").value };
+    if (mode === "same_as") return { same_as: "non-totem" };
+    const out = { source: field(li, "source").value };
+    const kind = field(li, "kind").value;
+    if (kind) out.kind = kind;
+    const gen = field(li, "gen").value;
+    if (gen) out.gen = Number(gen);
+    for (const k of ["game", "style"]) {
+      const v = field(li, k).value.trim();
+      if (v) out[k] = v === NONE ? "" : v;
+    }
+    if (field(li, "for").value) out.for = field(li, "for").value;
+    if (field(li, "of").value) out.of = field(li, "of").value;
+    if (field(li, "distinct").checked) out.distinct = true;
+    if (field(li, "authoritative").checked) out.authoritative = true;
+    return out;
+  }
+
+  (data.cands || []).forEach(add);
+
+  root.addEventListener("change", (event) => {
+    if (event.target.matches('[data-k="mode"]')) showMode(event.target.closest("li"));
+  });
+
+  root.addEventListener("click", async (event) => {
+    const li = event.target.closest("li.cand");
+    if (event.target.closest(".move-up") && li.previousElementSibling) {
+      list.insertBefore(li, li.previousElementSibling); number();
+    } else if (event.target.closest(".move-down") && li.nextElementSibling) {
+      list.insertBefore(li.nextElementSibling, li); number();
+    } else if (event.target.closest(".remove-cand")) {
+      li.remove(); number();
+    } else if (event.target.id === "add-cand") {
+      add({ source: "" });
+    } else if (event.target.id === "save-rule") {
+      await send("PUT", [...list.children].map(read), "Saved");
+    } else if (event.target.id === "restore-rule") {
+      await send("PUT", data.seeded, "Restored preferences.yaml’s rule");
+    } else if (event.target.id === "delete-rule") {
+      await send("DELETE", undefined, "Deleted");
+    }
+  });
+
+  async function send(method, body, done) {
+    errorBox.hidden = true;
+    try {
+      const result = await api(method, path, body);
+      toast(done + "." + window.spriteAdmin.flushNote(result));
+      setTimeout(() => location.reload(), 600);
+    } catch (err) {
+      errorBox.textContent = err.message;
+      errorBox.hidden = false;
+    }
+  }
+
+  // Drag to reorder (the arrows do the same from the keyboard).
+  let dragged = null;
+  // Only the handle starts a drag, so text in the inputs stays selectable.
+  list.addEventListener("mousedown", (e) => {
+    const handle = e.target.closest(".handle");
+    if (handle) handle.closest("li.cand").draggable = true;
+  });
+  list.addEventListener("dragstart", (e) => {
+    dragged = e.target.closest("li.cand");
+    if (dragged) dragged.classList.add("dragging");
+  });
+  list.addEventListener("dragend", () => {
+    if (dragged) { dragged.classList.remove("dragging"); dragged.draggable = false; }
+    dragged = null; number();
+  });
+  list.addEventListener("dragover", (e) => {
+    if (!dragged) return;
+    e.preventDefault();
+    const after = [...list.querySelectorAll("li.cand:not(.dragging)")].find((li) => {
+      const box = li.getBoundingClientRect();
+      return e.clientY < box.top + box.height / 2;
+    });
+    list.insertBefore(dragged, after || null);
   });
 })();

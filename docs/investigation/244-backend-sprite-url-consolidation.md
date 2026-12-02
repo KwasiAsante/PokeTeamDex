@@ -230,7 +230,11 @@ Protected by app-level auth (an admin secret, like the API's `X-Admin-Secret`), 
 - **Pokémon browser:** per field, the chosen file and the rule or pin behind it, and every candidate grouped by source; click to pin for every gen or one. Since #358 the API asks the sprite service on each request, so a pin shows in the app on its next request.
 - **Pokémon list:** every Pokémon in dex order with the app Pokédex's filters (generation, game, type; dex number or name), from PokéAPI's type and dex CSVs added to `pokeapi-data` (index schema 3). Brilliant Diamond / Shining Pearl uses `original-sinnoh`: the app's `updated-sinnoh` doesn't exist in PokéAPI.
 - **Navigation:** a forms bar on each Pokémon page (every Pokémon and form of the species), a contents panel for its fields, and a Pins page listing every pin.
-- **Split into three PRs:** this one; global defaults (a Defaults page per Pokédex/gen and field: pick a source and style, which goes to the top of that field's list with the current rules kept as fallbacks; the full drag + form editor behind an Advanced link); the unmatched queue and imports pages with their new API endpoints.
+**Built in #359 (second PR: global defaults):**
+- **Defaults page:** tabs for every tab (`any`), the Pokédex (`none`) and each gen; per field, pick a source and style from what's indexed, with coverage counts and a sample image. A pick is saved as an ordinary rule, `[pick, *previous rules]`, so the chooser is unchanged and Pokémon the pick lacks keep their image. Picks replace each other; Reset restores the seed's rule.
+- **Advanced editor:** every global rule list, and an editor per list (drag or arrows to reorder, every candidate option, restore the seed's). Per-Pokémon rules stay API/YAML-only for now.
+
+- **Split into three PRs:** the first; global defaults (a Defaults page per Pokédex/gen and field: pick a source and style, which goes to the top of that field's list with the current rules kept as fallbacks; the full drag + form editor behind an Advanced link); the unmatched queue and imports pages with their new API endpoints.
 
 ### 4.6 Backend and Flutter integration
 

@@ -151,3 +151,36 @@ fieldset label { display: inline-flex; gap: .35rem; margin-right: 1rem; }
   .toc ul ul { display: inline; }
   .toc ul ul li { display: inline; margin-right: .5rem; }
 }
+
+/* Defaults page */
+.sample { display: flex; align-items: center; gap: .6rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
+.sample input { width: auto; display: inline-block; }
+.drow { display: grid; grid-template-columns: 170px 72px 1fr auto; gap: .5rem 1rem; align-items: center; padding: .6rem 0; border-bottom: 1px dashed var(--line); }
+.drow .options { grid-column: 1 / -1; }
+.drow .options:empty { display: none; }
+.drow .actions { justify-content: flex-end; }
+.frame.small { width: 72px; height: 72px; border-width: 1px; }
+.uses { overflow-wrap: anywhere; }
+.small { font-size: .85rem; }
+.badge.pick { background: var(--accent); color: var(--accent-text); margin-right: .35rem; }
+.option-panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; }
+@media (max-width: 700px) { .drow { grid-template-columns: 72px 1fr; } .drow .field { grid-column: 1 / -1; } }
+
+/* Rules list and editor */
+.new-rule { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; margin: .75rem 0 1rem; }
+.new-rule select, .cand select { display: block; font: inherit; padding: .35rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
+table.rules { width: 100%; border-collapse: collapse; background: var(--card); }
+table.rules th, table.rules td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.rules ol { margin: 0; padding-left: 1.2rem; }
+.cand-list { list-style: none; padding: 0; margin: 0 0 .75rem; display: grid; gap: .5rem; }
+.cand.card { padding: .6rem .8rem; }
+.cand.dragging { opacity: .5; }
+.cand-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.cand-head .spacer { flex: 1; }
+.handle { cursor: grab; font-size: 1.2rem; color: var(--muted); user-select: none; }
+.cand-body { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .5rem; }
+.cand-body label { font-size: .85rem; color: var(--muted); }
+.cand-body input:not([type=checkbox]) { display: block; width: 12rem; font: inherit; padding: .35rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
+.cand-body .check { display: flex; align-items: center; gap: .35rem; color: var(--text); }
+.actions.left { justify-content: flex-start; margin: .5rem 0; }
+[hidden] { display: none !important; }

@@ -39,6 +39,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
 | `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in, the Pokémon list, the Pokémon page and the Pins page. Pages only read; changes go through the admin API |
 | `app/ui/listing.py` | The Pokémon list's filters and sorts (generation, game, type; dex number or name), and a species' forms |
+| `app/ui/defaults.py` | Global defaults: the rule a pick writes (the pick, then the field's previous rules as fallbacks), Reset, and the source/style options per field with how many Pokémon each covers |
+| `app/ui/rule_pages.py` | The Defaults page, its option picker, and the Advanced rule list and editor |
 | `app/ui/session.py` | UI sign-in through the backend's `/auth/login` + `ADMIN_EMAILS`, and the signed session cookie |
 | `app/ui/templates/` | Jinja2 pages and the htmx fragments they reload |
 | `app/ui/static/` | `admin.js` (calls the admin API), `admin.css`, and a vendored `htmx.min.js` (2.0.11; no CDN) |
@@ -71,8 +73,13 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 | `/admin/pokemon/{key}?gen=&species=` | Per `SpriteUrlsFull` field: the chosen file, the rule or pin behind it, and every file that could fill it, grouped by source (a gen's view lists only that gen's battle sprites). A bar links every Pokémon and form of the species, and a contents panel jumps to each field. `species=true` adds the species' default Pokémon's files. Click a file to pin it (every gen, or the gen shown); Unpin removes a pin |
 | `/admin/pokemon/{key}/icon` | Redirects to the key's Pokédex icon, so list rows load their icons as they scroll into view |
 | `/admin/pins` | Every pin, by Pokémon, with its file, gens and note; Unpin from here too |
+| `/admin/defaults?tab=&sample=` | Global defaults. Tabs: Every tab (scope `any`), Pokédex (`none`), Gen 1–9. Per field: what it uses, a preview for a sample Pokémon (global rules only), **Change** and, once picked, **Reset** |
+| `/admin/defaults/options?field=&tab=` | Every source/style with files for the field (a gen tab: that gen's battle sprites), with a sample image and how many Pokémon/forms it covers. Click one to pick it |
+| `/admin/rules`, `/admin/rules/{target}/{scope}` | Advanced: every global rule list (changed from `preferences.yaml` marked), and an editor for one list: drag or ↑↓ to reorder, add, remove, every candidate option; Save, Restore `preferences.yaml`'s, Delete |
 
 Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flush the backend's cache like any API change.
+
+**Global defaults are ordinary rules.** Picking an option for a field on a tab saves `rules.<field>.<scope>` as the pick followed by what the field used before (the seed's rule at that scope if it has one, else what it inherits), through `PUT /v1/admin/preferences/rules/{field}/{scope}`. Pokémon the pick has no file for keep their image. Picking again replaces the pick rather than stacking; Reset restores the seed's rule or deletes it. A field's rule beats its slot's and the tab's beats `any`, so an "Every tab" pick applies wherever a tab has no pick of its own. The option lists are cached per index build.
 
 | Route | Description |
 |-------|-------------|

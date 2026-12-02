@@ -500,6 +500,10 @@ it needs `BACKEND_URL` (the compose default reaches `http://api:8000`). Only ema
   or the gen shown; pinned fields have an Unpin button. Changes show in the app on its next
   request.
 - **Pins** (`/admin/pins`): every pin in one place, with Unpin.
+- **Defaults** (`/admin/defaults`): for every tab at once, the Pokédex, or one gen, pick the
+  source and style each of the 16 image fields uses for every Pokémon, from what's indexed (with
+  how many Pokémon each covers). Pokémon the pick lacks keep their current image; Reset undoes a
+  pick. **Advanced** (`/admin/rules`) edits the full rule lists: reorder, add, remove, every option.
 
 ### API uses the sprite service
 
