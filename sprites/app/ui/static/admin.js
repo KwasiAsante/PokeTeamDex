@@ -275,3 +275,85 @@
     list.insertBefore(dragged, after || null);
   });
 })();
+
+// ── Unmatched queue: assign a file to Pokémon, ignore it, or undo either ──
+(function () {
+  const { api, toast, reloadPanel, flushNote } = window.spriteAdmin;
+  const fileQuery = (row) =>
+    "?source=" + encodeURIComponent(row.dataset.source) + "&path=" + encodeURIComponent(row.dataset.path);
+  const keysOf = (text) => text.split(/[\s,]+/).map((k) => k.trim()).filter(Boolean);
+
+  async function act(row, button, call, done) {
+    button.disabled = true;
+    try {
+      const data = await call();
+      toast(done + flushNote(data));
+      await reloadPanel();
+    } catch (err) {
+      toast("Couldn't change " + row.dataset.path + ": " + err.message, true);
+      button.disabled = false;
+    }
+  }
+
+  document.addEventListener("submit", (event) => {
+    const form = event.target.closest("form.assign-form");
+    if (!form) return;
+    event.preventDefault();
+    const row = form.closest("tr[data-path]");
+    const keys = keysOf(form.elements.keys.value);
+    if (!keys.length) { toast("Type a Pokémon or form name first.", true); return; }
+    act(row, event.submitter || form.querySelector("button[type=submit]"),
+      () => api("PUT", "/v1/admin/files/keys" + fileQuery(row), { keys }),
+      "Assigned " + row.dataset.path + " to " + keys.join(", ") + ".");
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("button.ignore, button.unignore, button.unassign");
+    if (!button) return;
+    const row = button.closest("tr[data-path]");
+    if (button.classList.contains("ignore")) {
+      act(row, button, () => api("PUT", "/v1/admin/files/ignored" + fileQuery(row), {}),
+        "Ignored " + row.dataset.path + ".");
+    } else if (button.classList.contains("unignore")) {
+      act(row, button, () => api("DELETE", "/v1/admin/files/ignored" + fileQuery(row)),
+        "Put " + row.dataset.path + " back in the queue.");
+    } else {
+      act(row, button, () => api("PUT", "/v1/admin/files/keys" + fileQuery(row), { keys: [] }),
+        "Removed " + row.dataset.path + "'s Pokémon.");
+    }
+  });
+})();
+
+// ── Imports: start one, then follow it (the job panel polls itself) ──
+(function () {
+  const { api, toast } = window.spriteAdmin;
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("button.start-import");
+    if (!button) return;
+    const { source, force } = button.dataset;
+    const what = source === "all" ? "every source" : source;
+    if (force && !confirm("Force re-import " + what + "? It downloads and publishes again even if nothing changed.")) return;
+    document.querySelectorAll("button.start-import").forEach((b) => { b.disabled = true; });
+    try {
+      await api("POST", "/v1/admin/import/" + encodeURIComponent(source) + (force ? "?force=true" : ""));
+      toast("Import started: " + what + ".");
+    } catch (err) {
+      toast("Couldn't start the import: " + err.message, true);
+    }
+    await htmx.ajax("GET", "/admin/imports/job", { target: "#job", swap: "outerHTML" });
+  });
+
+  // When a running job ends, reload so the revisions and counts are current
+  // (the finished job and its log stay in the panel).
+  const job = () => document.getElementById("job");
+  let wasRunning = !!(job() && job().hasAttribute("data-running"));
+  document.addEventListener("htmx:afterSettle", () => {
+    const el = job();
+    if (!el) return;
+    const running = el.hasAttribute("data-running");
+    document.querySelectorAll("button.start-import").forEach((b) => { b.disabled = running; });
+    if (wasRunning && !running) setTimeout(() => location.reload(), 1500);
+    wasRunning = running;
+  });
+  if (wasRunning) document.querySelectorAll("button.start-import").forEach((b) => { b.disabled = true; });
+})();

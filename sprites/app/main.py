@@ -23,6 +23,7 @@ from app.config import Settings
 from app.lookup.api import router as lookup_router
 from app.ui.routes import UI_DIR
 from app.ui.routes import router as ui_router
+from app.ui.maintenance import router as maintenance_router
 from app.ui.rule_pages import router as rule_pages_router
 from app.ui.session import Sessions
 
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.mount("/admin/static", StaticFiles(directory=UI_DIR / "static"), name="admin-static")
     app.include_router(ui_router)
     app.include_router(rule_pages_router)
+    app.include_router(maintenance_router)
     app.mount("/files", SpriteFiles(directory=settings.files_dir), name="files")
     return app
 

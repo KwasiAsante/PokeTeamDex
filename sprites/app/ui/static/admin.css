@@ -184,3 +184,28 @@ table.rules ol { margin: 0; padding-left: 1.2rem; }
 .cand-body .check { display: flex; align-items: center; gap: .35rem; color: var(--text); }
 .actions.left { justify-content: flex-start; margin: .5rem 0; }
 [hidden] { display: none !important; }
+
+/* Unmatched queue */
+table.files { width: 100%; border-collapse: collapse; }
+table.files td { padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.files td:nth-child(2) { width: 45%; }
+.files .pin-thumb { width: 72px; }
+.assign-form { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.assign-form input[type=text] { width: 16rem; flex: 1 1 12rem; padding: .3rem .5rem; }
+details.reason { margin-bottom: .5rem; padding: .5rem .9rem; }
+details.reason summary { cursor: pointer; font-weight: 600; }
+
+/* Imports */
+.sources { display: grid; gap: .75rem; margin-top: .75rem; }
+.source-head { display: flex; align-items: center; gap: .5rem; }
+.source-head h2 { margin: 0; }
+.source-head .spacer { flex: 1; }
+table.revs { border-collapse: collapse; font-size: .9rem; }
+table.revs th, table.revs td { text-align: left; padding: .2rem .8rem .2rem 0; }
+.job { margin-top: .5rem; }
+.job h2 { margin-top: 0; }
+.log { max-height: 320px; overflow: auto; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; background: var(--bg); padding: .5rem; border-radius: 6px; }
+.badge.status-running { background: var(--accent); color: var(--accent-text); }
+.badge.status-done { background: #2f855a; color: #fff; }
+.badge.status-failed, .badge.status-crashed { background: var(--danger); color: #fff; }
+ul.paths { max-height: 260px; overflow: auto; margin: .3rem 0; font-size: .85rem; }

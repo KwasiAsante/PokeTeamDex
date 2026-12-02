@@ -233,6 +233,9 @@ Protected by app-level auth (an admin secret, like the API's `X-Admin-Secret`), 
 **Built in #359 (second PR: global defaults):**
 - **Defaults page:** tabs for every tab (`any`), the Pokédex (`none`) and each gen; per field, pick a source and style from what's indexed, with coverage counts and a sample image. A pick is saved as an ordinary rule, `[pick, *previous rules]`, so the chooser is unchanged and Pokémon the pick lacks keep their image. Picks replace each other; Reset restores the seed's rule.
 - **Advanced editor:** every global rule list, and an editor per list (drag or arrows to reorder, every candidate option, restore the seed's). Per-Pokémon rules stay API/YAML-only for now.
+**Built in #359 (third PR: unmatched queue and imports):**
+- **Unmatched queue:** to do, expected extras (by reason), ignored and assigned. Assigning writes `manual_key` and the live `asset_key` at once (no rebuild); ignoring writes `ignored_file` (index schema 4). Both survive rebuilds. The `unmatched` rows stay, so undoing either puts the file back. New endpoints: `PUT /v1/admin/files/keys`, `PUT`/`DELETE /v1/admin/files/ignored`, and `status=` on `/v1/admin/unmatched`.
+- **Imports page:** per source, the current and previous revision, the diff between their manifests, the files indexed and unmatched, and Import / Force buttons. A running job is polled every 2 s. Every run, from the command line too, is recorded in `imports/last-run.json`, so the last run survives a restart.
 
 - **Split into three PRs:** the first; global defaults (a Defaults page per Pokédex/gen and field: pick a source and style, which goes to the top of that field's list with the current rules kept as fallbacks; the full drag + form editor behind an Advanced link); the unmatched queue and imports pages with their new API endpoints.
 

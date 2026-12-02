@@ -13,7 +13,12 @@ they answer 403), or a signed-in admin UI session (#359).
     DELETE /v1/admin/pokemon/{key}/rules/{target}/{scope}
     PUT    /v1/admin/pokemon/{key}/pins/{field}?gen=      pin a file ({"source", "path", "note"})
     DELETE /v1/admin/pokemon/{key}/pins/{field}?gen=
-    GET    /v1/admin/unmatched?source=&known=             files with no PokéAPI name
+    GET    /v1/admin/unmatched?source=&known=&status=     files with no PokéAPI name (status: todo,
+                                                          expected, ignored or assigned)
+    PUT    /v1/admin/files/keys?source=&path=             give a file Pokémon by hand ({"keys": [...]};
+                                                          [] removes them)
+    PUT    /v1/admin/files/ignored?source=&path=          leave an unmatched file out of the queue ({"note"})
+    DELETE /v1/admin/files/ignored?source=&path=
     POST   /v1/admin/import/{source}?force=               start an import (a source name or "all")
     GET    /v1/admin/import                               the running or last import
 
@@ -34,7 +39,7 @@ from fastapi.responses import PlainTextResponse
 from app.admin.backend import pokemon_ids
 from app.config import Settings
 from app.importers.run import resolve_names
-from app.index.build import unmatched_rows
+from app.index.build import QUEUE_STATUSES, queue_rows
 from app.index.db import connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.prefs import FIELDS, SCOPES, TARGETS, PreferenceError, Preferences
@@ -231,11 +236,82 @@ def delete_pin(key: str, field: str, request: Request,
 @router.get("/unmatched", summary="Files no PokéAPI name was found for")
 def unmatched(source: str | None = None,
               known: bool = Query(default=False, description="true: the expected extras (eggs, CAP, …) instead"),
+              status: str | None = Query(default=None, description="todo, expected, ignored or assigned;"
+                                                                     " overrides known"),
               conn: sqlite3.Connection = Depends(index_conn)) -> dict:
-    rows = unmatched_rows(conn, source=source, known=known)
-    return {"count": len(rows), "files": [
-        {"source": r["source_id"], "path": r["path"], "reason": r["reason"], "guess": r["guess"]}
-        for r in rows]}
+    status = status or ("expected" if known else "todo")
+    if status not in QUEUE_STATUSES:
+        raise HTTPException(422, f"unknown status {status!r}: one of {', '.join(QUEUE_STATUSES)}")
+    rows = queue_rows(conn, status, source=source)
+    files = []
+    for r in rows:
+        f = {"source": r["source_id"], "path": r["path"], "reason": r["reason"], "guess": r["guess"]}
+        if status == "ignored":
+            f["note"] = r["note"]
+        if status == "assigned":
+            f["keys"] = sorted(r["keys"].split(",")) if r["keys"] else []
+        files.append(f)
+    return {"count": len(rows), "files": files}
+
+
+def _asset_id(conn: sqlite3.Connection, source: str, path: str) -> int | None:
+    row = conn.execute("SELECT id FROM asset WHERE source_id = ? AND path = ?", (source, path)).fetchone()
+    return row[0] if row else None
+
+
+@router.put("/files/keys", summary="Give a file Pokémon/forms by hand")
+def put_file_keys(request: Request, source: str, path: str, body: dict = Body(...),
+                  conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    """Replace the file's hand-made keys (``{"keys": []}`` removes them).
+    Takes effect at once and survives rebuilds (manual_key). Keys the
+    matcher found for the file stay."""
+    raw = body.get("keys")
+    if not isinstance(raw, list) or not all(isinstance(k, str) for k in raw):
+        raise HTTPException(422, 'body must be {"keys": ["pokemon-or-form-name", ...]}')
+    keys = list(dict.fromkeys(k.strip().lower() for k in raw if k.strip()))
+    for key in keys:
+        _check_key(conn, key)
+    asset_id = _asset_id(conn, source, path)
+    if asset_id is None and keys:
+        raise HTTPException(422, f"{source}/{path} is not in the index")
+    old = [r[0] for r in conn.execute(
+        "SELECT pokemon_key FROM manual_key WHERE source_id = ? AND path = ?", (source, path))]
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("DELETE FROM manual_key WHERE source_id = ? AND path = ?", (source, path))
+        conn.executemany("INSERT INTO manual_key VALUES (?, ?, ?)", [(source, path, k) for k in keys])
+        if asset_id is not None:
+            conn.execute("DELETE FROM asset_key WHERE asset_id = ? AND match = 'manual'", (asset_id,))
+            conn.executemany("INSERT OR IGNORE INTO asset_key VALUES (?, ?, 'manual')",
+                             [(asset_id, k) for k in keys])
+            if keys:  # an assigned file is in use, not ignored
+                conn.execute("DELETE FROM ignored_file WHERE source_id = ? AND path = ?", (source, path))
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    ids = sorted({i for k in set(old) | set(keys) for i in pokemon_ids(conn, k)})
+    return {"ok": True, "keys": keys, "cache_flush": _flush(request, ids)}
+
+
+@router.put("/files/ignored", summary="Leave an unmatched file out of the queue")
+def put_file_ignored(source: str, path: str, body: dict = Body(default={}),
+                     conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    asset_id = _asset_id(conn, source, path)
+    if asset_id is None:
+        raise HTTPException(422, f"{source}/{path} is not in the index")
+    if conn.execute("SELECT 1 FROM asset_key WHERE asset_id = ?", (asset_id,)).fetchone():
+        raise HTTPException(409, f"{source}/{path} is used by a Pokémon; remove its keys first")
+    note = str(body.get("note") or "").strip()
+    conn.execute("INSERT OR REPLACE INTO ignored_file VALUES (?, ?, ?)", (source, path, note))
+    return {"ok": True}
+
+
+@router.delete("/files/ignored", summary="Put an ignored file back in the queue")
+def delete_file_ignored(source: str, path: str, conn: sqlite3.Connection = Depends(index_conn)) -> dict:
+    if conn.execute("DELETE FROM ignored_file WHERE source_id = ? AND path = ?", (source, path)).rowcount == 0:
+        raise HTTPException(404, f"{source}/{path} is not ignored")
+    return {"ok": True}
 
 
 # ── imports ──────────────────────────────────────────────────────────────────

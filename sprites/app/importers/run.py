@@ -1,7 +1,8 @@
 """Run imports the way the CLI and the admin API both do (#357): each named
 source with its importer, then one index rebuild if anything changed.
 With ``DISCORD_WEBHOOK_URL`` set, each run also posts to Discord when it
-starts, for each source that fails, when it finishes, and if it crashes."""
+starts, for each source that fails, when it finishes, and if it crashes.
+Every run is recorded in ``imports/last-run.json`` (app/importers/history.py)."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from app.config import Settings
-from app.importers import git_import, showdown_import
+from app.importers import git_import, history, showdown_import
 from app.importers.common import SourceImportError
 from app.importers.sources import ShowdownSource, load_sources
 from app.index.build import build_index
@@ -56,14 +57,25 @@ def run_imports(settings: Settings, names: list[str], *, force: bool = False, pr
     notify("Sprite import started", fields={
         "Sources": ", ".join(names), "Started from": trigger, **({"Force": "yes"} if force else {})})
     started = time.monotonic()
+    run = {"sources": names, "force": force, "trigger": trigger, "started_at": history.now()}
+
+    def record(**fields) -> None:
+        try:
+            history.record(settings, {**run, "finished_at": history.now(), **fields})
+        except OSError as exc:
+            warn(f"warning: couldn't record the run: {exc}")
+
     try:
         result = _run(settings, names, force=force, prune=prune, index=index, log=log, warn=warn,
                       notify=notify)
     except Exception as exc:
         notify("Sprite import crashed", code_block(f"{exc.__class__.__name__}: {exc}"), color=RED,
                fields={"Sources": ", ".join(names)})
+        record(status="crashed", error=f"{exc.__class__.__name__}: {exc}")
         raise
     failed = bool(result.failed) or result.index.startswith("warning")
+    record(status="failed" if failed else "done", imported=result.imported, up_to_date=result.up_to_date,
+           failed=result.failed, index=result.index)
     notify("Sprite import finished" + (" with errors" if failed else ""), color=ORANGE if failed else GREEN,
            fields={
                "Imported": ", ".join(result.imported) or "none",

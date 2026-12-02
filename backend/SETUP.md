@@ -504,6 +504,11 @@ it needs `BACKEND_URL` (the compose default reaches `http://api:8000`). Only ema
   source and style each of the 16 image fields uses for every Pokémon, from what's indexed (with
   how many Pokémon each covers). Pokémon the pick lacks keep their current image; Reset undoes a
   pick. **Advanced** (`/admin/rules`) edits the full rule lists: reorder, add, remove, every option.
+- **Unmatched** (`/admin/unmatched`): files the index found no Pokémon for. Assign one to the
+  Pokémon or forms it shows, or ignore it; both apply at once and survive re-imports. Expected
+  extras (CAP, eggs, Pokéstar props…) have their own tab.
+- **Imports** (`/admin/imports`): each source's current and previous revision and what changed
+  between them, and the last run. Import or force-import one source or all, and follow the log.
 
 ### API uses the sprite service
 
