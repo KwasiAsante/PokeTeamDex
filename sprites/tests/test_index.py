@@ -30,7 +30,7 @@ from app.index.matchers import (
     ShowdownMatcher,
     parse_koenig_name,
 )
-from app.index.names import CSV_FILES, load_names, norm
+from app.index.names import CSV_FILES, load_names, norm, single_form_pokemon
 from app.index.resolve import Resolver
 
 FIXTURE_CSV = Path(__file__).parent / "fixtures" / "pokeapi_csv"
@@ -134,6 +134,25 @@ def test_default_form_is_the_form_with_the_pokemons_id(names):
     # their default form has their name, so it isn't an alias.
     assert names.default_form(10034).name == "charizard-mega-x"
     assert "charizard-mega-x" not in names.alias_of
+
+
+def test_a_pokemon_without_forms_owns_every_form_name(names):
+    # #390: PokéAPI lists Plant/Sandy/Trash forms for Mothim, which has none
+    # (shared/pokemon_registry.json noCosmeticFormsPokemon); without the list,
+    # only its default form is an alias.
+    assert names.alias_of["mothim-plant"] == "mothim" and "mothim-sandy" not in names.alias_of
+    single = load_names(FIXTURE_CSV, single_form={"mothim"})
+    assert {k: single.alias_of[k] for k in ("mothim-plant", "mothim-sandy", "mothim-trash")} == {
+        "mothim-plant": "mothim", "mothim-sandy": "mothim", "mothim-trash": "mothim"}
+    assert single.keys_for("mothim-trash") == ("mothim",)
+    assert single.canonical("burmy-sandy") == "burmy-sandy"  # Burmy's cloaks are real forms
+
+
+def test_single_form_pokemon_come_from_the_shared_registry(tmp_path):
+    (tmp_path / "pokemon_registry.json").write_text(
+        '{"noCosmeticFormsPokemon": ["mothim", "spewpa"], "battleMeaningfulNames": []}')
+    assert single_form_pokemon(tmp_path) == frozenset({"mothim", "spewpa"})
+    assert single_form_pokemon(tmp_path / "missing") == frozenset()  # no registry: no extra aliases
 
 
 def test_norm_drops_separators_and_accents():
@@ -445,6 +464,20 @@ def test_build_files_default_form_files_under_the_pokemon(data):
                        "xerneas-neutral": None, "unown": None}
 
 
+def test_build_reads_single_form_pokemon_from_the_registry(data, tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "pokemon_registry.json").write_text('{"noCosmeticFormsPokemon": ["mothim"]}')
+    _publish(data, "pokeapi", {"sprites/pokemon/414-sandy.png": png(96, 96, b"m")}, revision="r3")
+    build_index(data.model_copy(update={"shared_dir": shared}), log=_quiet)
+    conn = connect(index_path(data.data_dir))
+    assert [tuple(r) for r in conn.execute(
+        "SELECT k.pokemon_key FROM asset a JOIN asset_key k ON k.asset_id = a.id"
+        " WHERE a.path = 'sprites/pokemon/414-sandy.png'")] == [("mothim",)]
+    assert dict(conn.execute("SELECT key, alias_of FROM pokemon_key WHERE species_id = 414").fetchall()) == {
+        "mothim": None, "mothim-plant": "mothim", "mothim-sandy": "mothim", "mothim-trash": "mothim"}
+
+
 def test_build_writes_dex_data_for_the_admin_list(data):
     build_index(data, log=_quiet)
     conn = connect(index_path(data.data_dir))
@@ -468,7 +501,7 @@ def test_build_without_dex_csvs_writes_species_only(tmp_path):
     lines = []
     build_index(s, log=lines.append)
     conn = connect(index_path(s.data_dir))
-    assert conn.execute("SELECT COUNT(*) FROM species").fetchone()[0] == 28
+    assert conn.execute("SELECT COUNT(*) FROM species").fetchone()[0] == 29
     assert conn.execute("SELECT COUNT(*) FROM pokemon_type").fetchone()[0] == 0
     assert any("no type/dex data yet" in line for line in lines)
 

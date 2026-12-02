@@ -84,3 +84,4 @@ id,identifier,species_id,height,weight,base_experience,order,is_default
 10309,garchomp-mega-z,445,19,990,,,0
 10314,meowstic-male-mega,678,8,101,,,0
 10326,meowstic-female-mega,678,8,101,,,0
+414,mothim,414,9,233,148,545,1

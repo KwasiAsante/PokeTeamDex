@@ -11,7 +11,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | Path | Purpose |
 |------|---------|
 | `app/main.py` | `create_app()`: `GET /health`, `/files/*` static files (CORS + immutable cache headers) |
-| `app/config.py` | `Settings`: `DATA_DIR`, `PUBLIC_BASE_URL`, `file_url()` |
+| `app/config.py` | `Settings`: `DATA_DIR`, `PUBLIC_BASE_URL`, `SHARED_DIR` (the repo's `shared/`, for `pokemon_registry.json`; `/app/shared` in the image, `../shared` from a checkout), `file_url()` |
 | `app/importers/sources.py` | Every source: git repos, refs and folder rules; Showdown folders; `sources.toml` overrides |
 | `app/importers/git_import.py` | Sparse, shallow, blob-less clone per source → publish a revision |
 | `app/importers/showdown_import.py` | Showdown folder listings → incremental HTTP mirror → publish a revision |
@@ -188,7 +188,7 @@ Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the de
 
 `python -m app.index build` (run automatically after any import that changed something) maps every image in every source's current revision to **PokéAPI keys**: Pokémon names (`giratina-origin`, `indeedee-female`, `garchomp-mega-z`) and form names (`shellos-east`, `unown-b`, `xerneas-active`), from the `pokeapi-data` CSVs. Nothing is guessed: a file that can't be mapped is recorded as unmatched, with the reason and a best guess for review.
 
-**Default forms are aliases (#390).** A Pokémon's default form is the Pokémon itself, so when its name differs (`unown-a`, `burmy-plant`, `shellos-west`, `xerneas-active`: 26 species) it is an alias of the Pokémon's key (`unown`), the key the backend asks for. No file, pin or rule is stored under an alias: the build files its files under the Pokémon, the admin API saves a pin or rule sent for it on the Pokémon (the Pokémon's own wins on a clash), and the lookup API answers an alias like its Pokémon. The admin UI lists the Pokémon once, by the alias's name, and `/admin/pokemon/unown-a` redirects to `/admin/pokemon/unown`. The default form is the one whose form id is the Pokémon's id; PokéAPI's `is_default` flag decides only for varieties, because for Xerneas it names Neutral while form 716 (and the app's base form) is Active.
+**Default forms are aliases (#390).** A Pokémon's default form is the Pokémon itself, so when its name differs (`unown-a`, `burmy-plant`, `shellos-west`, `xerneas-active`: 26 species) it is an alias of the Pokémon's key (`unown`), the key the backend asks for. No file, pin or rule is stored under an alias: the build files its files under the Pokémon, the admin API saves a pin or rule sent for it on the Pokémon (the Pokémon's own wins on a clash), and the lookup API answers an alias like its Pokémon. The admin UI lists the Pokémon once, by the alias's name, and `/admin/pokemon/unown-a` redirects to `/admin/pokemon/unown`. The default form is the one whose form id is the Pokémon's id; PokéAPI's `is_default` flag decides only for varieties, because for Xerneas it names Neutral while form 716 (and the app's base form) is Active. A Pokémon PokéAPI gives forms it doesn't have (Mothim, Scatterbug, Spewpa: `noCosmeticFormsPokemon` in `shared/pokemon_registry.json`, the same list the app uses) owns all of them: every form name is an alias, and the admin lists it once by its own name. The build reads that list, so a change to it needs a rebuild (the image copies the file, so it also needs a new image).
 
 ```bash
 python -m app.index build                  # rebuild (also: after imports)

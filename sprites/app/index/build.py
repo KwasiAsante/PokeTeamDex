@@ -25,7 +25,7 @@ from app.index.db import connect, index_path
 from app.index.dex import load_dex, write_dex
 from app.index.imagesize import image_size
 from app.index.matchers import ARTWORK, FRONT, HOME, ICON, matcher_for
-from app.index.names import CSV_DIR, Names, load_names
+from app.index.names import CSV_DIR, Names, load_names, single_form_pokemon
 from app.index.resolve import Resolver
 
 NAMES_SOURCE = "pokeapi-data"
@@ -71,14 +71,15 @@ class BuildResult:
 
 
 def load_current_names(settings: Settings) -> tuple[Names, str]:
-    """PokéAPI names from the pokeapi-data source's current revision."""
+    """PokéAPI names from the pokeapi-data source's current revision, with
+    the Pokémon whose forms aren't real from shared/pokemon_registry.json."""
     current = RevisionStore(settings, NAMES_SOURCE).load_state().current
     if current is None:
         raise IndexBuildError(
             f"index: no PokéAPI names yet; import them first: python -m app.importers import {NAMES_SOURCE}")
     csv_dir = settings.files_dir / NAMES_SOURCE / current.revision / CSV_DIR
     try:
-        return load_names(csv_dir), current.revision
+        return load_names(csv_dir, single_form_pokemon(settings.shared_dir)), current.revision
     except (FileNotFoundError, KeyError, ValueError) as exc:
         raise IndexBuildError(f"index: can't read PokéAPI names from {csv_dir}: {exc}") from None
 

@@ -209,6 +209,16 @@ def aliases(conn: sqlite3.Connection) -> dict[str, str]:
     return dict(conn.execute("SELECT key, alias_of FROM pokemon_key WHERE alias_of IS NOT NULL").fetchall())
 
 
+def alias_labels(conn: sqlite3.Connection) -> dict[str, str]:
+    """Pokémon key → the name the admin UI shows: its default form's name
+    (``unown`` → ``unown-a``). A Pokémon whose forms all alias it (Mothim)
+    keeps its own name."""
+    by_base: dict[str, list[str]] = {}
+    for alias, base in aliases(conn).items():
+        by_base.setdefault(base, []).append(alias)
+    return {base: names[0] for base, names in by_base.items() if len(names) == 1}
+
+
 def canonical_key(conn: sqlite3.Connection, key: str) -> str:
     """``key``, or its Pokémon's key when ``key`` is an alias."""
     row = conn.execute("SELECT alias_of FROM pokemon_key WHERE key = ?", (key,)).fetchone()

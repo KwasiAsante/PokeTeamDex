@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass, field
 
-from app.index.db import aliases
+from app.index.db import alias_labels
 from app.index.dex import GAMES, GENERATION_LABELS, game_order
 
 
@@ -92,7 +92,7 @@ def listing(conn: sqlite3.Connection, f: Filters) -> Listing:
     rows = conn.execute(
         "SELECT key, species_id, pokemon_id, form_id, is_default, is_pokemon FROM pokemon_key"
         " WHERE alias_of IS NULL").fetchall()
-    labels = {base: alias for alias, base in aliases(conn).items()}
+    labels = alias_labels(conn)
     entries: list[Entry] = []
     for key, species_id, pokemon_id, form_id, is_default, is_pokemon in rows:
         is_form = not (is_default and is_pokemon)
@@ -129,7 +129,7 @@ def forms_of(conn: sqlite3.Connection, key: str) -> list[dict]:
     """Every Pokémon and form of ``key``'s species: the default first, then
     the other Pokémon (varieties), then form entries. A Pokémon's default
     form is the Pokémon (#390): not listed again, but its name is the label."""
-    labels = {base: alias for alias, base in aliases(conn).items()}
+    labels = alias_labels(conn)
     rows = conn.execute(
         "SELECT o.key, o.is_default, o.is_pokemon FROM pokemon_key k"
         " JOIN pokemon_key o ON o.species_id = k.species_id WHERE k.key = ? AND o.alias_of IS NULL"

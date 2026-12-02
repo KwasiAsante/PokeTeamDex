@@ -293,6 +293,18 @@ def test_search_lists_forms_and_matches_numbers(signed_in):
     assert _keys(signed_in.get("/admin/pokemon?q=unown-a").text) == ["unown"]  # its form name finds it
 
 
+def test_a_pokemon_with_several_aliases_is_listed_by_its_own_name(signed_in, settings):
+    # #390: Mothim has no forms (noCosmeticFormsPokemon), so all of PokéAPI's
+    # form names are aliases: it is listed once, as "mothim".
+    conn = connect(index_path(settings.data_dir))
+    conn.executemany("INSERT INTO pokemon_key VALUES (?, 414, 414, ?, ?, ?, ?)", [
+        ("mothim", None, 1, 1, None), ("mothim-plant", 414, 1, 0, "mothim"),
+        ("mothim-sandy", 10269, 0, 0, "mothim"), ("mothim-trash", 10270, 0, 0, "mothim")])
+    conn.close()
+    html = signed_in.get("/admin/pokemon?q=mothim").text
+    assert _keys(html) == ["mothim"] and '<span class="name">mothim<' in html
+
+
 def test_list_without_dex_data_says_how_to_get_it(signed_in, settings):
     conn = connect(index_path(settings.data_dir))
     conn.execute("DELETE FROM pokemon_type")

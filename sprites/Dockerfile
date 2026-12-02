@@ -7,12 +7,15 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-# Build context is the project root (same as backend/Dockerfile), so later
-# tasks can COPY shared/ name-mapping data without changing the build.
+# Build context is the project root (same as backend/Dockerfile), so the
+# image can carry shared/ name data.
 COPY sprites/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY sprites/ /app/
+# The Pokémon whose PokéAPI forms aren't real (noCosmeticFormsPokemon, #390),
+# shared with the app and backend.
+COPY shared/pokemon_registry.json /app/shared/pokemon_registry.json
 
 # Images and (later) the index live here; bind-mount SPRITES_DATA_DIR over it.
 ENV DATA_DIR=/data

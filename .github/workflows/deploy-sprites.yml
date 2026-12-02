@@ -1,12 +1,13 @@
 name: Deploy Sprite Service
 
 # Tests and builds the self-hosted sprite service image (#244, #353).
-#   push to main touching sprites/**                → ghcr.io/<owner>/poketeamdex-sprites:latest
+#   push to main touching sprites/** (or shared/pokemon_registry.json) → ghcr.io/<owner>/poketeamdex-sprites:latest
 #   push to any other branch touching it (or manual) → tagged with the branch name, e.g. feat-sprite-service-skeleton
 
 on:
   push:
-    paths: ['sprites/**', '.github/workflows/deploy-sprites.yml']
+    # shared/pokemon_registry.json is copied into the image (#390).
+    paths: ['sprites/**', 'shared/pokemon_registry.json', '.github/workflows/deploy-sprites.yml']
   workflow_dispatch:
 
 jobs:

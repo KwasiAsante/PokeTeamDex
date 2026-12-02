@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings
-from app.index.db import aliases, connect, index_path
+from app.index.db import alias_labels, connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Chooser, Choice, IndexOutdated
 from app.lookup.prefs import FIELDS, SLOTS
@@ -207,7 +207,7 @@ def pins_page(request: Request) -> Response:
         return _no_index(request)
     try:
         chooser = Chooser(conn, prefs_mod.load(conn))
-        labels = {base: alias for alias, base in aliases(conn).items()}
+        labels = alias_labels(conn)
         order = list(FIELDS)
         groups = []
         for key in sorted(chooser.prefs.pins):
