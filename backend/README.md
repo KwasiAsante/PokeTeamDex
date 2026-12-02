@@ -138,7 +138,7 @@ Returns SHA-256 hashes of the bundled PS data files. The Flutter app compares th
 
 Aggregates PokéAPI + Showdown event learnsets + Smogon competitive data for one Pokémon.
 
-- `name_or_id` — PokéAPI **pokemon** name or ID (not species). Form variants have their own names/IDs (e.g. Rotom-Wash = `rotom-wash` / 10009).
+- `name_or_id` — PokéAPI **pokemon** name or ID. Form variants have their own names/IDs (e.g. Rotom-Wash = `rotom-wash` / 10009). A species name PokéAPI's `/pokemon` doesn't know resolves to the species' default variety (`mimikyu` → `mimikyu-disguised` / 778, #351); the same applies to every `{name_or_id}` endpoint below.
 - `gen` — generation to resolve for (1–9). When omitted, types/base stats use gen 9 accuracy and `game_front` uses the plain PokéAPI front sprite instead of a versioned game directory.
 - `includes` — comma-separated list of fields to expand inline: `varieties`, `forms`, `smogon`. Omitted by default to keep the response slim and avoid extra API calls; use the dedicated sub-endpoints below instead, or pass `includes` when you need everything in one round trip.
 

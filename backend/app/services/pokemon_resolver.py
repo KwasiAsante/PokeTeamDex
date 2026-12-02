@@ -1539,19 +1539,34 @@ class PokemonResolverService:
 
         "6" → 6 (numeric, no network call)
         "charizard-mega-x" → 10034 (name lookup via PokéAPI)
+        "mimikyu" → 778 (a species name: its default variety, mimikyu-disguised)
+
+        PokéAPI's /pokemon only knows variety names, and 37 species' default
+        variety has a suffix (mimikyu-disguised, aegislash-shield, …), so a
+        name it doesn't know is tried as a species (#351).
         """
         if name_or_id.isdigit():
             return int(name_or_id)
         try:
             r = await self._pokeapi_http.get(f"{_POKEAPI_BASE}/pokemon/{name_or_id}")
+            if r.status_code == 404:
+                return await self._default_variety_id(name_or_id)
             r.raise_for_status()
             return r.json()["id"]
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                raise HTTPException(404, detail=f"Pokémon '{name_or_id}' not found")
-            raise
         except httpx.TimeoutException:
             raise HTTPException(503, detail="PokéAPI is unavailable; try again later")
+
+    async def _default_variety_id(self, species_name: str) -> int:
+        """The ID of a species' default variety; 404 when there's no such
+        species either."""
+        r = await self._pokeapi_http.get(f"{_POKEAPI_BASE}/pokemon-species/{species_name}")
+        if r.status_code == 404:
+            raise HTTPException(404, detail=f"Pokémon '{species_name}' not found")
+        r.raise_for_status()
+        for variety in r.json().get("varieties", []):
+            if variety.get("is_default"):
+                return int(variety["pokemon"]["url"].rstrip("/").rsplit("/", 1)[-1])
+        raise HTTPException(404, detail=f"Pokémon '{species_name}' not found")
 
     async def resolve_varieties(
         self, name_or_id: str, gen: int, db: AsyncSession, base_url: str = ""
