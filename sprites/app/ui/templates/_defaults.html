@@ -1,0 +1,40 @@
+<section id="panel" data-reload="/admin/defaults?tab={{ tab }}&sample={{ sample }}">
+  <nav class="tabs" aria-label="Where the defaults apply">
+    {% for s, label in tabs %}<a href="/admin/defaults?tab={{ s }}&sample={{ sample }}" {% if tab == s %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <p class="muted">
+    {% if tab == 'any' %}Picks here apply on every tab (Pokédex and each gen) that has no pick of its own.
+    {% elif tab == 'none' %}What the app shows with no gen: the Pokédex and detail screens.
+    {% else %}What the app shows for a team set to gen {{ tab }}.{% endif %}
+  </p>
+  <form class="sample" method="get" action="/admin/defaults">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <label>Preview with <input type="text" name="sample" value="{{ sample }}" size="22"></label>
+    <button type="submit">Preview</button>
+    {% if not sample_known %}<span class="error">“{{ sample }}” isn't a Pokémon or form name.</span>{% endif %}
+  </form>
+
+  {% for slot in slots %}
+  <section class="slot">
+    <h2>{{ slot_labels[slot] }}</h2>
+    {% for r in rows[slot] %}
+    <div class="drow" id="d-{{ r.field }}">
+      <div class="field">{{ r.variant }} <code>{{ r.field }}</code></div>
+      <div class="frame small {{ 'pixel' if slot in pixel_slots }}">
+        {% if r.url %}<img src="{{ r.url }}" alt="{{ sample }} {{ r.field }}" loading="lazy">{% else %}<span class="none">none</span>{% endif %}
+      </div>
+      <div class="uses">
+        {% if r.picked %}<span class="badge pick">your pick</span>{% endif %}
+        {% if r.first %}<strong>{{ r.first }}</strong>{% else %}<span class="muted">no rule</span>{% endif %}
+        <div class="muted small">rule <code>{{ r.label or '—' }}</code>{% if r.count > 1 %}, then {{ r.count - 1 }} fallback{{ '' if r.count == 2 else 's' }}{% endif %}{% if r.why %} · {{ sample }} gets <code>{{ r.why }}</code>{% endif %}</div>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary small" hx-get="/admin/defaults/options?field={{ r.field }}&tab={{ tab }}" hx-target="#o-{{ r.field }}">Change</button>
+        {% if r.picked %}<button type="button" class="small reset-pick" data-field="{{ r.field }}" data-tab="{{ tab }}"{% if r.reset is not none %} data-body='{{ r.reset|tojson }}'{% endif %}>Reset</button>{% endif %}
+      </div>
+      <div class="options" id="o-{{ r.field }}"></div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</section>

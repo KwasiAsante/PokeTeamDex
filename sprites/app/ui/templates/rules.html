@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Rules{% endblock %}
+{% block main %}
+<p class="crumbs"><a href="/admin/defaults">Defaults</a> / Rules</p>
+<h1>Rules</h1>
+<p class="muted">Every global rule: for a slot (all four of its fields) or one field, and a scope. The chooser uses the field's rule before its slot's, and the asked gen's (or the Pokédex's) before <code>any</code>, then tries each candidate in order. Changed from <code>preferences.yaml</code> is marked.</p>
+<form class="new-rule" method="get" action="/admin/rules/_new" id="new-rule">
+  <label>Target <select name="target">{% for t in targets %}<option>{{ t }}</option>{% endfor %}</select></label>
+  <label>Scope <select name="scope">{% for s in scopes %}<option value="{{ s }}">{{ s }} — {{ scope_labels[s] }}</option>{% endfor %}</select></label>
+  <button type="submit">Open</button>
+</form>
+<table class="rules">
+  <thead><tr><th>Target</th><th>Scope</th><th>Candidates, in order</th><th></th></tr></thead>
+  <tbody>
+  {% for t in tables %}
+    <tr>
+      <td><code>{{ t.target }}</code></td><td>{{ t.scope }}</td>
+      <td><ol>{% for c in t.cands %}<li>{{ c }}</li>{% endfor %}</ol></td>
+      <td>{% if t.changed %}<span class="badge pick">changed</span> {% endif %}<a href="/admin/rules/{{ t.target }}/{{ t.scope }}">Edit</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if per_pokemon %}
+<p class="muted">Pokémon with their own rules (edit through the API or the YAML export for now): {% for k in per_pokemon %}<a href="/admin/pokemon/{{ k }}">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% endblock %}
