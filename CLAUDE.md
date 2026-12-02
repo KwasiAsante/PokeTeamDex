@@ -80,6 +80,8 @@ Plan mode is active by default during the investigation and research phases. Exi
 ### Exceptions (direct-to-main is OK):
 - Single-line compile/build hotfixes that are blocking an in-flight CI run
 - `CLAUDE.md` updates
+- Chores like updating `TODO.md` — no separate branch/PR needed
+- Version bumps — the version number update, changelog entry, and related docs updates can be committed directly to `main` without a separate PR
 
 ### PR discipline — investigate first, then open one PR
 
