@@ -322,7 +322,7 @@
   - [x] **Task D** — Backend `GET /pokemon/{id}/resolved` endpoint with Showdown + Smogon aggregation and PostgreSQL caching *(#237)*
   - [x] **Task E** — Flutter hybrid integration: `resolvedPokemonProvider` → backend first, Hive offline fallback *(#238)*
   - [x] **Task F** *(optional)* — Frontend lazy-loading and provider hygiene audit post-B+C *(#239)*
-  - [ ] **Sprite consolidation investigation** — single backend resolver for icons, battle sprites (all gens), HOME artwork, official artwork across all form variants; **decision: self-hosted sprite service** (mirrors PokeAPI/sprites, Showdown, PokeSprite, bamq, koenig on the home server; index + configurable preferences + admin UI; backend fills `SpriteUrlsFull` from it) *(#244)*
+  - [x] **Sprite consolidation investigation** — single backend resolver for icons, battle sprites (all gens), HOME artwork, official artwork across all form variants; **decision: self-hosted sprite service** (mirrors PokeAPI/sprites, Showdown, PokeSprite, bamq, koenig on the home server; index + configurable preferences + admin UI; backend fills `SpriteUrlsFull` from it) *(#244)*
     - [x] Sprite service skeleton with self-served files (+ `https` navigation URL fix) *(#353)*
     - [x] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
     - [x] Showdown importer *(#355)*
@@ -331,7 +331,7 @@
     - [x] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
     - [x] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
     - [x] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
-    - [ ] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
+    - [x] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
     - [x] Sprite service: merge each Pokémon's default form into its base entry (`burmy-plant` → `burmy`; default = form id equal to the Pokémon id, so Xerneas is Active) *(#390)*
     - [x] Sprite admin UI: preferences hub (Defaults, Pokémon overrides, Advanced rules, YAML), per-Pokémon rules, cross-kind pins, preview of every save *(#391)*
     - [x] Sprite service: custom source for hand-picked art (e.g. fan-made Unown A official artwork, with credits) *(#392)*
