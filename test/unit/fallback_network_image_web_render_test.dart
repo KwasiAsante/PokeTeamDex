@@ -11,11 +11,13 @@ import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 // decoded as bytes (HttpGet) to keep their frames.
 void main() {
   group('webRenderMethodFor', () {
-    test('GIFs are fetched as bytes so they animate', () {
+    test('GIFs and WebPs are fetched as bytes so they animate', () {
       for (final url in [
         'http://localhost:8010/files/pokeapi/97d1af6e69e0/sprites/pokemon/versions/generation-ii/crystal/animated/152.gif',
         'https://raw.githubusercontent.com/PokeAPI/sprites/97d1af6e69e0/sprites/pokemon/versions/generation-v/black-white/animated/shiny/6.GIF',
         'https://play.pokemonshowdown.com/sprites/ani/pikachu.gif?v=2',
+        'http://localhost:8010/files/pokeapi/97d1af6e69e0/sprites/pokemon/versions/generation-iii/emerald/animated/6.webp',
+        'https://example.com/a/392.WEBP',
       ]) {
         expect(webRenderMethodFor(url), ImageRenderMethodForWeb.HttpGet, reason: url);
       }

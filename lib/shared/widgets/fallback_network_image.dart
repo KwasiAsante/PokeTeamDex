@@ -43,16 +43,20 @@ const double kFallbackIconFill = 0.5;
 ///
 /// [CachedNetworkImage]'s default, [ImageRenderMethodForWeb.HtmlImage], decodes
 /// through an `<img>` element into a single frame: an animated GIF (gen 2
-/// Crystal, gen 5 Black/White front sprites) shows whichever frame the
-/// element was on, as a still. GIFs are fetched as bytes instead, which the
-/// engine decodes frame by frame. That fetch needs CORS; every GIF host the
-/// app uses (the sprite service, raw.githubusercontent.com, Showdown) sends
-/// it. Other images keep the `<img>` loader, which works without CORS.
+/// Crystal, gen 5 Black/White front sprites) or WebP (the sprite service's
+/// copies of the gen 3 Emerald / gen 4 HGSS animated PNGs) shows whichever
+/// frame the element was on, as a still. GIFs and WebPs are fetched as bytes
+/// instead, which the engine decodes frame by frame. That fetch needs CORS;
+/// every GIF/WebP host the app uses (the sprite service,
+/// raw.githubusercontent.com, Showdown) sends it. Other images keep the
+/// `<img>` loader, which works without CORS.
 @visibleForTesting
-ImageRenderMethodForWeb webRenderMethodFor(String url) =>
-    (Uri.tryParse(url)?.path.toLowerCase().endsWith('.gif') ?? false)
-        ? ImageRenderMethodForWeb.HttpGet
-        : ImageRenderMethodForWeb.HtmlImage;
+ImageRenderMethodForWeb webRenderMethodFor(String url) {
+  final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+  return path.endsWith('.gif') || path.endsWith('.webp')
+      ? ImageRenderMethodForWeb.HttpGet
+      : ImageRenderMethodForWeb.HtmlImage;
+}
 
 /// A [CachedNetworkImage] that walks an ordered list of [urls], moving to the
 /// next one whenever the current one fails to load (404, decode error, …).

@@ -28,9 +28,16 @@ String? upstreamSpriteUrl(String url) {
   if (m == null) return null;
   final source = m.group(1)!;
   final revision = m.group(2)!;
-  final path = m.group(3)!;
+  var path = m.group(3)!;
   final repo = kSelfHostedGitSources[source];
-  if (repo != null) return 'https://raw.githubusercontent.com/$repo/$revision/$path';
+  if (repo != null) {
+    // The sprite service's WebP copy of an animated PNG (Emerald / HGSS
+    // `animated/` folders) exists only on the service; GitHub has the PNG.
+    if (path.contains('/animated/') && path.endsWith('.webp')) {
+      path = '${path.substring(0, path.length - '.webp'.length)}.png';
+    }
+    return 'https://raw.githubusercontent.com/$repo/$revision/$path';
+  }
   if (source == 'showdown') return '$_kShowdownSprites/$path';
   return null;
 }
