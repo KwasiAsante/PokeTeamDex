@@ -200,13 +200,13 @@ Bidirectional sync engine.
 
 ## `tray/`
 
-Desktop-only system tray integration via `tray_manager`.
+Desktop-only system tray integration via `tray_manager` 0.9's native API (`TrayIcon`, `Menu`, `MenuItem`; built on `nativeapi`).
 
 | File | Purpose |
 | ---- | ------- |
-| `tray_service.dart` | `TrayService.init()` — sets tray icon + menu (Sync Now, Quit); routes tray events to `SyncService` |
+| `tray_service.dart` | `TrayService` — `enable()` creates the tray icon (bundled `assets/images/app_icon.png`; 16 px icon on macOS) and its right-click menu (Show, Sync Now, Quit), left-click shows the window; `disable()` disposes it. Keeps every native wrapper in a field (a collected wrapper removes the icon) and frees the menu a turn later, since Quit runs inside its own item's click callback |
 
-Active only on macOS, Windows, and Linux. No-op on iOS/Android/Web.
+Active only on macOS, Windows, and Linux. No-op on iOS/Android/Web. On Linux the icon is a StatusNotifierItem: the panel opens the menu itself and reports no icon clicks; GNOME needs the AppIndicator extension.
 
 ---
 

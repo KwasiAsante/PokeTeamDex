@@ -34,7 +34,6 @@ import 'package:poke_team_dex/utils/app_logger.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:poke_team_dex/shared/widgets/shutdown_dialog.dart';
-import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -323,7 +322,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       // Give the dialog one frame to render before destroying.
       await Future.delayed(const Duration(milliseconds: 400));
     }
-    await trayManager.destroy();
+    await _trayService?.disable();
     await windowManager.destroy();
   }
 
