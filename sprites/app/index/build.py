@@ -21,6 +21,7 @@ from app.config import Settings
 from app.importers.common import SourceImportError, lock, lock_path
 from app.importers.revisions import RevisionStore
 from app.importers.sources import load_sources
+from app.importers.webp import load_derived
 from app.index.db import connect, index_path
 from app.index.dex import load_dex, write_dex
 from app.index.imagesize import image_size
@@ -175,12 +176,18 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
     if matcher is None:
         return None
     manifest = store.load_manifest(current.revision)
+    derived = load_derived(store, current.revision)
+    _move_paths(conn, name, derived)
     stats = SourceStats(files=len(manifest))
     assets, keys, unmatched = [], [], []
     for path, (sha256, size) in sorted(manifest.items()):
         m = matcher.match(path)
         if m is None:
             continue
+        if path in derived:
+            # The animated PNG's lossless WebP copy stands in for it, with
+            # the PNG's match (app.importers.webp).
+            path, sha256, size = derived[path]
         dims = sizes.get(sha256)
         if dims is None:
             dims = image_size(root / path) or (None, None)
@@ -210,6 +217,19 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
     conn.executemany("INSERT INTO asset_key VALUES (?, ?, 'auto')", keys)
     conn.executemany("INSERT INTO unmatched VALUES (?, ?, ?, ?)", unmatched)
     return stats
+
+
+def _move_paths(conn, source: str, derived: dict[str, list]) -> None:
+    """Point pins, manual matches and ignored files set on a converted
+    animated PNG at its WebP, which the index now holds in its place."""
+    if not derived:
+        return
+    moves = [(webp, source, png) for png, (webp, _sha, _size) in derived.items()]
+    for table in ("pref_pin", "manual_key", "ignored_file"):
+        # OR IGNORE + DELETE: the WebP path may already have its own row.
+        conn.executemany(f"UPDATE OR IGNORE {table} SET path = ? WHERE source_id = ? AND path = ?", moves)
+        conn.executemany(f"DELETE FROM {table} WHERE source_id = ? AND path = ?",
+                         [(s, p) for _w, s, p in moves])
 
 
 def _apply_manual(conn) -> int:

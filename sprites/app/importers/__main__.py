@@ -7,6 +7,8 @@
                                                     # that lost >10% of its files)
     python -m app.importers status
     python -m app.importers prune [--dry-run]       # keep current + previous only
+    python -m app.importers convert-webp            # WebP copies of animated PNGs
+                                                    # already imported, then reindex
 
 A successful import that changes a source prunes it automatically, and the
 sprite index (#356) is rebuilt after any import that changed something
@@ -23,7 +25,9 @@ import sys
 from app.cli import echo, run_cli
 from app.config import Settings
 from app.importers import custom_import, git_import, showdown_import
-from app.importers.common import SourceImportError
+from app.importers.common import SourceImportError, lock, lock_path
+from app.importers.webp import derive_webp
+from app.index.build import build_index
 from app.importers.revisions import RevisionStore
 from app.importers.run import resolve_names, run_imports
 from app.importers.sources import CustomSource, GitSource, ShowdownSource, load_sources
@@ -47,6 +51,10 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
     p_prune = sub.add_parser("prune", help="delete revisions other than current and previous")
     p_prune.add_argument("--dry-run", action="store_true")
+
+    p_webp = sub.add_parser("convert-webp",
+                            help="add WebP copies of the current revisions' animated PNGs, then rebuild the index")
+    p_webp.add_argument("sources", nargs="*", help="git sources (default: every git source)")
 
     args = parser.parse_args(argv)
     settings = settings or Settings()
@@ -107,6 +115,27 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
                 echo(f"error: {exc}", err=True)
                 failed.append(name)
         return 1 if failed else 0
+
+    if args.command == "convert-webp":
+        names = args.sources or [n for n, s in sources.items() if isinstance(s, GitSource)]
+        for name in names:
+            if not isinstance(sources.get(name), GitSource):
+                parser.error(f"{name}: not a git source")
+            store = RevisionStore(settings, name)
+            with lock(lock_path(settings, name)):
+                state = store.load_state()
+                if state.current is None:
+                    echo(f"{name}: never imported, skipped")
+                    continue
+                previous = state.previous.revision if state.previous else None
+                derive_webp(store, state.current.revision, previous, log=log,
+                            warn=lambda msg: echo(msg, err=True))
+        try:
+            build_index(settings, log=log)
+        except SourceImportError as exc:
+            echo(f"error: {exc}", err=True)
+            return 1
+        return 0
 
     return 2  # unreachable: argparse requires a command
 
