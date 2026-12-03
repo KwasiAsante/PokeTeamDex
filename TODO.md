@@ -198,7 +198,7 @@
 
 - [x] **`/resolved` cache mixes no-gen and gen 9** — both use the cache row for gen 9 (`data_gen = gen or 9`), but no gen returns the main front sprite and gen 9 the Scarlet/Violet one; whichever is asked first decides both for 7 days. Fixed by storing both sprite sets in the gen-9 row (`sprite_urls_no_gen`); old rows refetch themselves *(#376)*
 
-- [ ] **Pokédex BDSP game filter fails** — `kGameToPokedexNames` maps `bdsp` to `updated-sinnoh`, which PokéAPI doesn't have (404), and `fetchRegionalPokedex` throws, so the Pokédex list and the slot picker's game filter error for BDSP. Use `original-sinnoh` (PokéAPI's BDSP version group) *(#384)*
+- [x] **Pokédex BDSP game filter fails** — `kGameToPokedexNames` maps `bdsp` to `updated-sinnoh`, which PokéAPI doesn't have (404), and `fetchRegionalPokedex` throws, so the Pokédex list and the slot picker's game filter error for BDSP. Use `original-sinnoh` (PokéAPI's BDSP version group) *(#384)*
 
 ### Bug Fixes & Polish Applied
 
