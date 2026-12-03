@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
 
-from app.core.openapi import gen_schema
+from app.core.openapi import enum_schema, gen_schema
 from app.schemas.catalog import (
     AbilitiesListResponse,
     AbilityEntry,
@@ -19,6 +19,22 @@ _Page = Annotated[int, Query(ge=1, description="1-indexed page number.")]
 _PageSize = Annotated[int, Query(ge=1, le=1000, description="Results per page (max 1000).")]
 _Gen = Annotated[int | None, Query(ge=1, le=9, description="Filter to a generation (1–9)."), gen_schema()]
 
+# Dropdown values for /docs (#405): PokéAPI's /contest-type and /item-category
+# names. Schema-only, so a category PokéAPI adds later still filters when typed
+# into a request; add it here to list it in /docs. "data-cards" is left out:
+# those Conquest items are excluded from the catalog (_is_non_mainline).
+CONTEST_TYPES = ["beauty", "cool", "cute", "smart", "tough"]
+ITEM_CATEGORIES = sorted([
+    "all-machines", "all-mail", "apricorn-balls", "apricorn-box", "bad-held-items", "baking-only",
+    "catching-bonus", "choice", "collectibles", "curry-ingredients", "dex-completion", "dynamax-crystals",
+    "effort-drop", "effort-training", "event-items", "evolution", "flutes", "gameplay", "healing",
+    "held-items", "in-a-pinch", "jewels", "loot", "medicine", "mega-stones", "memories", "miracle-shooter",
+    "mulch", "nature-mints", "other", "picky-healing", "picnic", "plates", "plot-advancement",
+    "pp-recovery", "revival", "sandwich-ingredients", "scarves", "special-balls", "species-candies",
+    "species-specific", "spelunking", "standard-balls", "stat-boosts", "status-cures", "tera-shard",
+    "tm-materials", "training", "type-enhancement", "type-protection", "unused", "vitamins", "z-crystals",
+])
+
 
 @router.get("/moves", response_model=MovesListResponse, summary="List moves")
 async def list_moves(
@@ -26,7 +42,8 @@ async def list_moves(
     page_size: _PageSize = 50,
     gen: _Gen = None,
     damage_class: Literal["physical", "special", "status", "varies"] | None = None,
-    contest_type: str | None = Query(default=None, description="e.g. 'cool', 'tough' (PokéAPI contest-type name)."),
+    contest_type: Annotated[str | None, Query(description="PokéAPI contest type."),
+                            enum_schema(CONTEST_TYPES)] = None,
     is_z_move: bool | None = None,
     is_max_move: bool | None = None,
 ) -> MovesListResponse:
@@ -61,7 +78,8 @@ async def list_items(
     page: _Page = 1,
     page_size: _PageSize = 50,
     gen: _Gen = None,
-    category: str | None = Query(default=None, description="PokéAPI item-category name (e.g. 'mega-stones')."),
+    category: Annotated[str | None, Query(description="PokéAPI item category, e.g. 'mega-stones'."),
+                        enum_schema(ITEM_CATEGORIES)] = None,
     is_mega_stone: bool | None = None,
     is_z_crystal: bool | None = None,
     is_berry: bool | None = None,
