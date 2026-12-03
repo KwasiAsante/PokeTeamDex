@@ -363,7 +363,7 @@
   - [x] **Sub-issue G** — Frontend: integrate backend catalog endpoints for moves, items, and abilities *(#296)*
   - [x] **Sub-issue H** — Frontend: `withBackendFallback<T>` utility; migrate item/move/ability pickers + list/detail screens *(#297)*
 
-- [ ] **Item sprites in the sprite service** — import item art (PokéAPI, PokeSprite), item keys/preferences/admin UI, backend overlays `/items` sprites; see `docs/investigation/411-item-sprites.md` *(#411)*
+- [ ] **Item and misc sprites in the sprite service** — item art (PokeSprite first, PokéAPI fallback) and PokeSprite misc art (ribbons, marks, origin marks, sigils, type icons), keys/preferences/admin UI, backend overlays `/items` sprites and a new `/misc` controller; see `docs/investigation/411-item-sprites.md` *(#411)*
 
 ---
 
