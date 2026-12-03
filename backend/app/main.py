@@ -29,7 +29,14 @@ app = FastAPI(
         "team/folder/slot CRUD, cross-device sync, and PS data distribution.\n\n"
         "**Authentication**: JWT bearer tokens — obtain one via `POST /auth/login` "
         "or `POST /auth/register`, then pass `Authorization: Bearer <token>` on "
-        "all protected endpoints."
+        "all protected endpoints. In these docs, click **Authorize** and paste the "
+        "`access_token` into *HTTPBearer*; the admin secrets go in *AdminSecret* / "
+        "*NotifySecret* the same way.\n\n"
+        "**Pokémon names**: endpoints that take `name_or_id` accept a PokéAPI "
+        "Pokémon name (`charizard`, `charizard-mega-x`) or its numeric ID (`6`, "
+        "`10034`). `gen` is a generation from 1 to 9.\n\n"
+        "**Images**: every `sprite_urls` field comes from the sprite service, which "
+        "chooses one file per field (admin pins included)."
     ),
     openapi_tags=[
         {"name": "health", "description": "Liveness probe — no auth required."},
@@ -83,9 +90,10 @@ app = FastAPI(
         {
             "name": "admin",
             "description": (
-                "Internal admin operations. All endpoints require either "
-                "`X-Notify-Secret` or `X-Admin-Secret` header matching the server "
-                "secret — not authenticated via JWT."
+                "Internal admin operations, authenticated by a shared secret, not a JWT: "
+                "`notify-update` needs `X-Notify-Secret` and the cache endpoints need "
+                "`X-Admin-Secret`, both equal to the server's `NOTIFY_UPDATE_SECRET`. "
+                "`GET /admin/version` is public."
             ),
         },
     ],

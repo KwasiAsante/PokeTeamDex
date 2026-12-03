@@ -57,7 +57,8 @@ backend/
 │   └── core/
 │       ├── config.py     # Pydantic Settings — reads from .env
 │       ├── security.py   # create_access_token, verify_token, get_password_hash
-│       └── deps.py       # get_current_user dependency (JWT → User)
+│       ├── deps.py       # get_current_user dependency (JWT → User)
+│       └── openapi.py    # /docs helpers: gen / fixed-value dropdowns that don't change validation (#405)
 ├── alembic/
 │   ├── env.py
 │   └── versions/
@@ -94,15 +95,18 @@ docker-compose up -d
 curl http://localhost:8000/health
 # → {"status": "ok"}
 
-# View interactive API docs
+# View interactive API docs (only served when DEBUG=true)
 open http://localhost:8000/docs
 ```
+
+In `/docs`, click **Authorize** to send credentials with every request: *HTTPBearer* takes the `access_token` from `POST /auth/login`, *AdminSecret* / *NotifySecret* take `NOTIFY_UPDATE_SECRET` for the `/admin` endpoints. `gen` parameters are 1–9 dropdowns. `/redoc` and `/openapi.json` follow the same `DEBUG` switch.
 
 ## Environment Variables
 
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | `postgresql+asyncpg://user:pass@host:5432/db` |
+| `DEBUG` | `true` serves the API docs (`/docs`, `/redoc`, `/openapi.json`); off by default, so production hides them |
 | `SECRET_KEY` | JWT signing secret (use `openssl rand -hex 32` for production) |
 | `ALGORITHM` | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` = 30 days |

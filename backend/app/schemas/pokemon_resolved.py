@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator
+from pydantic import BaseModel, BeforeValidator, Field
 
 
 def _coerce_to_list(v: object) -> object:
@@ -15,40 +15,55 @@ def _coerce_to_list(v: object) -> object:
 
 _StrOrList = Annotated[list[str] | None, BeforeValidator(_coerce_to_list)]
 
+_LEARN_METHODS = "'level-up', 'machine', 'egg', 'tutor' or 'event'"
+
 
 class AbilityInfo(BaseModel):
-    name: str
-    is_hidden: bool
-    slot: int
+    """One of a Pokémon's abilities."""
+
+    name: str = Field(description="PokéAPI ability name, e.g. 'blaze'.")
+    is_hidden: bool = Field(description="True for the hidden ability.")
+    slot: int = Field(description="1 or 2 for regular abilities, 3 for the hidden one.")
 
 
 class MoveLearnDetail(BaseModel):
-    version_group: str
-    method: str        # "level-up", "machine", "egg", "tutor", "event"
-    level: int | None  # None for non-level-up methods
-    via_prevo: bool = False   # move is inherited from a pre-evolution
-    prevo: str | None = None  # PS ID of the pre-evolution that teaches it
+    """How a Pokémon learns a move in one version group."""
+
+    version_group: str = Field(description="PokéAPI version-group name, e.g. 'scarlet-violet'.")
+    method: str = Field(description=f"Learn method: {_LEARN_METHODS}.")
+    level: int | None = Field(description="Level learned at; null for every method except level-up.")
+    via_prevo: bool = Field(default=False, description="True when the move is inherited from a pre-evolution.")
+    prevo: str | None = Field(default=None, description="Showdown ID of the pre-evolution that teaches it.")
 
 
 class MoveSummary(BaseModel):
-    name: str
+    """A move and every way the Pokémon learns it."""
+
+    name: str = Field(description="PokéAPI move name, e.g. 'flamethrower'.")
     learn_details: list[MoveLearnDetail]
 
 
 class FlavorTextEntry(BaseModel):
+    """One Pokédex entry."""
+
     text: str
-    language: str
-    version: str
+    language: str = Field(description="PokéAPI language code, e.g. 'en'.")
+    version: str = Field(description="PokéAPI game version name, e.g. 'scarlet'.")
 
 
 class MovesResponse(BaseModel):
+    """A Pokémon's moves, grouped by generation."""
+
     pokemon_id: int
     name: str
-    gen: int | None = None  # generation the moves were filtered to; None = all gens
-    moves: dict[int, list[MoveSummary]]  # keyed by gen; single-key when gen is specified
+    gen: int | None = Field(default=None, description="Generation the moves were filtered to; null = every gen.")
+    moves: dict[int, list[MoveSummary]] = Field(
+        description="Keyed by generation; a single key when `gen` is given.")
 
 
 class FlavorTextResponse(BaseModel):
+    """A Pokémon's Pokédex entries."""
+
     pokemon_id: int
     name: str
     flavor_text_entries: list[FlavorTextEntry]
@@ -64,9 +79,9 @@ class EventMove(BaseModel):
     name: str
     display_name: str
     generations: list[int]
-    methods: list[str]  # e.g. ["event"], ["egg"], ["tutor"], ["level", "event"]
-    via_prevo: bool = False   # move is inherited from a pre-evolution
-    prevo: str | None = None  # PS ID of the pre-evolution that teaches it
+    methods: list[str] = Field(description="e.g. ['event'], ['egg'], ['tutor'], ['level', 'event'].")
+    via_prevo: bool = Field(default=False, description="True when the move is inherited from a pre-evolution.")
+    prevo: str | None = Field(default=None, description="Showdown ID of the pre-evolution that teaches it.")
 
 
 class SmogonSet(BaseModel):
@@ -81,7 +96,8 @@ class SmogonSet(BaseModel):
     ability: str | list[str] | None = None
     item: str | list[str] | None = None
     nature: str | list[str] | None = None
-    evs: dict[str, int] | list[dict[str, int]] | None = None
+    evs: dict[str, int] | list[dict[str, int]] | None = Field(
+        default=None, description="Stat → EVs, e.g. {'spa': 252, 'spe': 252, 'hp': 4}.")
     ivs: dict[str, int] | None = None
     teratypes: _StrOrList = None
     level: int | list[int] | None = None
@@ -91,59 +107,64 @@ class SmogonSet(BaseModel):
 class SmogonFormatData(BaseModel):
     """One competitive format's data from Smogon.
 
-    Slim (default / no includes=smogon): format_id only — no sets.
-    Full (?includes[]=smogon or /pokemon/smogon/{id}): sets populated.
+    Slim (default / no `includes=smogon`): format_id only — no sets.
+    Full (`?includes=smogon` or /pokemon/smogon/{id}): sets populated.
     """
 
-    format_id: str
-    sets: dict[str, SmogonSet] | None = None  # None in slim response
+    format_id: str = Field(description="Smogon format, e.g. 'gen9ou'.")
+    sets: dict[str, SmogonSet] | None = Field(
+        default=None, description="Set name → set; null in the slim response.")
 
 
 class SpriteUrls(BaseModel):
-    """Slim sprite set — returned in the base pokemon response always."""
+    """Slim sprite set."""
 
     official_artwork: str | None = None
     home: str | None = None
 
 
 class SpriteUrlsFull(BaseModel):
-    """Full sprite set — returned for varieties/forms when included,
-    and always for the base pokemon."""
+    """Every image URL for a Pokémon or form, chosen by the sprite service
+    (admin pins included). Null when no file exists for that field."""
 
-    official_artwork: str | None = None
+    official_artwork: str | None = Field(default=None, description="Official artwork.")
     official_artwork_shiny: str | None = None
     official_artwork_female: str | None = None
     official_artwork_female_shiny: str | None = None
-    home: str | None = None
+    home: str | None = Field(default=None, description="Pokémon HOME render.")
     home_shiny: str | None = None
-    home_female: str | None = None
+    home_female: str | None = Field(
+        default=None, description="HOME render of the female; also the artwork for a female form entry.")
     home_female_shiny: str | None = None
-    game_front: str | None = None
+    game_front: str | None = Field(
+        default=None, description="In-game front sprite for the requested gen; the plain front sprite without one.")
     game_front_shiny: str | None = None
     game_front_female: str | None = None
     game_front_female_shiny: str | None = None
-    icon: str | None = None              # Gen-specific icon sprite (gen 8/7); plain front sprite for gen ≤ 6
-    icon_shiny: str | None = None        # Shiny PokeSprite/bamq box icon, else game_front_shiny (#334)
-    icon_female: str | None = None       # Female box icon; PokéAPI female icon only for names the box map lacks (#334)
-    icon_female_shiny: str | None = None # Shiny female box icon, else None (#334)
+    icon: str | None = Field(
+        default=None, description="Box icon (gen 8/7 style); the plain front sprite for gen ≤ 6.")
+    icon_shiny: str | None = Field(default=None, description="Shiny box icon, else game_front_shiny (#334).")
+    icon_female: str | None = Field(default=None, description="Female box icon (#334).")
+    icon_female_shiny: str | None = Field(default=None, description="Shiny female box icon, else null (#334).")
 
 
 class VarietyData(BaseModel):
     """A species variant with its own /pokemon resource (Mega, regional, Gmax, etc.).
 
     Slim (default): name, pokemon_id, is_default, resolved_url.
-    Full (?includes[]=varieties): adds types, base_stats, abilities, sprite_urls.
+    Full (`?includes=varieties`): adds types, base_stats, abilities, sprite_urls.
 
     resolved_url is always present — it points to the variety's own resolved
     endpoint so the client can fetch full data without knowing the numeric ID.
     """
 
-    name: str
+    name: str = Field(description="PokéAPI Pokémon name, e.g. 'charizard-mega-x'.")
     pokemon_id: int
     is_default: bool
-    resolved_url: str | None = None  # /pokemon/{pokemon_id}/resolved (None in stale cached rows)
+    resolved_url: str | None = Field(
+        default=None, description="Absolute URL of /pokemon/{pokemon_id}/resolved (null in stale cached rows).")
     types: list[str] | None = None
-    base_stats: dict[str, int] | None = None
+    base_stats: dict[str, int] | None = Field(default=None, description="Stat name → base value.")
     abilities: dict[str, str] | None = None
     sprite_urls: SpriteUrlsFull | None = None
     # Form classification flags
@@ -151,9 +172,10 @@ class VarietyData(BaseModel):
     is_battle_only: bool = False
     is_gmax: bool = False
     # Trigger for activating this variety (at most one is non-null per variety)
-    associated_item: str | None = None   # e.g. "charizardite-x"
-    associated_move: str | None = None   # e.g. "dragon-ascent" (Rayquaza)
-    associated_ability: str | None = None  # e.g. "stance-change" (Aegislash)
+    associated_item: str | None = Field(default=None, description="Item that triggers it, e.g. 'charizardite-x'.")
+    associated_move: str | None = Field(default=None, description="Move that triggers it, e.g. 'dragon-ascent'.")
+    associated_ability: str | None = Field(
+        default=None, description="Ability that triggers it, e.g. 'stance-change'.")
 
 
 class FormData(BaseModel):
@@ -161,16 +183,16 @@ class FormData(BaseModel):
     Same types/stats/abilities as the base; only sprites differ.
 
     Slim (default): name + front_sprite_url (constructed without an API call).
-    Full (?includes[]=forms): adds the complete sprite_urls set.
+    Full (`?includes=forms`): adds the complete sprite_urls set.
 
     front_sprite_url is always present so the client can render a form chip
     without requesting the full forms endpoint.
     """
 
-    name: str
+    name: str = Field(description="PokéAPI form name, e.g. 'shellos-east'.")
     form_id: int | None = None
     is_default: bool = False
-    front_sprite_url: str | None = None  # always set from sprites.front_default
+    front_sprite_url: str | None = Field(default=None, description="Front sprite; always set.")
     sprite_urls: SpriteUrlsFull | None = None
 
 
@@ -181,9 +203,10 @@ class SmogonResponse(BaseModel):
     """
 
     pokemon_id: int
-    gen: int | None  # null = all generations; int = filtered to that gen
+    gen: int | None = Field(description="null = every generation; else the gen filtered to.")
     name: str
-    smogon_analyses: list[SmogonFormatData] | None  # null while background load runs
+    smogon_analyses: list[SmogonFormatData] | None = Field(
+        description="null while the background load runs (~15 s after a cold start).")
 
 
 class VarietiesResponse(BaseModel):
@@ -213,7 +236,7 @@ class PokemonResolvedResponse(BaseModel):
     are merged directly into `moves` per gen rather than stored separately.
     `smogon_analyses` is null while the background load is in progress or when
     no Smogon data exists for this Pokémon.
-    `varieties` and `forms` are slim by default; use ?includes[]=varieties,forms
+    `varieties` and `forms` are slim by default; use `?includes=varieties,forms`
     for full embedded data.
     """
 
@@ -221,35 +244,40 @@ class PokemonResolvedResponse(BaseModel):
     gen: int
     name: str
     # pokemon detail
-    types: list[str]
-    base_stats: dict[str, int]
-    abilities: list[AbilityInfo]          # changed from dict[str, str]
-    height: int = 0
-    weight: int = 0
+    types: list[str] = Field(description="Gen-accurate types, e.g. ['fire', 'flying'].")
+    base_stats: dict[str, int] = Field(description="Gen-accurate stat name → base value.")
+    abilities: list[AbilityInfo]
+    height: int = Field(default=0, description="In decimetres.")
+    weight: int = Field(default=0, description="In hectograms.")
     base_experience: int | None = None
-    species_name: str | None = None
-    form_names: list[str] = []            # reserved; not currently populated by resolve()
-    moves: dict[int, list[MoveSummary]] = {}  # slim: {}; full via ?includes[]=moves; keyed by gen
-    moves_url: str | None = None          # /pokemon/moves/{pokemon_id}
-    smogon_analyses: list[SmogonFormatData] | None
-    smogon_url: str | None = None          # /pokemon/smogon/{pokemon_id}
-    varieties: list[VarietyData]
-    varieties_url: str | None = None       # /pokemon/varieties/{pokemon_id}
-    forms: list[FormData]
-    forms_url: str | None = None           # /pokemon/forms/{pokemon_id}
+    species_name: str | None = Field(default=None, description="PokéAPI species name, e.g. 'wormadam'.")
+    form_names: list[str] = Field(default=[], description="Reserved; not currently populated.")
+    moves: dict[int, list[MoveSummary]] = Field(
+        default={}, description="Keyed by gen. Empty unless `includes=moves`; see `moves_url`.")
+    moves_url: str | None = Field(default=None, description="Absolute URL of /pokemon/moves/{pokemon_id}.")
+    smogon_analyses: list[SmogonFormatData] | None = Field(
+        description="Slim (format IDs only) unless `includes=smogon`; null while loading or when there is none.")
+    smogon_url: str | None = Field(default=None, description="Absolute URL of /pokemon/smogon/{pokemon_id}.")
+    varieties: list[VarietyData] = Field(description="Slim unless `includes=varieties`.")
+    varieties_url: str | None = Field(default=None, description="Absolute URL of /pokemon/varieties/{pokemon_id}.")
+    forms: list[FormData] = Field(description="Slim unless `includes=forms`.")
+    forms_url: str | None = Field(default=None, description="Absolute URL of /pokemon/forms/{pokemon_id}.")
     sprite_urls: SpriteUrlsFull
-    resolved_at: datetime
+    resolved_at: datetime = Field(description="When this data was resolved (cached for 7 days).")
     # species detail
-    genus: str | None = None
-    generation_name: str = "generation-ix"
-    gender_rate: int | None = None
+    genus: str | None = Field(default=None, description="e.g. 'Flame Pokémon'.")
+    generation_name: str = Field(default="generation-ix", description="Generation the species was introduced in.")
+    gender_rate: int | None = Field(
+        default=None, description="Chance of being female in eighths; -1 for genderless.")
     capture_rate: int | None = None
     base_happiness: int | None = None
     hatch_counter: int | None = None
     growth_rate: str | None = None
     egg_groups: list[str] = []
-    flavor_text_entries: list[FlavorTextEntry] = []  # slim: []; full via ?includes[]=flavor
-    flavor_text_url: str | None = None     # /pokemon/flavor-text/{pokemon_id}
+    flavor_text_entries: list[FlavorTextEntry] = Field(
+        default=[], description="Empty unless `includes=flavor`; see `flavor_text_url`.")
+    flavor_text_url: str | None = Field(
+        default=None, description="Absolute URL of /pokemon/flavor-text/{pokemon_id}.")
     is_baby: bool = False
     is_legendary: bool = False
     is_mythical: bool = False

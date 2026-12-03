@@ -9,80 +9,93 @@ matching resource for a PS entry, or before CatalogService.preload() has
 merged them in.
 """
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+_POKEAPI_ONLY = "PokéAPI-only; null when PokéAPI has no matching entry."
 
 
 class MoveEntry(BaseModel):
-    id: int | None = None              # PokéAPI numeric ID — use this for /move/{id} lookups
-    name: str                          # PokéAPI slug, e.g. "thunderbolt"
-    display_name: str                  # PS display name, e.g. "Thunderbolt"
-    gen: int
+    """A move, from Pokémon Showdown data enriched with PokéAPI."""
+
+    id: int | None = Field(default=None, description="PokéAPI numeric ID; use it for /moves/{id} lookups.")
+    name: str = Field(description="PokéAPI slug, e.g. 'thunderbolt'.")
+    display_name: str = Field(description="Showdown display name, e.g. 'Thunderbolt'.")
+    gen: int = Field(description="Generation the move was introduced in.")
     type: str
-    damage_class: str                  # "physical" | "special" | "status" | "varies"
+    damage_class: str = Field(description="'physical', 'special', 'status' or 'varies'.")
     power: int | None = None
-    accuracy: int | None = None
+    accuracy: int | None = Field(default=None, description="null for moves that never miss.")
     pp: int | None = None
     priority: int = 0
     is_z_move: bool = False
     is_max_move: bool = False
-    z_move_base: str | None = None     # base move slug, only for signature Z-crystals (17 of 35)
-    flags: dict[str, int] = {}
-    secondary: dict | None = None
-    contest_type: str | None = None    # PokéAPI-only
-    target: str | None = None          # PokéAPI-only
-    effect_short: str | None = None    # PokéAPI-only
-    effect: str | None = None          # PokéAPI-only, $effect_chance substituted
+    z_move_base: str | None = Field(
+        default=None, description="Base move slug; set only for signature Z-moves (17 of 35).")
+    flags: dict[str, int] = Field(default={}, description="Showdown move flags, e.g. {'contact': 1}.")
+    secondary: dict | None = Field(default=None, description="Showdown secondary effect.")
+    contest_type: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    target: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    effect: str | None = Field(default=None, description=_POKEAPI_ONLY + " `$effect_chance` filled in.")
 
 
 class ItemEntry(BaseModel):
-    id: int | None = None              # PokéAPI numeric ID
-    name: str
+    """An item, from PokéAPI enriched with Pokémon Showdown data."""
+
+    id: int | None = Field(default=None, description="PokéAPI numeric ID.")
+    name: str = Field(description="PokéAPI slug, e.g. 'leftovers'.")
     display_name: str
-    gen: int
-    category: str | None = None        # PokéAPI-only
-    sprite: str | None = None          # PokéAPI-only
-    fling_power: int | None = None     # PokéAPI-only
+    gen: int = Field(description="Generation the item was introduced in.")
+    category: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    sprite: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    fling_power: int | None = Field(default=None, description=_POKEAPI_ONLY)
     is_mega_stone: bool = False
-    mega_species: dict[str, str] | None = None
+    mega_species: dict[str, str] | None = Field(
+        default=None, description="For a Mega Stone: base species → Mega form.")
     is_z_crystal: bool = False
     is_berry: bool = False
     is_plate: bool = False
     is_memory: bool = False
-    is_battle_relevant: bool = False   # True when item has a PS entry (held items, berries, stones, etc.)
-    effect_short: str | None = None    # PokéAPI-only
-    effect: str | None = None          # PokéAPI-only
+    is_battle_relevant: bool = Field(
+        default=False, description="True when the item has a Showdown entry (held items, berries, stones, etc.).")
+    effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    effect: str | None = Field(default=None, description=_POKEAPI_ONLY)
 
 
 class AbilityEntry(BaseModel):
-    id: int | None = None              # PokéAPI numeric ID
-    name: str
+    """An ability, from Pokémon Showdown data enriched with PokéAPI."""
+
+    id: int | None = Field(default=None, description="PokéAPI numeric ID.")
+    name: str = Field(description="PokéAPI slug, e.g. 'intimidate'.")
     display_name: str
-    gen: int
-    effect_short: str | None = None    # PokéAPI-only
-    effect: str | None = None          # PokéAPI-only
-    slot: int | None = None            # set only via ?pokemon= filter: 1, 2, or 3 (hidden)
-    is_hidden: bool = False            # only meaningful alongside slot
+    gen: int = Field(description="Generation the ability was introduced in.")
+    effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    effect: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    slot: int | None = Field(
+        default=None, description="Only with ?pokemon=: 1, 2, or 3 (hidden).")
+    is_hidden: bool = Field(default=False, description="Only meaningful alongside slot.")
 
 
-class MovesListResponse(BaseModel):
+class _Page(BaseModel):
+    total: int = Field(description="Entries matching the filters, across every page.")
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class MovesListResponse(_Page):
+    """One page of the move catalog."""
+
     items: list[MoveEntry]
-    total: int
-    page: int
-    page_size: int
-    total_pages: int
 
 
-class ItemsListResponse(BaseModel):
+class ItemsListResponse(_Page):
+    """One page of the item catalog."""
+
     items: list[ItemEntry]
-    total: int
-    page: int
-    page_size: int
-    total_pages: int
 
 
-class AbilitiesListResponse(BaseModel):
+class AbilitiesListResponse(_Page):
+    """One page of the ability catalog."""
+
     items: list[AbilityEntry]
-    total: int
-    page: int
-    page_size: int
-    total_pages: int

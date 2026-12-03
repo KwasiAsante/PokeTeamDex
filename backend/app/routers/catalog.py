@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
 
+from app.core.openapi import gen_schema
 from app.schemas.catalog import (
     AbilitiesListResponse,
     AbilityEntry,
@@ -16,7 +17,7 @@ router = APIRouter(tags=["catalog"])
 
 _Page = Annotated[int, Query(ge=1, description="1-indexed page number.")]
 _PageSize = Annotated[int, Query(ge=1, le=1000, description="Results per page (max 1000).")]
-_Gen = Annotated[int | None, Query(ge=1, le=9, description="Filter to a generation (1–9).")]
+_Gen = Annotated[int | None, Query(ge=1, le=9, description="Filter to a generation (1–9)."), gen_schema()]
 
 
 @router.get("/moves", response_model=MovesListResponse, summary="List moves")
