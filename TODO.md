@@ -381,6 +381,8 @@
 
 - [ ] **Android: Gradle 9.3.1+ and unpin Flutter** (#428) — Flutter 3.50 won't build with Gradle 8.14.4; CI is pinned to Flutter 3.44.3 (#426) until the Gradle wrapper, AGP and Kotlin are upgraded and a local APK build passes
 - [ ] **Linux: upgrade `tray_manager` for Ubuntu 26.04** (#429) — 0.5.3 fails under `-Werror` with 26.04's deprecated `app_indicator_new`; `build-linux` is pinned to `ubuntu-24.04` (#427) until the upgrade to 0.9.x
+- [ ] **Migrate to the `material_ui` package** (#431) — `package:flutter/material.dart` is deprecated since Flutter 3.47; 59 files in `lib/` and `test/` switch their import to `package:material_ui/material_ui.dart` (after #430)
+- [ ] **`FilePicker.pickDirectory()` for the PS folder picker** (#432) — `getDirectoryPath()` is deprecated in file_picker 13.4 and goes in 14.0; the Settings **Browse** button switches to `pickDirectory()` and saves `uri.toFilePath()` (after #430)
 
 - [ ] **G-Max moves in move list + detail** — G-Max moves (`g-max-*`) are currently accessible via the moves browser but don't appear in PokéAPI's learned-by lists; source from PS/Bulbapedia data and surface them as a filterable category in the move list and as a distinct section in Pokémon detail Moves tab
 - [ ] **PS sync: live directory watch** — `Directory.watch()` + three-way conflict resolution (PS file mtime vs local `updated_at` vs remote `updated_at`)
