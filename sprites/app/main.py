@@ -11,6 +11,7 @@ Traefik, a tunnel) only needs to forward a hostname to the container port.
 """
 
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -39,6 +40,11 @@ logger = logging.getLogger(__name__)
 # File paths include the source revision (files/<source>/<revision>/...), so a
 # URL never changes meaning and can be cached forever by browsers and devices.
 IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
+
+# python:3.12-slim has no /etc/mime.types and Python 3.12's built-in table
+# lacks .webp, so the animated-PNG WebP copies went out as
+# application/octet-stream.
+mimetypes.add_type("image/webp", ".webp")
 
 
 class SpriteFiles(StaticFiles):

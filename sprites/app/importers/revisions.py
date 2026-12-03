@@ -192,6 +192,9 @@ class RevisionStore:
             out += [p for p in sorted(self.source_dir.iterdir()) if p.is_dir() and p.name not in kept]
         if self.manifest_dir.is_dir():
             out += [p for p in sorted(self.manifest_dir.glob("*.json")) if p.stem not in kept]
+        derived = self.manifest_dir / "derived"  # app.importers.webp
+        if derived.is_dir():
+            out += [p for p in sorted(derived.glob("*.json")) if p.stem not in kept]
         return out
 
     def prune(self) -> list[Path]:

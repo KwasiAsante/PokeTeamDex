@@ -36,6 +36,13 @@ def test_serves_file_with_cors_and_immutable_cache(client, settings):
     assert r.headers["cache-control"] == IMMUTABLE_CACHE
 
 
+def test_webp_is_served_as_image_webp(client, settings):
+    _put(settings, "pokeapi/abc123/sprites/pokemon/versions/generation-iii/emerald/animated/6.webp")
+    r = client.get("/files/pokeapi/abc123/sprites/pokemon/versions/generation-iii/emerald/animated/6.webp")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/webp"
+
+
 def test_head_request(client, settings):
     _put(settings, "a/b.png")
     r = client.head("/files/a/b.png")

@@ -29,6 +29,14 @@ void main() {
       );
     });
 
+    test('an animated PNG\'s WebP copy falls back to the PNG on GitHub', () {
+      expect(
+        upstreamSpriteUrl(
+            '$_host/pokeapi/97d1af6e69e0/sprites/pokemon/versions/generation-iv/heartgold-soulsilver/animated/shiny/392.webp'),
+        'https://raw.githubusercontent.com/PokeAPI/sprites/97d1af6e69e0/sprites/pokemon/versions/generation-iv/heartgold-soulsilver/animated/shiny/392.png',
+      );
+    });
+
     test('Showdown: the file on Showdown (its revision is an import date)', () {
       expect(
         upstreamSpriteUrl('$_host/showdown/2026-11-30/home-shiny/garchomp-megaz.png'),

@@ -19,8 +19,9 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/importers/showdown_import.py` | Showdown folder listings → incremental HTTP mirror → publish a revision |
 | `app/importers/custom_import.py` | The `custom` source (#392): `<DATA_DIR>/custom/` → publish a revision; file names, credits, uploads |
 | `app/importers/revisions.py` | Revision folders, manifests, diffs, hard-linking, prune (shared by all importers) |
+| `app/importers/webp.py` | Lossless animated WebP copies of APNGs in `animated/` folders, so Flutter web animates them (it draws APNGs as stills off Chromium) |
 | `app/importers/common.py` | Import errors and results, the per-source lock, revision pruning |
-| `app/importers/__main__.py` | CLI: `import`, `status`, `prune` |
+| `app/importers/__main__.py` | CLI: `import`, `status`, `prune`, `convert-webp` |
 | `app/index/names.py` | PokéAPI's Pokémon, form and species names, loaded from the `pokeapi-data` CSVs |
 | `app/index/dex.py` | Generations, types and regional dex numbers for the admin UI's list filters, plus the game → regional dex table (same games as the app's Pokédex filter) |
 | `app/index/resolve.py` | `Resolver`: a source's own name (`mrmime`, `garchomp-megaz`, `indeedee-f`) → PokéAPI keys |
@@ -129,6 +130,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 | `files/<source>/<revision>/<original path>` | Published images, served at `/files/...`. `<revision>` is the first 12 characters of the upstream commit SHA, or for Showdown the import date (`2026-11-30`, then `2026-11-30.2` for a second import that day). |
 | `imports/<source>.json` | Current and previous revision: commit, import time, file count, size |
 | `imports/<source>/<revision>.json` | Manifest: path → sha256, size (used for diffs and hard-linking) |
+| `imports/<source>/derived/<revision>.json` | Animated PNGs converted to WebP in that revision: PNG path → WebP path, sha256, size. The WebP sits next to its PNG in `files/`; pruned with the revision |
 | `imports/last-run.json` | The last import run (command line or admin API): sources, trigger, times, outcome; for the Imports page |
 | `git/<source>/` | The source's sparse clone, kept so later imports download only changes |
 | `mirror/showdown/` | Showdown files as last downloaded, plus `.mirror-state.json` (listed size and date, ETag, Last-Modified per file). Makes imports incremental and resumable. |
@@ -146,6 +148,7 @@ python -m app.importers status
 python -m app.importers import --all --no-prune # keep old revisions this time
 python -m app.importers import showdown --no-index  # don't rebuild the index afterwards
 python -m app.importers prune [--dry-run]       # keep current + previous revision only
+python -m app.importers convert-webp            # WebP copies for already-imported revisions, then reindex
 ```
 
 With `DISCORD_WEBHOOK_URL` set, every import run (CLI or admin API) posts to Discord when it starts, for each source that fails, when it finishes (green; orange with failures or an index warning) and if it crashes. A notification that can't be sent is logged as a warning and never fails the import.
@@ -168,6 +171,7 @@ How a git import works:
 - **Resolve:** a branch ref is resolved with `git ls-remote`. If that commit is already the current revision and the folder rules are unchanged, the import does nothing.
 - **Fetch:** `git fetch --depth 1 --filter=blob:none` plus non-cone sparse checkout, so no history and no files outside the selected folders are downloaded.
 - **Publish:** files are copied into `files/<source>/.staging-<revision>/`, then renamed to the final name when complete. Files unchanged since the current revision are hard-linked to it instead of copied.
+- **Animated PNG → WebP:** after publishing, every `.png` under an `animated/` folder that is an APNG (has `acTL`; PokéAPI's Emerald and HeartGold/SoulSilver sprites) gets a lossless animated `.webp` beside it with the same loop and frame timings. Flutter web only animates GIF and WebP off Chromium (its type sniffer calls every PNG static), so these never moved on Firefox. Each WebP is checked against its PNG frame by frame (libwebp merges identical consecutive frames, so the timeline is compared, not the frame count). The PNG is untouched. A WebP whose PNG is unchanged is hard-linked from the previous revision; a PNG that fails to convert is served as before, with a warning. The index serves the WebP in the PNG's place, with the PNG's match, so rules need no change; pins, manual matches and ignored files on the PNG path move to the WebP. Revisions imported before this run `convert-webp` once.
 - **Report:** the old current revision becomes previous, and the import prints added/removed/changed counts with sample paths.
 - **Prune:** after an import that changed something, revisions other than current and previous are deleted, and `git gc` drops the old commits' objects from the clone. `prune` runs the same cleanup by hand; it refuses while an import of the source is running.
 - **Failure:** a failed import leaves the current revision untouched. Only one import per source runs at a time (`flock`).

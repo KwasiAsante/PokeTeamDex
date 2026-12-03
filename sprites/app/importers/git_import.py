@@ -22,6 +22,7 @@ from app.importers.common import lock as _lock
 from app.importers.common import lock_path as _lock_path
 from app.importers.revisions import RevisionStore
 from app.importers.sources import GitSource
+from app.importers.webp import derive_webp
 
 __all__ = ["ImportResult", "SourceImportError", "import_git_source", "prune_source"]
 
@@ -76,6 +77,8 @@ def import_git_source(
             )
         log(f"{source.name}: publishing {len(paths)} files")
         info, diff = store.publish(revision, commit, workdir, paths, selection=selection)
+        base = current.revision if current is not None and current.revision != revision else None
+        derive_webp(store, revision, base, log=log)
         log(f"{source.name}: now at {revision} ({info.file_count} files, {info.bytes / 1e6:.1f} MB)")
         # A first import is all additions; listing them says nothing.
         log(diff.summary(sample=0 if current is None else 10))
