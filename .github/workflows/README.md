@@ -2,6 +2,8 @@
 
 GitHub Actions CI/CD. These workflows cover all automated build, deploy, and release tasks.
 
+**Flutter version:** `deploy-web.yml` and `release.yml` pin Flutter **3.44.3** (`FLUTTER_VERSION` in `release.yml`) instead of following `stable`. Flutter 3.50 requires Gradle 9.3.1+ for Android, and its Linux build turns `tray_manager`'s deprecation warnings into errors. Change the pin in both files together, after a local build on the new version passes.
+
 ---
 
 ## deploy-web.yml — Web deploy
