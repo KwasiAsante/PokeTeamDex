@@ -62,7 +62,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `POST /v1/resolve` | `{"keys": [...], "gen": 5}` → `{"results": {key: sprite_urls or null}}`, up to 500 keys; the backend's call for `/varieties` and `/forms` (#358) |
 | `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
 
-`key` is a PokéAPI Pokémon or form name. The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
+`key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
 
 **Interactive docs**: `/docs` (Swagger UI) and `/redoc` describe every lookup and admin endpoint, with examples. Click **Authorize** and enter `ADMIN_SECRET` as *AdminSecret* to try the admin API from the browser. Gens, targets, scopes, fields, kinds and queue statuses are dropdowns.
 

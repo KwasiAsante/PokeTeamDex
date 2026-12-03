@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.index.db import connect, index_path
+from app.index.db import connect, index_path, normalize_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated, sprite_urls
 from app.openapi import gen_schema
@@ -60,7 +60,7 @@ class SpriteUrls(BaseModel):
 class Resolved(BaseModel):
     """The chosen files for one Pokémon or form."""
 
-    key: str = Field(description="The key asked for.")
+    key: str = Field(description="The key asked for, lowercased.")
     gen: int | None = Field(description="The gen asked for; null for the Pokédex.")
     sprite_urls: SpriteUrls
     why: dict[str, str] | None = Field(
@@ -73,7 +73,8 @@ class Resolved(BaseModel):
 class ResolveRequest(BaseModel):
     keys: list[str] = Field(
         min_length=1, max_length=MAX_BATCH,
-        description=f"PokéAPI Pokémon or form names, at most {MAX_BATCH}. Duplicates are answered once.",
+        description=f"PokéAPI Pokémon or form names (not case-sensitive), at most {MAX_BATCH}. "
+                    "Each is answered under the name as sent; duplicates once.",
         examples=[["pikachu", "giratina-origin", "shellos-east"]],
     )
     gen: Annotated[int | None, gen_schema()] = Field(
@@ -87,7 +88,8 @@ class ResolveResponse(BaseModel):
 
 
 Key = Annotated[str, Path(
-    description="PokéAPI Pokémon or form name, e.g. 'pikachu', 'giratina-origin', 'shellos-east'.",
+    description="PokéAPI Pokémon or form name, e.g. 'pikachu', 'giratina-origin', 'shellos-east'. "
+                "Not case-sensitive.",
     examples=["pikachu"],
 )]
 
@@ -136,6 +138,7 @@ def assets(key: Key, request: Request, chooser: Chooser = Depends(get_chooser)) 
     with its URL and what the index knows about it (gen, game, style, shiny,
     female, …). Includes bonus art and files that no rule would choose; used
     by the admin UI and for debugging."""
+    key = normalize_key(key)
     _known(chooser, key)
     settings = _settings(request)
     grouped: dict[str, dict[str, list[dict]]] = {}
@@ -155,6 +158,7 @@ def resolved(key: Key, request: Request,
     """One URL per image field for a Pokémon or form, as the backend serves
     it: a pin for the key wins, else the first rule candidate with a file.
     A field is null when nothing has a file for it."""
+    key = normalize_key(key)
     _known(chooser, key)
     return _resolve(chooser, _settings(request), key, gen, explain)
 
@@ -168,7 +172,9 @@ def resolve_many(body: ResolveRequest, request: Request,
     failing the batch. The backend calls this for its varieties and forms."""
     settings = _settings(request)
     results: dict[str, SpriteUrls | None] = {}
-    for key in dict.fromkeys(body.keys):
-        results[key] = (_resolve(chooser, settings, key, body.gen, False).sprite_urls
-                        if chooser.is_key(key) else None)
+    for asked in dict.fromkeys(body.keys):
+        # Answered under the name as sent, so the caller finds its own key.
+        key = normalize_key(asked)
+        results[asked] = (_resolve(chooser, settings, key, body.gen, False).sprite_urls
+                          if chooser.is_key(key) else None)
     return ResolveResponse(gen=body.gen, results=results)

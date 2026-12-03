@@ -112,6 +112,21 @@ def test_changes_to_an_alias_land_on_its_pokemon(client, flushes):
     assert "unown" not in client.get("/v1/admin/preferences", headers=AUTH).json().get("pokemon", {})
 
 
+def test_admin_keys_are_not_case_sensitive(client, flushes):
+    # #405: a pin or rule sent for "Unown" is unown's, and so are the deletes.
+    r = client.put("/v1/admin/pokemon/Unown/pins/home", headers=AUTH,
+                   json={"source": "pokeapi", "path": P + "other/home/201-a.png"})
+    assert r.status_code == 200
+    assert client.put("/v1/admin/pokemon/UNOWN/rules/home/any", headers=AUTH,
+                      json=[{"source": "showdown"}]).status_code == 200
+    pokemon = client.get("/v1/admin/preferences", headers=AUTH).json()["pokemon"]
+    assert "Unown" not in pokemon and "UNOWN" not in pokemon
+    assert pokemon["unown"]["pins"] and "home" in pokemon["unown"]["rules"]
+    assert client.delete("/v1/admin/pokemon/Unown/pins/home", headers=AUTH).status_code == 200
+    assert client.delete("/v1/admin/pokemon/Unown/rules/home/any", headers=AUTH).status_code == 200
+    assert "unown" not in client.get("/v1/admin/preferences", headers=AUTH).json().get("pokemon", {})
+
+
 def test_yaml_import_warns_about_names_and_files_it_cant_use(client):
     # #391: the admin UI's YAML editor saves through this; a typo'd key or a
     # pin to a file that isn't indexed is saved, but flagged.

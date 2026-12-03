@@ -27,8 +27,9 @@ The service has three parts:
 | Admin API | `/v1/admin/...` | Scripts and the admin UI at `/admin`: preferences, pins, imports |
 
 **Keys.** A Pokémon is named by its PokéAPI Pokémon or form name: `pikachu`,
-`giratina-origin`, `shellos-east`, `unown-b`. A Pokémon's default form name
-(`unown-a`) means the Pokémon itself (`unown`).
+`giratina-origin`, `shellos-east`, `unown-b`; not case-sensitive (`Pikachu`
+works). A Pokémon's default form name (`unown-a`) means the Pokémon itself
+(`unown`).
 
 **Fields.** Each image is one of 16 `SpriteUrlsFull` fields: a *slot*
 (`official_artwork`, `home`, `game_front`, `icon`) plus optional `_female`

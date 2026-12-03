@@ -54,7 +54,7 @@ from app.importers import custom_import
 from app.importers.common import SourceImportError
 from app.importers.run import resolve_names, run_imports
 from app.index.build import QUEUE_STATUSES, queue_rows
-from app.index.db import aliases, canonical_key, connect, index_path
+from app.index.db import aliases, canonical_key, connect, index_path, normalize_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.prefs import FIELDS, SCOPES, TARGETS, PreferenceError, Preferences
 from app.lookup.preview import preview
@@ -94,7 +94,8 @@ Target = Annotated[str, FastAPIPath(
 Scope = Annotated[str, FastAPIPath(
     description="any (every gen), none (no gen: the Pokédex) or a gen 1–9."), SCOPE_SCHEMA]
 FieldName = Annotated[str, FastAPIPath(description="A SpriteUrlsFull field."), FIELD_SCHEMA]
-Key = Annotated[str, FastAPIPath(description="PokéAPI Pokémon or form name, e.g. 'unown', 'shellos-east'.",
+Key = Annotated[str, FastAPIPath(description="PokéAPI Pokémon or form name, e.g. 'unown', 'shellos-east'. "
+                                             "Not case-sensitive.",
                                  examples=["pikachu"])]
 PinGen = Annotated[int, Query(ge=0, le=9, description="The gen the pin is for; 0 or omitted: every gen."),
                    gen_schema(every=True)]
@@ -143,7 +144,8 @@ def _check_target(target: str, scope: str) -> None:
 def _check_key(conn: sqlite3.Connection, key: str) -> str:
     """The key preferences and files are stored under: ``key``, or its
     Pokémon's key when ``key`` is the Pokémon's default form (``unown-a`` →
-    ``unown``, #390)."""
+    ``unown``, #390). Not case-sensitive."""
+    key = normalize_key(key)
     if conn.execute("SELECT 1 FROM pokemon_key WHERE key = ?", (key,)).fetchone() is None:
         raise HTTPException(404, f"{key!r} is not a PokéAPI Pokémon or form name")
     return canonical_key(conn, key)
@@ -340,7 +342,7 @@ def delete_pokemon_rule(key: Key, target: Target, scope: Scope, request: Request
     """The Pokémon goes back to the global list. Flushes only this
     Pokémon's cached images."""
     _check_target(target, scope)
-    key = canonical_key(conn, key)
+    key = canonical_key(conn, normalize_key(key))
     prefs = prefs_mod.load(conn)
     own = prefs.pokemon_rules.get(key, {})
     if scope not in own.get(target, {}):
@@ -392,7 +394,7 @@ def delete_pin(key: Key, field: FieldName, request: Request,
                conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """The field goes back to its rules. ``gen`` must match the pin's (0 for
     an every-gen pin). Flushes only this Pokémon's cached images."""
-    key = canonical_key(conn, key)
+    key = canonical_key(conn, normalize_key(key))
     prefs = prefs_mod.load(conn)
     pins = prefs.pins.get(key, [])
     kept = [p for p in pins if not (p.field == field and p.gen == gen)]
@@ -456,7 +458,7 @@ def put_file_keys(request: Request, source: FileSource, path: FilePath,
     raw = body.get("keys")
     if not isinstance(raw, list) or not all(isinstance(k, str) for k in raw):
         raise HTTPException(422, 'body must be {"keys": ["pokemon-or-form-name", ...]}')
-    keys = list(dict.fromkeys(_check_key(conn, k.strip().lower()) for k in raw if k.strip()))
+    keys = list(dict.fromkeys(_check_key(conn, k) for k in raw if k.strip()))
     asset_id = _asset_id(conn, source, path)
     if asset_id is None and keys:
         raise HTTPException(422, f"{source}/{path} is not in the index")
@@ -648,7 +650,7 @@ async def upload_custom(
     ``pin_field``, pins it to that field of ``key`` (every gen, or
     ``pin_gen``)."""
     settings = _settings(request)
-    key = _check_key(conn, key.strip().lower())
+    key = _check_key(conn, key)
     if pin_field and pin_field not in FIELDS:
         raise HTTPException(422, f"{pin_field!r} is not a SpriteUrlsFull field")
     content = await file.read(MAX_UPLOAD + 1)
