@@ -12,6 +12,7 @@ A flush never fails the change that caused it: the result is reported
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 
 import httpx
@@ -19,6 +20,8 @@ import httpx
 from app.config import Settings
 
 TIMEOUT = 10.0
+
+logger = logging.getLogger(__name__)
 
 
 def pokemon_ids(conn: sqlite3.Connection, key: str) -> list[int]:
@@ -35,6 +38,14 @@ def pokemon_ids(conn: sqlite3.Connection, key: str) -> list[int]:
 
 def flush(settings: Settings, ids: list[int] | None = None, *, transport: httpx.BaseTransport | None = None) -> str:
     """Evict ``ids`` from the backend cache, or everything when ``ids`` is None."""
+    result = _flush(settings, ids, transport=transport)
+    what = "everything" if ids is None else f"Pokémon {ids}"
+    level = logging.WARNING if result.startswith("failed") else logging.INFO
+    logger.log(level, "backend cache flush (%s): %s", what, result)
+    return result
+
+
+def _flush(settings: Settings, ids: list[int] | None, *, transport: httpx.BaseTransport | None) -> str:
     if not settings.backend_url or not settings.backend_admin_secret:
         return "skipped: BACKEND_URL or BACKEND_ADMIN_SECRET not set"
     if ids is not None and not ids:

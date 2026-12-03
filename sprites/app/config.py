@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     # finished, and each error. Empty = no notifications.
     discord_webhook_url: str = ""
 
+    # Logging (#406). LOKI_URL: Loki's base URL, e.g. http://loki:3100, the
+    # same as the backend's; empty = no Loki push. LOG_DIR: where the rotating
+    # log file goes; empty = <DATA_DIR>/logs.
+    loki_url: str = ""
+    log_dir: Path | None = None
+
+    @property
+    def log_path(self) -> Path:
+        return self.log_dir or self.data_dir / "logs"
+
     @property
     def files_dir(self) -> Path:
         return self.data_dir / "files"

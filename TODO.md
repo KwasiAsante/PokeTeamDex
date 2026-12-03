@@ -304,6 +304,7 @@
 
 - [ ] **Master-detail side panel** — on wide layouts (> 840dp) show Pokédex list + detail and Teams list + team detail as side-by-side panels rather than full navigations; primarily a desktop UX polish item, irrelevant on mobile
 - [x] **API docs for the sprite service and backend** — docstrings, field descriptions and examples on every endpoint; gen and other fixed-value parameters as dropdowns; Authorize button for the admin secrets *(#405)*
+- [ ] **Logging for the sprite service** — the backend's sinks (JSON stdout, rotating file, Loki) and request log, admin events (sign-ins, imports, cache flushes, who changed what), and the admin UI's browser errors via `POST /admin/logs` *(#406)*
 
 ---
 

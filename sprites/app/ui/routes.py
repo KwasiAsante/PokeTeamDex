@@ -18,6 +18,7 @@ anything the API can't.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -35,6 +36,8 @@ from app.lookup.prefs import FIELDS, SCOPES, SLOTS, TARGETS
 from app.ui.defaults import describe
 from app.ui.listing import Filters, forms_of, listing
 from app.ui.session import SignInError, current_admin, sign_in
+
+logger = logging.getLogger(__name__)
 
 UI_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=UI_DIR / "templates")
@@ -119,8 +122,10 @@ def login(request: Request, email: str = Form(...), password: str = Form(...),
         account = sign_in(_settings(request), email.strip(), password,
                           transport=getattr(request.app.state, "auth_transport", None))
     except SignInError as exc:
+        logger.warning("admin UI sign-in refused for %s: %s", email.strip(), exc)
         return render(request, "login.html", status=401, next=_safe_next(next), error=str(exc),
                       email=email, disabled=False)
+    logger.info("admin UI sign-in: %s", account)
     response = RedirectResponse(_safe_next(next), status_code=303)
     request.app.state.sessions.set_cookie(response, account)
     return response
@@ -128,6 +133,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...),
 
 @router.post("/logout")
 def logout(request: Request) -> Response:
+    logger.info("admin UI sign-out: %s", current_admin(request) or "(no session)")
     response = RedirectResponse("/admin/login", status_code=303)
     request.app.state.sessions.clear_cookie(response)
     return response

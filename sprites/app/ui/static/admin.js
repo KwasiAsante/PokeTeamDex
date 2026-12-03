@@ -14,6 +14,52 @@
     el._timer = setTimeout(() => { el.hidden = true; }, isError ? 8000 : 4000);
   }
 
+  // Browser logs (#406): script errors, unhandled rejections and requests
+  // that got no answer go to POST /admin/logs (the server logs them as
+  // admin_ui, like the app's device logs). Batched, capped per page so an
+  // error loop can't flood the logs, and never reported about themselves.
+  const LOG_MAX_PER_PAGE = 50;
+  let logQueue = [];
+  let logSent = 0;
+  let logTimer = null;
+
+  function report(message) {
+    if (logSent + logQueue.length >= LOG_MAX_PER_PAGE) return;
+    logQueue.push(new Date().toISOString() + " " + location.pathname + location.search + " " + message);
+    if (!logTimer) logTimer = setTimeout(flushLogs, 2000);
+  }
+
+  function flushLogs() {
+    clearTimeout(logTimer);
+    logTimer = null;
+    if (!logQueue.length) return;
+    const lines = logQueue;
+    logQueue = [];
+    logSent += lines.length;
+    // keepalive: the batch still goes out when the page is being left.
+    fetch("/admin/logs", {
+      method: "POST", credentials: "same-origin", keepalive: true,
+      headers: { "X-Admin-UI": "1", "X-Level": "ERROR", "Content-Type": "application/json" },
+      body: JSON.stringify(lines),
+    }).catch(() => { /* nowhere left to report it */ });
+  }
+
+  window.addEventListener("error", (event) => {
+    const where = event.filename ? " (" + event.filename + ":" + event.lineno + ":" + event.colno + ")" : "";
+    const stack = event.error && event.error.stack ? "\n" + event.error.stack : "";
+    report("error: " + event.message + where + stack);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const r = event.reason;
+    report("unhandled rejection: " + (r && r.stack ? r.stack : String(r)));
+  });
+  // htmx couldn't reach the service (an answer, even an error, is in the server's own log).
+  document.addEventListener("htmx:sendError", (event) => {
+    const cfg = event.detail && event.detail.requestConfig;
+    report("htmx request failed: " + (cfg ? cfg.verb.toUpperCase() + " " + cfg.path : "(unknown)"));
+  });
+  window.addEventListener("pagehide", flushLogs);
+
   // Calls the admin API; returns the JSON body or throws an Error with the
   // API's message. A lapsed session goes back to the sign-in page.
   // A string body with a contentType is sent as is (the YAML editor, #391).
@@ -25,7 +71,13 @@
       init.headers["Content-Type"] = contentType || "application/json";
       init.body = contentType ? body : JSON.stringify(body);
     }
-    const resp = await fetch(path, init);
+    let resp;
+    try {
+      resp = await fetch(path, init);
+    } catch (err) {
+      report("request failed: " + method + " " + path + ": " + err.message);
+      throw new Error("Can't reach the sprite service: " + err.message);
+    }
     let data = null;
     try { data = await resp.json(); } catch (_) { /* not JSON */ }
     if (resp.status === 401 || resp.status === 403) {

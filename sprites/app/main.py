@@ -10,6 +10,9 @@ public URLs from PUBLIC_BASE_URL, so any reverse proxy (Caddy, nginx,
 Traefik, a tunnel) only needs to forward a hostname to the container port.
 """
 
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse, Response
@@ -20,14 +23,18 @@ from app.admin import backend as backend_cache
 from app.admin.api import router as admin_router
 from app.admin.jobs import ImportJobs
 from app.config import Settings
+from app.logs import install_request_log, setup_logging
 from app.lookup.api import router as lookup_router
 from app.openapi import DESCRIPTION, TAGS, install_body_schemas
 from app.schemas import BODY_MODELS, HealthResponse
+from app.ui.client_logs import router as client_logs_router
 from app.ui.routes import UI_DIR
 from app.ui.routes import router as ui_router
 from app.ui.maintenance import router as maintenance_router
 from app.ui.rule_pages import router as rule_pages_router
 from app.ui.session import Sessions
+
+logger = logging.getLogger(__name__)
 
 # File paths include the source revision (files/<source>/<revision>/...), so a
 # URL never changes meaning and can be cached forever by browsers and devices.
@@ -71,7 +78,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # volume has nothing in it until the first import.
     settings.files_dir.mkdir(parents=True, exist_ok=True)
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        on = lambda flag: "on" if flag else "off"  # noqa: E731
+        logger.info("Sprite service started (admin API %s, admin UI %s, cache flush %s, Discord %s, Loki %s)",
+                    on(settings.admin_secret), on(settings.admin_email_set and settings.backend_url),
+                    on(settings.backend_url and settings.backend_admin_secret),
+                    on(settings.discord_webhook_url), on(settings.loki_url))
+        yield
+        logger.info("Sprite service shutting down")
+
     app = FastAPI(
+        lifespan=lifespan,
         title="PokeTeamDex Sprite Service",
         version="0.1.0",
         description=DESCRIPTION,
@@ -95,9 +113,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ui_router)
     app.include_router(rule_pages_router)
     app.include_router(maintenance_router)
+    app.include_router(client_logs_router)
     app.mount("/files", SpriteFiles(directory=settings.files_dir), name="files")
     install_body_schemas(app, BODY_MODELS)
+    install_request_log(app)
+
     return app
 
 
-app = create_app()
+_settings = Settings()
+setup_logging(_settings)
+app = create_app(_settings)

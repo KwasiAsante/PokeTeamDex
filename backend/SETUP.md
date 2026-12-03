@@ -268,6 +268,7 @@ Self-hosted Pokémon images (#244). Code and configuration: [`sprites/README.md`
 | `SPRITES_DATA_DIR` | `./sprites-data` | Host folder with the images. An absolute path avoids surprises. To move to another drive: stop the service, move the folder, point this at the new path, start it. |
 | `SPRITES_PUBLIC_BASE_URL` | `https://sprites.poketeamdex.duckdns.org` | Public scheme + host; every file URL is built from it. |
 | `SPRITES_IMAGE_TAG` | `latest` | Set to a branch name (`/` → `-`) to test a branch build. |
+| `SPRITES_LOKI_URL` | the API's `LOKI_URL` | Where the service pushes its logs (#406); set it empty to turn Loki off. The sprites container must be on Loki's Docker network, like the API. Logs also go to `docker compose logs sprites` and `<SPRITES_DATA_DIR>/logs/`. |
 
 ### Deployment layouts
 

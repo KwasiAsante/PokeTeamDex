@@ -9,6 +9,7 @@ files (``imports/<source>.json``) don't.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from dataclasses import dataclass, field
@@ -19,6 +20,8 @@ from app.config import Settings
 from app.importers.run import RunResult, run_imports
 
 MAX_LOG = 500
+
+logger = logging.getLogger(__name__)
 
 
 def _now() -> str:
@@ -38,6 +41,8 @@ class Job:
     cache_flush: str | None = None
 
     def add(self, line: str) -> None:
+        # The job's lines also go to the service log (#406), which outlives a restart.
+        logger.info("import %s: %s", "+".join(self.sources), line)
         self.log.append(line)
         del self.log[:-MAX_LOG]
 
@@ -71,6 +76,7 @@ class ImportJobs:
         return job
 
     def _run(self, job: Job) -> None:
+        logger.info("import started: %s%s", ", ".join(job.sources), " (force)" if job.force else "")
         try:
             job.result = run_imports(self.settings, job.sources, force=job.force, log=job.add,
                                      trigger="admin API")
@@ -79,10 +85,17 @@ class ImportJobs:
                 job.cache_flush = self.flush()
             job.status = "failed" if job.result.failed else "done"
         except Exception as exc:  # an importer bug must still end the job
+            logger.exception("import crashed: %s", ", ".join(job.sources))
             job.error = f"{exc.__class__.__name__}: {exc}"
             job.status = "failed"
         finally:
             job.finished_at = _now()
+        r = job.result
+        if r is not None:
+            logger.log(logging.WARNING if job.status == "failed" else logging.INFO,
+                       "import %s: imported %s, up to date %s, failed %s, index %s, cache flush %s",
+                       job.status, r.imported or "none", r.up_to_date or "none",
+                       r.failed or "none", r.index, job.cache_flush or "not needed")
 
     def wait(self, timeout: float = 30.0) -> Job | None:
         """For tests: block until the current job stops running."""

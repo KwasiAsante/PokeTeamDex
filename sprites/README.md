@@ -41,6 +41,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
 | `app/importers/history.py` | Records each run in `imports/last-run.json` for the Imports page |
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
+| `app/logs.py` | Logging (#406): JSON stdout, rotating file, Loki push (optional), and the request log |
+| `app/ui/client_logs.py` | `POST /admin/logs`: the admin UI's browser errors, logged as `admin_ui` |
 | `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in, the Pokémon list, the Pokémon page and the Pins page. Pages only read; changes go through the admin API |
 | `app/lookup/preview.py` | `preview()`: what a preference change would do to every Pokémon's images (the admin UI's Preview changes dialog, #391) |
 | `app/ui/listing.py` | The Pokémon list's filters and sorts (generation, game, type; dex number or name), and a species' forms |
@@ -308,6 +310,25 @@ Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and sh
 | `DISCORD_WEBHOOK_URL` | empty | Discord webhook for import notifications (started, finished, errors). Empty = none. Compose: `SPRITES_DISCORD_WEBHOOK_URL`. |
 | `ADMIN_EMAILS` | empty | PokeTeamDex accounts allowed into the admin UI, comma-separated (case-insensitive). Sign-in also needs `BACKEND_URL`. Empty = UI disabled. Compose: `SPRITES_ADMIN_EMAILS`. |
 | `SESSION_SECRET` | empty | Signs the admin UI's session cookie. Empty = a random key per start, so a restart signs everyone out. Compose: `SPRITES_SESSION_SECRET`. |
+| `LOKI_URL` | empty | Loki base URL (e.g. `http://loki:3100`) for the logs. Empty = no Loki; stdout and the log file still work. Prod compose: `SPRITES_LOKI_URL`, else the API's `LOKI_URL`. |
+| `LOG_DIR` | `<DATA_DIR>/logs` | Folder of the rotating log file `poketeamdex-sprites.log` (10 MB × 5). |
+
+## Logging
+
+Same sinks as the backend (#406): JSON lines on stdout (`docker compose logs sprites`), a rotating plain-text file, and, with `LOKI_URL`, a background push to Loki (dropped silently if Loki is down; never slows a request).
+
+| What | Logger | Level |
+|------|--------|-------|
+| Every request: method, path, status, time; admin API calls add who made them (the UI admin's email, or `secret`) | `app.requests` | INFO, WARNING for 4xx, ERROR for 5xx (with traceback for a crash) |
+| `/files/*`, `/admin/static/*`, list icons, the import-status poll and `/admin/logs` | `app.requests` | only when they fail (hundreds per page otherwise) |
+| Admin UI sign-in, refused sign-in (email and reason, never the password), sign-out | `app.ui.routes` | INFO / WARNING |
+| Imports from the admin API: start, each log line, result, crash | `app.admin.jobs` | INFO / WARNING / ERROR |
+| Backend cache flushes | `app.admin.backend` | INFO, WARNING when failed |
+| Admin UI browser errors: script errors, unhandled rejections, requests that got no answer (from `admin.js`, batched, at most 50 per page) | `admin_ui` | as sent (ERROR) |
+
+Loki labels: `app="poketeamdex_sprites"`, `level`, and `job` (`server`, or `admin_ui` for browser lines). E.g. `{app="poketeamdex_sprites", level=~"WARNING|ERROR"}`, `{app="poketeamdex_sprites", job="admin_ui"}`.
+
+`POST /admin/logs` (body: a JSON array of strings, `X-Level` header) needs a UI session and `X-Admin-UI: 1`, like the admin API; it's the admin UI's counterpart of the backend's `POST /logs/device`. The import and index CLIs still print to the terminal.
 
 ## Proxy-agnostic by design
 

@@ -36,6 +36,9 @@ services:
       ADMIN_EMAILS: ${SPRITES_ADMIN_EMAILS:-}
       # Signs the UI's session cookie; empty = a new key per start (signs everyone out).
       SESSION_SECRET: ${SPRITES_SESSION_SECRET:-}
+      # Logs (#406) go to stdout and <data>/logs; with a Loki URL (the API's
+      # LOKI_URL by default) also to Loki. The container must share Loki's network.
+      LOKI_URL: ${SPRITES_LOKI_URL-${LOKI_URL:-}}
     volumes:
       # Host folder holding the images. Move the data to another drive by
       # changing SPRITES_DATA_DIR; the container always sees it at /data.
