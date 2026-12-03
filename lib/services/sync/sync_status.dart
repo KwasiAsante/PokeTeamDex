@@ -1,3 +1,6 @@
+/// Shown when the server rejected the saved token (#438).
+const kSessionExpiredMessage = 'Session expired — sign in again.';
+
 enum SyncStatus { idle, syncing, success, error }
 
 class SyncState {

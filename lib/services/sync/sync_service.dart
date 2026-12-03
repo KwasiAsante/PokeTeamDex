@@ -13,6 +13,7 @@ import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
 import 'package:poke_team_dex/services/api/team_sync_api.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
+import 'package:poke_team_dex/services/sync/sync_status.dart';
 import 'package:poke_team_dex/utils/app_logger.dart';
 
 const _maxAttempts = 5;
@@ -55,12 +56,22 @@ class SyncService {
     bool pushOk = true;
     try {
       pushOk = await _drain();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) return _sessionExpired();
+      AppLogger().e('Push phase failed', error: e);
+      pushOk = false;
     } catch (e, st) {
       AppLogger().e('Push phase failed', error: e, stackTrace: st);
       pushOk = false;
     }
     try {
       await _pull();
+    } on DioException catch (e, st) {
+      if (e.response?.statusCode == 401) return _sessionExpired();
+      AppLogger().e('Pull phase failed', error: e, stackTrace: st);
+      notifier.setError(e.toString());
+      _running = false;
+      return;
     } catch (e, st) {
       AppLogger().e('Pull phase failed', error: e, stackTrace: st);
       notifier.setError(e.toString());
@@ -74,6 +85,12 @@ class SyncService {
       AppLogger().w('Sync complete with push errors — will retry');
       notifier.setError('Some changes failed to sync and will retry automatically.');
     }
+    _running = false;
+  }
+
+  /// The server rejected the token; the API client has signed out (#438).
+  void _sessionExpired() {
+    notifier.setError(kSessionExpiredMessage);
     _running = false;
   }
 
@@ -175,6 +192,13 @@ class SyncService {
       }
       return true;
     } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        // The token was rejected, not the ops: keep them queued without
+        // counting an attempt, or 5 retries would delete unsynced edits.
+        // The API client has already signed out (#438).
+        AppLogger().w('Push rejected (401) — ops kept for after sign-in');
+        rethrow;
+      }
       AppLogger().w('Push failed (DioException) — will retry', error: e);
       for (final op in includedOps) {
         await syncQueue.markAttempted(op.id, op.attempts);
