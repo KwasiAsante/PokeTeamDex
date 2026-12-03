@@ -190,7 +190,7 @@
 
 - [x] **Pokémon icons broken (team screen + Pokédex)**: PokeAPI/sprites removed `generation-viii/icons`. Repoint the icon URLs to `scarlet-violet` / `sword-shield` / `generation-vii` icons with an ordered fallback and invalidate cached URLs (#327)
 
-- [ ] **Backend name lookup 404s for some species** — `/pokemon/varieties/mimikyu` (and `/resolved`, `/forms`, `/moves`, `/smogon`, `/flavor-text`) return 404 for the 37 species whose default variety has a suffix (`mimikyu-disguised`, `aegislash-shield`, …); `_resolve_name_or_id` should fall back to `/pokemon-species/{name}` → default variety ID. App unaffected (uses IDs) *(#351)*
+- [x] **Backend name lookup 404s for some species** — `/pokemon/varieties/mimikyu` (and `/resolved`, `/forms`, `/moves`, `/smogon`, `/flavor-text`) return 404 for the 37 species whose default variety has a suffix (`mimikyu-disguised`, `aegislash-shield`, …); `_resolve_name_or_id` should fall back to `/pokemon-species/{name}` → default variety ID. App unaffected (uses IDs) *(#351)*
 
 - [x] **Showdown `gen6-shiny/` URLs 404** — `_build_showdown_sprite_url` (backend) and `_buildShowdownSpriteUrl` (Flutter) build `gen6-shiny/` URLs, a folder Showdown doesn't have; use `dex-shiny/` (or none) for Gen 6 shinies. Latent today, because the PokeAPI URL is always tried first for Gen 6 *(#369)*
 
