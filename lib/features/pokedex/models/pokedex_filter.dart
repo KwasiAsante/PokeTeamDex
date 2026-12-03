@@ -80,7 +80,8 @@ const Map<String, List<String>> kGameToPokedexNames = {
   'usum':     ['updated-alola'],
   // Gen 8
   'swsh':     ['galar'],
-  'bdsp':     ['updated-sinnoh'],
+  // PokéAPI has no updated-sinnoh dex; BDSP's version group lists original-sinnoh (#384).
+  'bdsp':     ['original-sinnoh'],
   'pla':      ['hisui'],
   // Gen 9
   'sv':       ['paldea'],
