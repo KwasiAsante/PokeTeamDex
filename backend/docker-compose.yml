@@ -57,6 +57,7 @@ services:
       DISCORD_WEBHOOK_URL: ${SPRITES_DISCORD_WEBHOOK_URL:-}   # optional, from backend/.env
       ADMIN_EMAILS: ${SPRITES_ADMIN_EMAILS:-}   # admin UI accounts (local API's users), from backend/.env
       SESSION_SECRET: dev-sprites-session-secret
+      LOKI_URL: ${SPRITES_LOKI_URL:-}   # optional (#406); logs also go to stdout and ./sprites-data/logs
     command: uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
     volumes:
       - ../sprites:/app
