@@ -10,7 +10,9 @@ from app.core.security import decode_access_token
 from app.database import get_db
 from app.models.user import User
 
-bearer_scheme = HTTPBearer()
+bearer_scheme = HTTPBearer(
+    description="JWT from `POST /auth/login` or `POST /auth/register`: paste the `access_token` value.",
+)
 
 
 async def get_current_user(

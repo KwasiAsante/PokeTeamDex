@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from app.core.config import settings
 from app.core.deps import DB
+from app.core.openapi import enum_list_schema, gen_schema
 from app.schemas.pokemon_resolved import (
     FlavorTextResponse,
     FormsResponse,
@@ -15,6 +16,15 @@ from app.schemas.pokemon_resolved import (
 from app.services.pokemon_resolver import pokemon_resolver_service
 
 router = APIRouter(prefix="/pokemon", tags=["pokemon"])
+
+# Shared parameter types (#405). `gen` renders as a 1–9 dropdown; the routes
+# keep their own range check (400), so validation is unchanged.
+NameOrId = Annotated[str, Path(
+    description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).",
+    examples=["charizard"],
+)]
+Gen9 = Annotated[int, Query(description="Generation to resolve for (1–9)."), gen_schema(9)]
+INCLUDES = ["varieties", "forms", "smogon", "moves", "flavor"]
 
 # IMPORTANT: literal-segment routes must be declared before the parameterised
 # /{name_or_id}/resolved route so FastAPI doesn't swallow "varieties", "forms",
@@ -37,9 +47,9 @@ def _base_url(request: Request) -> str:
 @router.get("/varieties/{name_or_id}", response_model=VarietiesResponse, summary="Get Pokémon varieties")
 async def get_pokemon_varieties(
     request: Request,
-    name_or_id: Annotated[str, Path(description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).")],
+    name_or_id: NameOrId,
     db: DB,
-    gen: int = 9,
+    gen: Gen9 = 9,
 ) -> VarietiesResponse:
     """
     Return all non-default varieties for a Pokémon species with full data.
@@ -61,9 +71,9 @@ async def get_pokemon_varieties(
 @router.get("/forms/{name_or_id}", response_model=FormsResponse, summary="Get cosmetic forms")
 async def get_pokemon_forms(
     request: Request,
-    name_or_id: Annotated[str, Path(description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).")],
+    name_or_id: NameOrId,
     db: DB,
-    gen: int = 9,
+    gen: Gen9 = 9,
 ) -> FormsResponse:
     """
     Return all cosmetic form-entries for a Pokémon with full sprite data.
@@ -85,9 +95,10 @@ async def get_pokemon_forms(
 @router.get("/smogon/{name_or_id}", response_model=SmogonResponse, summary="Get Smogon analyses")
 async def get_pokemon_smogon(
     request: Request,
-    name_or_id: Annotated[str, Path(description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).")],
+    name_or_id: NameOrId,
     db: DB,
-    gen: int | None = None,
+    gen: Annotated[int | None, Query(
+        description="Only formats for this generation (1–9). Omit for every generation."), gen_schema()] = None,
 ) -> SmogonResponse:
     """
     Return Smogon competitive analyses for a Pokémon.
@@ -108,14 +119,11 @@ async def get_pokemon_smogon(
 @router.get("/moves/{name_or_id}", response_model=MovesResponse, summary="Get Pokémon moves")
 async def get_pokemon_moves(
     request: Request,
-    name_or_id: Annotated[str, Path(description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).")],
+    name_or_id: NameOrId,
     db: DB,
-    gen: int | None = Query(
-        default=None,
-        ge=1,
-        le=9,
-        description="Filter moves to this generation (1–9). Omit to return all version groups.",
-    ),
+    gen: Annotated[int | None, Query(
+        ge=1, le=9, description="Filter moves to this generation (1–9). Omit to return all version groups."),
+        gen_schema()] = None,
 ) -> MovesResponse:
     """
     Return the moves list for a Pokémon.
@@ -134,12 +142,15 @@ async def get_pokemon_moves(
 @router.get("/flavor-text/{name_or_id}", response_model=FlavorTextResponse, summary="Get Pokédex flavor text")
 async def get_pokemon_flavor_text(
     request: Request,
-    name_or_id: Annotated[str, Path(description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).")],
+    name_or_id: NameOrId,
     db: DB,
-    lang: str | None = None,
+    lang: Annotated[str | None, Query(
+        description="PokéAPI language code (e.g. 'en', 'ja', 'fr'). Omit for every language.",
+        examples=["en"])] = None,
 ) -> FlavorTextResponse:
     """
     Return Pokédex flavor text entries for a Pokémon.
+
     - **lang**: Optional language code (e.g. "en"). Omit for all languages.
     Served from PostgreSQL cache when available.
     """
@@ -151,10 +162,15 @@ async def get_pokemon_flavor_text(
 @router.get("/{name_or_id}/resolved", response_model=PokemonResolvedResponse, summary="Get resolved Pokémon data")
 async def get_resolved_pokemon(
     request: Request,
-    name_or_id: Annotated[str, Path(description="PokéAPI Pokémon name (e.g. 'charizard', 'charizard-mega-x') or numeric ID (e.g. 6, 10034).")],
+    name_or_id: NameOrId,
     db: DB,
-    gen: int | None = None,
-    includes: list[str] = Query(default=[]),
+    gen: Annotated[int | None, Query(
+        description="Generation to resolve for (1–9). Omit for gen 9 data with the plain front sprite."),
+        gen_schema()] = None,
+    includes: Annotated[list[str], Query(
+        description="Sections to embed in full: " + ", ".join(INCLUDES)
+        + ". Repeat the parameter or comma-separate the values."),
+        enum_list_schema(INCLUDES)] = [],
 ) -> PokemonResolvedResponse:
     """
     Aggregate PokéAPI + Showdown + Smogon data for a single Pokémon.
@@ -165,7 +181,9 @@ async def get_resolved_pokemon(
     - **gen**: Generation to resolve for (1–9). When omitted, types and base stats
       use gen 9 accuracy and game_front uses the plain PokéAPI front sprite
       (sprites/pokemon/{id}.png) rather than a versioned game directory.
-    - **includes**: Comma-separated list of fields to expand.
+    - **includes**: Sections to expand. Repeat the parameter
+      (`?includes=varieties&includes=forms`) or comma-separate the values
+      (`?includes=varieties,forms`).
       - `varieties` — embed types, base_stats, abilities, sprite_urls per variety
       - `forms` — embed sprite_urls per cosmetic form
       - `smogon` — embed full competitive sets (moves, EVs, items, etc.)

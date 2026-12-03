@@ -497,6 +497,20 @@ def test_resolved_endpoint(api):
     assert body["why"]["game_front"] == "battle_front.5[0]"
 
 
+def test_keys_are_not_case_sensitive(api):
+    # #405: PokéAPI names are lowercase; any case means the same Pokémon.
+    want = api.get("/v1/pokemon/giratina-origin/resolved", params={"gen": 5}).json()
+    for key in ("Giratina-Origin", "GIRATINA-ORIGIN"):
+        r = api.get(f"/v1/pokemon/{key}/resolved", params={"gen": 5})
+        assert r.status_code == 200
+        assert r.json()["key"] == "giratina-origin"
+        assert r.json()["sprite_urls"] == want["sprite_urls"]
+    assert api.get("/v1/pokemon/Giratina-Origin/assets").status_code == 200
+    # The batch answers under the name as sent, so the caller finds its own key.
+    results = api.post("/v1/resolve", json={"keys": ["Giratina-Origin", "giratina-origin"], "gen": 5}).json()["results"]
+    assert results["Giratina-Origin"] == results["giratina-origin"] == want["sprite_urls"]
+
+
 def test_resolved_endpoint_for_an_alias(api):
     assert (api.get("/v1/pokemon/unown-a/resolved").json()["sprite_urls"]
             == api.get("/v1/pokemon/unown/resolved").json()["sprite_urls"])

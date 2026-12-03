@@ -14,6 +14,7 @@ from app.routers import admin, auth, folders, instances, logs, ps_data, sync, te
 from app.routers.catalog import router as catalog_router
 from app.routers.pokemon import router as pokemon_router
 from app.routers.teams import slots_router
+from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
 from app.services.pokemon_resolver import pokemon_resolver_service
 
@@ -29,7 +30,14 @@ app = FastAPI(
         "team/folder/slot CRUD, cross-device sync, and PS data distribution.\n\n"
         "**Authentication**: JWT bearer tokens — obtain one via `POST /auth/login` "
         "or `POST /auth/register`, then pass `Authorization: Bearer <token>` on "
-        "all protected endpoints."
+        "all protected endpoints. In these docs, click **Authorize** and paste the "
+        "`access_token` into *HTTPBearer*; the admin secrets go in *AdminSecret* / "
+        "*NotifySecret* the same way.\n\n"
+        "**Pokémon names**: endpoints that take `name_or_id` accept a PokéAPI "
+        "Pokémon name (`charizard`, `charizard-mega-x`) or its numeric ID (`6`, "
+        "`10034`). `gen` is a generation from 1 to 9.\n\n"
+        "**Images**: every `sprite_urls` field comes from the sprite service, which "
+        "chooses one file per field (admin pins included)."
     ),
     openapi_tags=[
         {"name": "health", "description": "Liveness probe — no auth required."},
@@ -83,9 +91,10 @@ app = FastAPI(
         {
             "name": "admin",
             "description": (
-                "Internal admin operations. All endpoints require either "
-                "`X-Notify-Secret` or `X-Admin-Secret` header matching the server "
-                "secret — not authenticated via JWT."
+                "Internal admin operations, authenticated by a shared secret, not a JWT: "
+                "`notify-update` needs `X-Notify-Secret` and the cache endpoints need "
+                "`X-Admin-Secret`, both equal to the server's `NOTIFY_UPDATE_SECRET`. "
+                "`GET /admin/version` is public."
             ),
         },
     ],
@@ -163,7 +172,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
 
 
-@app.get("/health", summary="Health check", tags=["health"])
+@app.get("/health", summary="Health check", tags=["health"], response_model=HealthResponse)
 async def health() -> dict:
     """Returns 200 OK when the server is up. Used by load balancers and uptime monitors."""
     return {"status": "ok"}

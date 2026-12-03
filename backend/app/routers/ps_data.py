@@ -6,6 +6,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path
 from fastapi.responses import FileResponse
 
+from app.schemas.meta import PsDataVersionResponse
+
 router = APIRouter(prefix="/ps-data", tags=["ps-data"])
 
 # PS_DATA_DIR env var points to shared/ps_data/ at the project root.
@@ -33,7 +35,7 @@ _ALLOWED_FILES = {
 }
 
 
-@router.get("/version", summary="Get PS data version manifest")
+@router.get("/version", summary="Get PS data version manifest", response_model=PsDataVersionResponse)
 async def get_ps_data_version() -> dict:
     """
     Returns the version manifest for the bundled PS data assets.

@@ -1,14 +1,17 @@
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, HTTPException, Query, status
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Query, Security, status
+from fastapi.security import APIKeyHeader
+from pydantic import BaseModel, Field
 from sqlalchemy import delete
 
 from app.core.config import settings
 from app.core.deps import DB
+from app.core.openapi import enum_list_schema
+from app.schemas.meta import AppVersionResponse
 from app.models.catalog_cache import CatalogCache
 from app.models.pokemon_resolved import PokemonResolved
 
@@ -23,11 +26,33 @@ _latest_release_url: str = ""
 
 
 class NotifyUpdateRequest(BaseModel):
-    version: str
-    release_url: str
+    """Body of `POST /admin/notify-update`, sent by CI after a release."""
+
+    version: str = Field(description="Release version; a leading 'v' is stripped.", examples=["v1.4.0"])
+    release_url: str = Field(
+        description="GitHub release page the app links to.",
+        examples=["https://github.com/KwasiAsante/PokeTeamDex/releases/tag/v1.4.0"],
+    )
 
 
-def _require_admin_secret(secret: str) -> None:
+# Security schemes (#405): /docs shows an Authorize button for each, instead of
+# a free-text header field on every endpoint. auto_error=False keeps the
+# existing behaviour: a missing header is an empty secret, answered with 401.
+_notify_secret = APIKeyHeader(
+    name="X-Notify-Secret", auto_error=False, scheme_name="NotifySecret",
+    description="The server's NOTIFY_UPDATE_SECRET. Sent by CI after a release.",
+)
+_admin_secret = APIKeyHeader(
+    name="X-Admin-Secret", auto_error=False, scheme_name="AdminSecret",
+    description="The server's NOTIFY_UPDATE_SECRET, for cache maintenance.",
+)
+NotifySecret = Annotated[str | None, Security(_notify_secret)]
+AdminSecret = Annotated[str | None, Security(_admin_secret)]
+
+CATALOG_KINDS = ["move", "item", "ability"]
+
+
+def _require_admin_secret(secret: str | None) -> None:
     if not settings.notify_update_secret or secret != settings.notify_update_secret:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid secret")
 
@@ -63,7 +88,7 @@ def _get_fcm_app() -> Any | None:
 )
 async def notify_update(
     body: NotifyUpdateRequest,
-    x_notify_secret: str = Header(default=""),
+    x_notify_secret: NotifySecret,
 ) -> dict:
     """
     Called by CI after a new GitHub release is published.
@@ -83,10 +108,11 @@ async def notify_update(
     return {"status": "ok", "version": _latest_version}
 
 
-@router.get("/version", summary="Get latest app version")
+@router.get("/version", summary="Get latest app version", response_model=AppVersionResponse)
 async def get_version() -> dict:
     """
     Returns the most-recently-notified app version and its release URL.
+    No secret needed.
 
     Polled by the Flutter app at startup to decide whether to prompt the
     user to update. Falls back to the server's `APP_VERSION` env var
@@ -101,12 +127,11 @@ async def get_version() -> dict:
 @router.delete("/cache/catalog", status_code=status.HTTP_200_OK, summary="Evict catalog cache entries")
 async def clear_catalog_cache(
     db: DB,
-    kinds: list[str] = Query(
-        default=[],
+    x_admin_secret: AdminSecret,
+    kinds: Annotated[list[str], Query(
         description="Catalog kinds to evict: 'move', 'item', 'ability' (repeatable).",
-    ),
+    ), enum_list_schema(CATALOG_KINDS)] = [],
     clear_all: bool = Query(default=False, alias="all", description="Evict all catalog entries."),
-    x_admin_secret: str = Header(default=""),
 ) -> dict:
     """Evict rows from the catalog_cache table and reset in-memory state.
 
@@ -121,7 +146,7 @@ async def clear_catalog_cache(
     if not kinds and not clear_all:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Provide ?kind=move (repeatable) or ?all=true",
+            detail="Provide ?kinds=move (repeatable) or ?all=true",
         )
 
     stmt = delete(CatalogCache)
@@ -139,9 +164,9 @@ async def clear_catalog_cache(
 @router.delete("/cache/pokemon", status_code=status.HTTP_200_OK, summary="Evict Pokémon cache entries")
 async def clear_pokemon_cache(
     db: DB,
+    x_admin_secret: AdminSecret,
     ids: list[int] = Query(default=[], description="Pokémon IDs to evict (species or variety IDs)."),
     clear_all: bool = Query(default=False, alias="all", description="Evict every cached entry."),
-    x_admin_secret: str = Header(default=""),
 ) -> dict:
     """Evict rows from the pokemon_resolved cache table.
 

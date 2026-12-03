@@ -11,6 +11,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | Path | Purpose |
 |------|---------|
 | `app/main.py` | `create_app()`: `GET /health`, `/files/*` static files (CORS + immutable cache headers) |
+| `app/schemas.py` | Response models for every route, and request-body models published only as schemas (the routes still check their own bodies) (#405). Responses keep unknown fields and skip unset ones, so the JSON is unchanged |
+| `app/openapi.py` | What `/docs` shows (#405): the overview, tag descriptions, the `AdminSecret` scheme, and dropdowns for gens, targets, scopes, fields, kinds and queue statuses |
 | `app/config.py` | `Settings`: `DATA_DIR`, `PUBLIC_BASE_URL`, `SHARED_DIR` (the repo's `shared/`, for `pokemon_registry.json`; `/app/shared` in the image, `../shared` from a checkout), `file_url()` |
 | `app/importers/sources.py` | Every source: git repos, refs and folder rules; Showdown folders; `sources.toml` overrides |
 | `app/importers/git_import.py` | Sparse, shallow, blob-less clone per source → publish a revision |
@@ -33,7 +35,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
 | `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
-| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits, YAML export/import, imports, the unmatched queue (assign, ignore) |
+| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits and preview, YAML export/import, imports, the unmatched queue (assign, ignore), custom art |
 | `app/admin/jobs.py` | One background import at a time, with its log and result |
 | `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
 | `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
@@ -61,7 +63,9 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `POST /v1/resolve` | `{"keys": [...], "gen": 5}` → `{"results": {key: sprite_urls or null}}`, up to 500 keys; the backend's call for `/varieties` and `/forms` (#358) |
 | `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
 
-`key` is a PokéAPI Pokémon or form name. The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
+`key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
+
+**Interactive docs**: `/docs` (Swagger UI) and `/redoc` describe every lookup and admin endpoint, with examples. Click **Authorize** and enter `ADMIN_SECRET` as *AdminSecret* to try the admin API from the browser. Gens, targets, scopes, fields, kinds and queue statuses are dropdowns.
 
 ### Admin API
 

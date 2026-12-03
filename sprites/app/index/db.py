@@ -219,6 +219,12 @@ def alias_labels(conn: sqlite3.Connection) -> dict[str, str]:
     return {base: names[0] for base, names in by_base.items() if len(names) == 1}
 
 
+def normalize_key(key: str) -> str:
+    """A key as the API received it → the index's form: PokéAPI names are
+    lowercase, so ``Pikachu`` and `` pikachu `` both mean ``pikachu``."""
+    return key.strip().lower()
+
+
 def canonical_key(conn: sqlite3.Connection, key: str) -> str:
     """``key``, or its Pokémon's key when ``key`` is an alias."""
     row = conn.execute("SELECT alias_of FROM pokemon_key WHERE key = ?", (key,)).fetchone()

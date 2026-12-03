@@ -21,6 +21,8 @@ from app.admin.api import router as admin_router
 from app.admin.jobs import ImportJobs
 from app.config import Settings
 from app.lookup.api import router as lookup_router
+from app.openapi import DESCRIPTION, TAGS, install_body_schemas
+from app.schemas import BODY_MODELS, HealthResponse
 from app.ui.routes import UI_DIR
 from app.ui.routes import router as ui_router
 from app.ui.maintenance import router as maintenance_router
@@ -72,7 +74,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="PokeTeamDex Sprite Service",
         version="0.1.0",
-        description="Self-hosted Pokémon sprites and artwork for PokeTeamDex.",
+        description=DESCRIPTION,
+        openapi_tags=TAGS,
     )
     app.state.settings = settings
     # Flush the backend's /resolved cache: a list of Pokémon IDs, or None for all.
@@ -80,9 +83,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.import_jobs = ImportJobs(settings, flush=lambda: app.state.flush_cache(None))
     app.state.sessions = Sessions(settings)
 
-    @app.get("/health", summary="Health check", tags=["health"])
+    @app.get("/health", summary="Health check", tags=["health"], response_model=HealthResponse)
     async def health() -> dict:
-        """200 when the service is up and its files directory is readable."""
+        """200 when the service is up. ``files_dir`` is false when the files
+        directory is missing."""
         return {"status": "ok", "files_dir": settings.files_dir.is_dir()}
 
     app.include_router(lookup_router)
@@ -92,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rule_pages_router)
     app.include_router(maintenance_router)
     app.mount("/files", SpriteFiles(directory=settings.files_dir), name="files")
+    install_body_schemas(app, BODY_MODELS)
     return app
 
 
