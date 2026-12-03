@@ -4,7 +4,7 @@ GitHub Actions CI/CD. These workflows cover all automated build, deploy, and rel
 
 **Flutter version:** `deploy-web.yml` and `release.yml` pin Flutter **3.50.1** (`FLUTTER_VERSION` in `release.yml`) instead of following `stable`, so a new Flutter release can't break a tagged build (it did for v1.2.0, #426). Change the pin in both files together, after a local release APK build on the new version passes. `pubspec.lock` is resolved with the pinned version, so local machines should use it too.
 
-**Linux runner:** `build-linux` runs on `ubuntu-24.04`, not `ubuntu-latest`. On Ubuntu 26.04, libayatana-appindicator marks `app_indicator_new` as deprecated, and `tray_manager` 0.5.x fails to compile under the template's `-Werror`. Building on 24.04 also keeps the tar.gz and AppImage on an older glibc, so they run on more distros.
+**Linux runner:** `build-linux` runs on `ubuntu-24.04`, not `ubuntu-latest`, on purpose: the tar.gz and AppImage link against the build machine's glibc, so building on an older Ubuntu lets them run on more distros. (The pin was added in #427 because `tray_manager` 0.5.x didn't compile on 26.04; since #429, `tray_manager` 0.9 no longer uses libayatana, so moving up is possible but would raise the minimum glibc.)
 
 ---
 
@@ -63,7 +63,7 @@ Creates a GitHub Release, then runs 4 build jobs in parallel, followed by a noti
 |-----|--------|-------|
 | `build-android` | `PokeTeamDex-vX.Y.Z.apk` | Signed with release keystore from Secrets |
 | `build-windows` | `PokeTeamDex-vX.Y.Z-Setup.msi` + `PokeTeamDex-vX.Y.Z-Setup.exe` | WiX v4.0.5 (MSI) + Inno Setup (EXE); see known issue #96 for MSI launch bug |
-| `build-linux` | `PokeTeamDex-vX.Y.Z-linux-x64.tar.gz` + `PokeTeamDex-vX.Y.Z-x86_64.AppImage` + `PokeTeamDex-vX.Y.Z.flatpak` | tar.gz/AppImage bundle `tray_manager`'s native libs (ayatana-appindicator3 et al.) copied from the runner; Flatpak builds the same libs from source via the `linux/flatpak/shared-modules` submodule instead, to avoid glib ABI mismatches with the Flatpak runtime. See root README's [Linux — tar.gz, AppImage, Flatpak](../../README.md#linux--targz-appimage-flatpak) section for manual build steps |
+| `build-linux` | `PokeTeamDex-vX.Y.Z-linux-x64.tar.gz` + `PokeTeamDex-vX.Y.Z-x86_64.AppImage` + `PokeTeamDex-vX.Y.Z.flatpak` | `tray_manager` 0.9 compiles its native code (nativeapi) during `flutter build linux` against GTK 3/X11/Xi, so nothing extra is bundled; the Flatpak only packages the bundle and grants the tray's D-Bus names. See root README's [Linux — tar.gz, AppImage, Flatpak](../../README.md#linux--targz-appimage-flatpak) section for manual build steps |
 | `build-backend-docker` | GHCR image tagged `vX.Y.Z` + `latest` | Same Dockerfile as `deploy-backend.yml` but version-tagged |
 | `notify-backend` | — | Runs after all 4 build jobs; POSTs to `/admin/notify-update` so the backend can surface the new version for in-app update checks |
 

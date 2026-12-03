@@ -982,9 +982,8 @@ Three artifacts are built and uploaded to every GitHub Release automatically (`r
 
 ```bash
 sudo apt-get install -y \
-  clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
-  libfuse2 libayatana-appindicator3-1 libayatana-appindicator3-dev libdbusmenu-gtk3-4 \
-  flatpak flatpak-builder
+  clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev \
+  libfuse2 flatpak flatpak-builder
 
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user --noninteractive flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
@@ -996,23 +995,9 @@ flatpak install --user --noninteractive flathub org.freedesktop.Platform//24.08 
 flutter build linux --release
 ```
 
-#### 2. Bundle tray native dependencies
+The system tray comes from `tray_manager` 0.9, built on `nativeapi`: its C++ is compiled during this build against GTK 3, X11 and Xi (the `-dev` packages above), and the tray icon is a StatusNotifierItem over D-Bus. Nothing extra is bundled. GNOME shows it only with the AppIndicator extension (enabled on Ubuntu); KDE and most other desktops show it as-is.
 
-`tray_manager` links against `libayatana-appindicator3`, which must be copied into the bundle for **tar.gz and AppImage**. The Flatpak build skips these (it builds them from source inside the runtime via `shared-modules` to avoid glib ABI mismatches).
-
-```bash
-LIBDIR=build/linux/x64/release/bundle/lib
-for lib in \
-  /usr/lib/x86_64-linux-gnu/libayatana-appindicator3.so.1 \
-  /usr/lib/x86_64-linux-gnu/libayatana-indicator3.so.7 \
-  /usr/lib/x86_64-linux-gnu/libayatana-ido3-0.4.so.0 \
-  /usr/lib/x86_64-linux-gnu/libdbusmenu-glib.so.4 \
-  /usr/lib/x86_64-linux-gnu/libdbusmenu-gtk3.so.4; do
-  [ -e "$lib" ] && cp -L "$lib" "$LIBDIR/$(basename "$lib")"
-done
-```
-
-#### 3. Package tar.gz
+#### 2. Package tar.gz
 
 Includes a `.desktop` file, app icon, and `install.sh` for desktop integration.
 
@@ -1028,7 +1013,7 @@ cd "$BUNDLE" && tar -czf ~/PokeTeamDex-$TAG-linux-x64.tar.gz . && cd -
 
 After extracting, users run `./install.sh` once to register the app in their launcher.
 
-#### 4. Build AppImage
+#### 3. Build AppImage
 
 Requires `libfuse2`. Run `appimagetool` with `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable.
 
@@ -1056,13 +1041,12 @@ APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 /tmp/appimagetool \
 
 To run: `chmod +x PokeTeamDex-*.AppImage && ./PokeTeamDex-*.AppImage`. Double-click in a file manager requires `libfuse2` installed on the host.
 
-#### 5. Build Flatpak
+#### 4. Build Flatpak
 
-The Flatpak manifest uses `shared-modules` (a git submodule) to build `libdbusmenu`, `libayatana-ido3`, `libayatana-indicator3`, and `libayatana-appindicator3` from source inside the runtime, avoiding glib ABI mismatches that occur when bundling host binaries.
+The manifest packages the bundle from step 1 into the `org.freedesktop.Platform` 24.08 runtime; there are no extra modules to build. For the tray it grants `--talk-name=org.kde.StatusNotifierWatcher` and `--own-name=org.kde.StatusNotifierItem-2-1` (the app is PID 2 in the sandbox).
 
 ```bash
 TAG=v1.0.8
-git submodule update --init --recursive   # only needed once after cloning
 
 # Route all output through /tmp (ext4) so rofiles-fuse overlay works correctly.
 # Required when the project directory is on NTFS/exFAT/FUSE-mounted storage.
@@ -1083,7 +1067,7 @@ To run: `flatpak run io.github.KwasiAsante.PokeTeamDex`
 
 > **Note**: if your project directory is on a native ext4/btrfs filesystem, you can omit the `--state-dir`/`--repo` overrides and build in-place using `--disable-rofiles-fuse` instead.
 
-#### 6. Upload to GitHub Release
+#### 5. Upload to GitHub Release
 
 ```bash
 TAG=v1.0.8
