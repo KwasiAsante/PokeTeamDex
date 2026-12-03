@@ -303,7 +303,7 @@
 ## Optional / Post-release Enhancements
 
 - [ ] **Master-detail side panel** — on wide layouts (> 840dp) show Pokédex list + detail and Teams list + team detail as side-by-side panels rather than full navigations; primarily a desktop UX polish item, irrelevant on mobile
-- [ ] **API docs for the sprite service and backend** — docstrings, field descriptions and examples on every endpoint; gen and other fixed-value parameters as dropdowns; Authorize button for the admin secrets *(#405)*
+- [x] **API docs for the sprite service and backend** — docstrings, field descriptions and examples on every endpoint; gen and other fixed-value parameters as dropdowns; Authorize button for the admin secrets *(#405)*
 
 ---
 
