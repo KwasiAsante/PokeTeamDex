@@ -6,7 +6,10 @@
 
 Loki labels: ``app="poketeamdex_sprites"``, ``level``, and ``job``: ``server``
 for the service's own lines, ``admin_ui`` for the admin UI's browser logs
-(``POST /admin/logs``, app/ui/client_logs.py).
+(``POST /admin/logs``, app/ui/client_logs.py), ``cli`` for the command-line
+tools (app/cli.py). The tools keep the terminal to themselves: their logs go
+to the file ``poketeamdex-sprites-cli.log`` (two processes must not rotate
+one file) and Loki only.
 
 Plus ``log_requests``, the request log: one line per request with its status
 and time, and who made it for the admin API. Image hits, the admin UI's
@@ -33,6 +36,7 @@ from app.ui.session import UI_HEADER, current_admin
 
 APP_LABEL = "poketeamdex_sprites"
 FILE_NAME = "poketeamdex-sprites.log"
+CLI_FILE_NAME = "poketeamdex-sprites-cli.log"
 BROWSER_LOGGER = "admin_ui"  # the admin UI's browser logs; Loki job="admin_ui"
 
 logger = logging.getLogger("app.requests")
@@ -84,18 +88,25 @@ def push(loki_url: str, streams: dict[tuple[tuple[str, str], ...], list[tuple[in
 class LokiHandler(logging.Handler):
     """Buffers records and flushes them to Loki every 3 s or 20 records, from
     a daemon thread, so logging never waits on the network. Each batch is
-    split into one stream per job and level."""
+    split into one stream per job and level. ``close()`` (at exit, through
+    logging's own atexit hook) sends what's still queued, so a short CLI run
+    loses nothing."""
 
     BATCH_SIZE = 20
     FLUSH_INTERVAL = 3.0
+    CLOSE_TIMEOUT = 10.0
+    _STOP = None  # queued by close(): flush and end the thread
 
-    def __init__(self, loki_url: str, *, start: bool = True) -> None:
+    def __init__(self, loki_url: str, *, job: str = "server", start: bool = True) -> None:
         super().__init__()
         self.loki_url = loki_url
+        self.job = job
         self.formatter = PlainFormatter()
-        self._queue: queue.Queue[logging.LogRecord] = queue.Queue(maxsize=1000)
+        self._queue: queue.Queue[logging.LogRecord | None] = queue.Queue(maxsize=1000)
+        self._thread: threading.Thread | None = None
         if start:
-            threading.Thread(target=self._worker, daemon=True, name="loki-flusher").start()
+            self._thread = threading.Thread(target=self._worker, daemon=True, name="loki-flusher")
+            self._thread.start()
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -106,20 +117,38 @@ class LokiHandler(logging.Handler):
     def _worker(self) -> None:
         while True:
             try:
-                batch = [self._queue.get(timeout=self.FLUSH_INTERVAL)]
+                first = self._queue.get(timeout=self.FLUSH_INTERVAL)
             except queue.Empty:
                 continue
-            while len(batch) < self.BATCH_SIZE:
+            batch = [] if first is self._STOP else [first]
+            stop = first is self._STOP
+            while not stop and len(batch) < self.BATCH_SIZE:
                 try:
-                    batch.append(self._queue.get_nowait())
+                    record = self._queue.get_nowait()
                 except queue.Empty:
                     break
+                if record is self._STOP:
+                    stop = True
+                else:
+                    batch.append(record)
             self.flush_batch(batch)
+            if stop:
+                return
+
+    def close(self) -> None:
+        thread, self._thread = self._thread, None
+        if thread is not None and thread.is_alive():
+            try:
+                self._queue.put(self._STOP, timeout=1)
+            except queue.Full:
+                pass
+            thread.join(self.CLOSE_TIMEOUT)
+        super().close()
 
     def streams(self, records: list[logging.LogRecord]) -> dict[tuple[tuple[str, str], ...], list[tuple[int, str]]]:
         out: dict[tuple[tuple[str, str], ...], list[tuple[int, str]]] = {}
         for i, r in enumerate(records):
-            job = "admin_ui" if r.name == BROWSER_LOGGER else "server"
+            job = "admin_ui" if r.name == BROWSER_LOGGER else self.job
             labels = (("app", APP_LABEL), ("job", job), ("level", r.levelname))
             # +i keeps lines with the same timestamp in order (Loki drops exact duplicates).
             out.setdefault(labels, []).append((int(r.created * 1e9) + i, self.format(r)))
@@ -133,29 +162,33 @@ class LokiHandler(logging.Handler):
 # ── setup ────────────────────────────────────────────────────────────────────
 
 
-def setup_logging(settings: Settings) -> None:
+def setup_logging(settings: Settings, *, cli: bool = False) -> None:
     """Root logger → stdout, the rotating file and (with LOKI_URL) Loki.
-    Calling it again replaces the handlers it added, never doubles them."""
+    ``cli``: no stdout (the tool prints its own output), the CLI's own file,
+    and Loki ``job="cli"``. Calling it again replaces the handlers it added,
+    never doubles them."""
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     for h in [h for h in root.handlers if getattr(h, "_sprites_log", False)]:
         root.removeHandler(h)
         h.close()
 
-    stdout = logging.StreamHandler()
-    stdout.setFormatter(JsonFormatter())
-    handlers: list[logging.Handler] = [stdout]
+    handlers: list[logging.Handler] = []
+    if not cli:
+        stdout = logging.StreamHandler()
+        stdout.setFormatter(JsonFormatter())
+        handlers.append(stdout)
     file_error = None
     try:
         settings.log_path.mkdir(parents=True, exist_ok=True)
-        file = logging.handlers.RotatingFileHandler(settings.log_path / FILE_NAME, maxBytes=10 * 1024 * 1024,
-                                                    backupCount=5, encoding="utf-8")
+        file = logging.handlers.RotatingFileHandler(settings.log_path / (CLI_FILE_NAME if cli else FILE_NAME),
+                                                    maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8")
         file.setFormatter(PlainFormatter())
         handlers.append(file)
     except OSError as exc:  # a read-only volume still gets stdout and Loki
         file_error = exc
     if settings.loki_url:
-        handlers.append(LokiHandler(settings.loki_url))
+        handlers.append(LokiHandler(settings.loki_url, job="cli" if cli else "server"))
     for h in handlers:
         h._sprites_log = True  # type: ignore[attr-defined]
         root.addHandler(h)

@@ -42,6 +42,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/importers/history.py` | Records each run in `imports/last-run.json` for the Imports page |
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
 | `app/logs.py` | Logging (#406): JSON stdout, rotating file, Loki push (optional), and the request log |
+| `app/cli.py` | Logging for the CLIs (#406): `run_cli` (start, exit code, crash) and `echo` (print + log) |
 | `app/ui/client_logs.py` | `POST /admin/logs`: the admin UI's browser errors, logged as `admin_ui` |
 | `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in, the Pokémon list, the Pokémon page and the Pins page. Pages only read; changes go through the admin API |
 | `app/lookup/preview.py` | `preview()`: what a preference change would do to every Pokémon's images (the admin UI's Preview changes dialog, #391) |
@@ -311,7 +312,7 @@ Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and sh
 | `ADMIN_EMAILS` | empty | PokeTeamDex accounts allowed into the admin UI, comma-separated (case-insensitive). Sign-in also needs `BACKEND_URL`. Empty = UI disabled. Compose: `SPRITES_ADMIN_EMAILS`. |
 | `SESSION_SECRET` | empty | Signs the admin UI's session cookie. Empty = a random key per start, so a restart signs everyone out. Compose: `SPRITES_SESSION_SECRET`. |
 | `LOKI_URL` | empty | Loki base URL (e.g. `http://loki:3100`) for the logs. Empty = no Loki; stdout and the log file still work. Prod compose: `SPRITES_LOKI_URL`, else the API's `LOKI_URL`. |
-| `LOG_DIR` | `<DATA_DIR>/logs` | Folder of the rotating log file `poketeamdex-sprites.log` (10 MB × 5). |
+| `LOG_DIR` | `<DATA_DIR>/logs` | Folder of the rotating log files (10 MB × 5): `poketeamdex-sprites.log` for the service, `poketeamdex-sprites-cli.log` for the CLIs. |
 
 ## Logging
 
@@ -325,10 +326,14 @@ Same sinks as the backend (#406): JSON lines on stdout (`docker compose logs spr
 | Imports from the admin API: start, each log line, result, crash | `app.admin.jobs` | INFO / WARNING / ERROR |
 | Backend cache flushes | `app.admin.backend` | INFO, WARNING when failed |
 | Admin UI browser errors: script errors, unhandled rejections, requests that got no answer (from `admin.js`, batched, at most 50 per page) | `admin_ui` | as sent (ERROR) |
+| CLI runs (`python -m app.importers`, `app.index`, `app.lookup`): the command line, then exit code and duration, a usage error, or a crash with its traceback | `app.cli` | INFO, WARNING for a non-zero exit, ERROR for a crash |
+| CLI output of commands that change something (`import`, `prune`, `index build`, `prefs load`) and every CLI error. Read-only commands' reports (`status`, `unmatched`, `coverage`, `show`, `resolve`, `prefs export`, `snapshot`) are not logged | `app.cli` | INFO, WARNING for stderr lines, ERROR for `error: …` |
 
-Loki labels: `app="poketeamdex_sprites"`, `level`, and `job` (`server`, or `admin_ui` for browser lines). E.g. `{app="poketeamdex_sprites", level=~"WARNING|ERROR"}`, `{app="poketeamdex_sprites", job="admin_ui"}`.
+Loki labels: `app="poketeamdex_sprites"`, `level`, and `job` (`server`, `admin_ui` for browser lines, `cli` for the CLIs). E.g. `{app="poketeamdex_sprites", level=~"WARNING|ERROR"}`, `{app="poketeamdex_sprites", job="cli"}`.
 
-`POST /admin/logs` (body: a JSON array of strings, `X-Level` header) needs a UI session and `X-Admin-UI: 1`, like the admin API; it's the admin UI's counterpart of the backend's `POST /logs/device`. The import and index CLIs still print to the terminal.
+`POST /admin/logs` (body: a JSON array of strings, `X-Level` header) needs a UI session and `X-Admin-UI: 1`, like the admin API; it's the admin UI's counterpart of the backend's `POST /logs/device`.
+
+The CLIs keep the terminal to themselves (no JSON lines in it): their logs go to `poketeamdex-sprites-cli.log` (its own file: two processes must not rotate one) and Loki only. They read `LOKI_URL` like the service, so `docker compose exec sprites python -m app.importers …` logs to Loki with no extra setup. A CLI run sends what's still queued for Loki before it exits.
 
 ## Proxy-agnostic by design
 

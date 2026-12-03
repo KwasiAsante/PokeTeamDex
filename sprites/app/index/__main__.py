@@ -16,6 +16,7 @@ import argparse
 import sys
 from collections import Counter
 
+from app.cli import echo, run_cli
 from app.config import Settings
 from app.index.build import KNOWN_GAPS, IndexBuildError, build_index, coverage, unmatched_rows
 from app.index.db import connect, index_path
@@ -37,15 +38,15 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
     if args.command == "build":
         try:
-            build_index(settings, log=lambda m: print(m, flush=True))
+            build_index(settings, log=echo)
         except IndexBuildError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            echo(f"error: {exc}", err=True)
             return 1
         return 0
 
     path = index_path(settings.data_dir)
     if not path.is_file():
-        print(f"error: no index at {path}; run: python -m app.index build", file=sys.stderr)
+        echo(f"error: no index at {path}; run: python -m app.index build", err=True)
         return 1
     conn = connect(path)
 
@@ -98,4 +99,4 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli("python -m app.index", main))

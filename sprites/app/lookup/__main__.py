@@ -12,9 +12,11 @@ On the server: docker compose exec sprites python -m app.lookup ...
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from pathlib import Path
 
+from app.cli import echo, run_cli
 from app.config import Settings
 from app.index.db import connect, index_path
 from app.lookup import prefs as prefs_mod
@@ -40,11 +42,11 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
     path = index_path(settings.data_dir)
     if not path.is_file():
-        print(f"error: no index at {path}; run: python -m app.index build", file=sys.stderr)
+        echo(f"error: no index at {path}; run: python -m app.index build", err=True)
         return 1
     conn = connect(path)
     if prefs_mod.ensure_seeded(conn):
-        print(f"preferences: seeded from {prefs_mod.DEFAULT_YAML.name}", file=sys.stderr)
+        echo(f"preferences: seeded from {prefs_mod.DEFAULT_YAML.name}", err=True, level=logging.INFO)
 
     if args.command == "prefs":
         if args.action == "export":
@@ -58,17 +60,17 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         try:
             loaded = prefs_mod.from_yaml(source.read_text(encoding="utf-8"))
         except (OSError, prefs_mod.PreferenceError) as exc:
-            print(f"error: {source}: {exc}", file=sys.stderr)
+            echo(f"error: {source}: {exc}", err=True)
             return 1
         prefs_mod.save(conn, loaded)
-        print(f"preferences: loaded {source}")
+        echo(f"preferences: loaded {source}")
         return 0
 
     chooser = Chooser(conn, prefs_mod.load(conn))
 
     if args.command == "resolve":
         if not chooser.is_key(args.key):
-            print(f"error: {args.key!r} is not a PokéAPI Pokémon or form name", file=sys.stderr)
+            echo(f"error: {args.key!r} is not a PokéAPI Pokémon or form name", err=True)
             return 1
         for name, choice in chooser.choose(args.key, args.gen).items():
             target = settings.file_url(choice.asset.file) if choice else "-"
@@ -89,4 +91,4 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli("python -m app.lookup", main))
