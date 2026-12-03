@@ -170,7 +170,8 @@ MigrationStrategy(
 
 ## Android Build Notes
 
-- **AGP**: 8.11.1 | **Kotlin**: 2.1.21 | **Gradle**: 8.14.4 | **minSdk**: 24 | **Java**: 17
+- **AGP**: 9.3.1 | **Gradle**: 9.5.0 | **Kotlin**: AGP built-in (`android.builtInKotlin=true`, no KGP plugin) | **minSdk**: 24 | **Java**: 17 | **Flutter**: 3.50.1 (pinned in CI)
+- **Built-in Kotlin**: every Android plugin must support it. A plugin that always applies KGP breaks the build; Flutter also warns (sometimes falsely, it matches text) about plugins that mention `kotlin-android` in their build file.
 - Keystore at `android/release.jks` (gitignored)
 - Signing config in `android/key.properties` (gitignored)
 - If Gradle fails to find the APK: check `android/build.gradle` has the `rootProject.buildDir = "../build"` redirect

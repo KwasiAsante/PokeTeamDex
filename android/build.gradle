@@ -7,9 +7,11 @@ allprojects {
 
 // Flutter expects APK artifacts at <project_root>/build/app/outputs/…
 // This redirect is required for flutter build apk to locate the output.
-rootProject.buildDir = "../build"
+// Uses layout.buildDirectory (Flutter's template); Project.buildDir is deprecated in Gradle 9.
+def newBuildDir = rootProject.layout.buildDirectory.dir("../../build").get()
+rootProject.layout.buildDirectory.value(newBuildDir)
 subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    project.layout.buildDirectory.value(newBuildDir.dir(project.name))
 }
 subprojects {
     project.evaluationDependsOn(":app")
@@ -22,5 +24,5 @@ gradle.afterProject { proj ->
 }
 
 tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+    delete rootProject.layout.buildDirectory
 }
