@@ -202,6 +202,8 @@
 
 - [x] **Gen 3/4 animated battle sprites still on web** — Emerald and HGSS `animated/` sprites are APNGs, which Flutter web draws as a still frame, and the app only loads `.gif` as bytes. The sprite service now writes lossless animated WebP copies (pins move to them), the app loads `.webp` as bytes, and WebPs are served as `image/webp`; run `convert-webp pokeapi` once after deploying *(#435, PR #434)*
 
+- [ ] **Web releases don't reach returning visitors** — `firebase.json` caches every `.js`/`.css`/`.wasm` for a year (`immutable`), but Flutter's file names never change and `flutter_bootstrap.js`'s `no-cache` rule is overridden by the later glob, so browsers keep the old app until a hard reload. Explore `no-cache` with the rule last, plus a per-build version on the `flutter_bootstrap.js` URL in `index.html` *(#437, investigation)*
+
 ### Bug Fixes & Polish Applied
 
 - [x] **Gender form sprites missing in Link selection & team screen** — `InstancePickerSheet`'s slot tile and `_SlotSprite` on the teams list never checked `slot.gender`, so gender-diff species (Indeedee, Pyroar, Unfezant, …) always showed the male/default sprite; now prefers the backend's `homeFemale`/`iconFemale` fields when present, falling through to the regular sprite for the vast majority of female Pokémon with no visual difference (#273)
