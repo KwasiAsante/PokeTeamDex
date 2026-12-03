@@ -379,6 +379,9 @@
 
 ## Deferred / Post-release
 
+- [ ] **Android: Gradle 9.3.1+ and unpin Flutter** (#428) — Flutter 3.50 won't build with Gradle 8.14.4; CI is pinned to Flutter 3.44.3 (#426) until the Gradle wrapper, AGP and Kotlin are upgraded and a local APK build passes
+- [ ] **Linux: upgrade `tray_manager` for Ubuntu 26.04** (#429) — 0.5.3 fails under `-Werror` with 26.04's deprecated `app_indicator_new`; `build-linux` is pinned to `ubuntu-24.04` (#427) until the upgrade to 0.9.x
+
 - [ ] **G-Max moves in move list + detail** — G-Max moves (`g-max-*`) are currently accessible via the moves browser but don't appear in PokéAPI's learned-by lists; source from PS/Bulbapedia data and surface them as a filterable category in the move list and as a distinct section in Pokémon detail Moves tab
 - [ ] **PS sync: live directory watch** — `Directory.watch()` + three-way conflict resolution (PS file mtime vs local `updated_at` vs remote `updated_at`)
 - [ ] **Contest moves toggle** — contest move mode in slot config; separate 4-move picker showing contest information (appeal, jam, type) per move
