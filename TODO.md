@@ -386,7 +386,7 @@
 ## Deferred / Post-release
 
 - [x] **Android: Gradle 9.3.1+ and unpin Flutter** (#428) — Done in #430: AGP 9.3.1, Gradle 9.5.0, built-in Kotlin; file_picker 13, package_info_plus 10, workmanager 0.10; CI pinned to Flutter 3.50.1
-- [ ] **Linux: upgrade `tray_manager` for Ubuntu 26.04** (#429) — 0.5.3 fails under `-Werror` with 26.04's deprecated `app_indicator_new`; `build-linux` is pinned to `ubuntu-24.04` (#427) until the upgrade to 0.9.x
+- [x] **Linux: upgrade `tray_manager` for Ubuntu 26.04** (#429) — Done in #436: tray_manager 0.9.2 native API (nativeapi, no libayatana); CI and Flatpak no longer build or bundle libayatana; `build-linux` stays on `ubuntu-24.04` on purpose for the lower glibc baseline
 - [ ] **Migrate to the `material_ui` package** (#431) — `package:flutter/material.dart` is deprecated since Flutter 3.47; 59 files in `lib/` and `test/` switch their import to `package:material_ui/material_ui.dart` (after #430)
 - [ ] **`FilePicker.pickDirectory()` for the PS folder picker** (#432) — `getDirectoryPath()` is deprecated in file_picker 13.4 and goes in 14.0; the Settings **Browse** button switches to `pickDirectory()` and saves `uri.toFilePath()` (after #430)
 
