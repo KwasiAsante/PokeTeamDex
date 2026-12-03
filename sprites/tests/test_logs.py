@@ -217,3 +217,88 @@ def test_browser_logs_are_capped(signed_in, caplog):
     recs = [r.getMessage() for r in caplog.records if r.name == BROWSER_LOGGER]
     assert len(recs) == 51 and recs[-1] == "[ash@example.test] 10 more lines dropped"
     assert len(recs[0]) == len("[ash@example.test] ") + 2000
+
+
+# ── command-line tools ───────────────────────────────────────────────────────
+
+
+def _cli_log(tmp_path) -> str:
+    for h in logging.getLogger().handlers:
+        h.flush()
+    return (tmp_path / "logs" / logs_mod.CLI_FILE_NAME).read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def cli_env(tmp_path, monkeypatch, restore_root):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("LOKI_URL", raising=False)
+    return tmp_path
+
+
+def test_a_cli_run_logs_to_its_own_file_and_keeps_the_terminal(cli_env, capsys):
+    from app.cli import echo, run_cli
+
+    def main(argv, settings):
+        echo("imported pokeapi")
+        echo("warning: slow", err=True)
+        print("read-only report line")
+        return 0
+
+    assert run_cli("python -m app.fake", main, ["import", "pokeapi"]) == 0
+    out = capsys.readouterr()
+    assert out.out == "imported pokeapi\nread-only report line\n"  # no JSON log lines in the terminal
+    assert out.err == "warning: slow\n"
+    text = _cli_log(cli_env)
+    assert "[INFO ] [app.cli] python -m app.fake import pokeapi: started" in text
+    assert "[INFO ] [app.cli] imported pokeapi" in text
+    assert "[WARNING] [app.cli] warning: slow" in text
+    assert "read-only report line" not in text
+    assert "python -m app.fake import pokeapi: exit 0 after" in text
+    assert not (cli_env / "logs" / FILE_NAME).exists()  # the service's file is left alone
+
+
+def test_a_cli_crash_or_usage_error_is_logged_and_still_raised(cli_env):
+    from app.cli import run_cli
+
+    def crash(argv, settings):
+        raise RuntimeError("disk on fire")
+
+    def usage(argv, settings):
+        raise SystemExit(2)
+
+    with pytest.raises(RuntimeError):
+        run_cli("python -m app.fake", crash, ["build"])
+    with pytest.raises(SystemExit):
+        run_cli("python -m app.fake", usage, ["--bogus"])
+    text = _cli_log(cli_env)
+    assert "[ERROR] [app.cli] python -m app.fake build: crashed after" in text and "disk on fire" in text
+    assert "[WARNING] [app.cli] python -m app.fake --bogus: usage error" in text
+
+
+def test_real_cli_errors_are_logged(cli_env, capsys):
+    from app.cli import run_cli
+    from app.lookup.__main__ import main as lookup_main
+
+    assert run_cli("python -m app.lookup", lookup_main, ["resolve", "pikachu"]) == 1
+    assert "error: no index" in capsys.readouterr().err
+    text = _cli_log(cli_env)
+    assert "[ERROR] [app.cli] error: no index at" in text
+    assert "python -m app.lookup resolve pikachu: exit 1 after" in text
+
+
+def test_cli_loki_lines_are_job_cli():
+    handler = LokiHandler("http://loki:3100", job="cli", start=False)
+    streams = handler.streams([_record("app.cli", logging.INFO, "started")])
+    assert [dict(k)["job"] for k in streams] == ["cli"]
+
+
+def test_closing_the_loki_handler_sends_what_is_queued(monkeypatch):
+    pushed = []
+    monkeypatch.setattr(logs_mod, "push", lambda url, streams: pushed.append(streams))
+    handler = LokiHandler("http://loki:3100", job="cli")
+    for i in range(25):
+        handler.emit(_record("app.cli", logging.INFO, f"line {i}"))
+    handler.close()  # well before the 3 s flush interval
+    lines = [line for streams in pushed for values in streams.values() for _, line in values]
+    assert len(lines) == 25 and lines[-1].endswith("line 24")
+    handler.close()  # a second close (logging's atexit hook) is harmless

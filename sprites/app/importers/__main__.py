@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from app.cli import echo, run_cli
 from app.config import Settings
 from app.importers import custom_import, git_import, showdown_import
 from app.importers.common import SourceImportError
@@ -52,11 +53,10 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     try:
         sources = load_sources(settings.data_dir)
     except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        echo(f"error: {exc}", err=True)
         return 2
 
-    def log(msg: str) -> None:
-        print(msg, flush=True)
+    log = echo
 
     if args.command == "import":
         if args.all == bool(args.sources):
@@ -67,10 +67,9 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             parser.error(str(exc))
         result = run_imports(settings, names, force=args.force, prune=not args.no_prune,
                              index=not args.no_index, log=log,
-                             warn=lambda msg: print(msg, file=sys.stderr))
+                             warn=lambda msg: echo(msg, err=True))
         if result.failed:
-            print(f"failed: {', '.join(result.failed)} (their current revisions are unchanged)",
-                  file=sys.stderr)
+            echo(f"failed: {', '.join(result.failed)} (their current revisions are unchanged)", err=True)
             return 1
         return 0
 
@@ -105,7 +104,7 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             try:
                 module.prune_source(settings, name, log=log)
             except SourceImportError as exc:
-                print(f"error: {exc}", file=sys.stderr)
+                echo(f"error: {exc}", err=True)
                 failed.append(name)
         return 1 if failed else 0
 
@@ -113,4 +112,4 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli("python -m app.importers", main))
