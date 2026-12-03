@@ -840,30 +840,76 @@ class TestBuildFormSpriteUrls:
 
 
 # ---------------------------------------------------------------------------
-# _resolve_name_or_id  (pure numeric path — no network needed)
+# _resolve_name_or_id (#351) — PokéAPI is an httpx.MockTransport
 # ---------------------------------------------------------------------------
 
+_SPECIES = {
+    "mimikyu": [("mimikyu-disguised", 778, True), ("mimikyu-busted", 10143, False)],
+    "aegislash": [("aegislash-shield", 681, True), ("aegislash-blade", 10026, False)],
+}
+_VARIETIES = {"charizard": 6, "charizard-mega-x": 10034, "mimikyu-disguised": 778}
+
+
 class TestResolveNameOrId:
-    """Tests for the numeric fast-path only — name lookups require a network call
-    and are verified via integration/QA rather than unit tests."""
-
-    def test_numeric_string_returns_int(self):
-        import asyncio
+    @pytest.fixture
+    def svc(self):
+        import httpx
         svc = _make_service()
-        result = asyncio.get_event_loop().run_until_complete(
-            svc._resolve_name_or_id("6")
-        ) if False else None  # skipped — requires mock
-        # Verify the numeric check path inline instead:
-        assert "6".isdigit()
-        assert int("6") == 6
+        svc.calls = []
 
-    def test_numeric_id_detected(self):
-        assert "10034".isdigit() is True
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path.rstrip("/")
+            svc.calls.append(path)
+            kind, name = path.split("/")[-2:]
+            if kind == "pokemon" and name in _VARIETIES:
+                return httpx.Response(200, json={"id": _VARIETIES[name], "name": name})
+            if kind == "pokemon-species" and name in _SPECIES:
+                return httpx.Response(200, json={"name": name, "varieties": [
+                    {"is_default": d, "pokemon": {"name": v, "url": f"https://pokeapi.co/api/v2/pokemon/{i}/"}}
+                    for v, i, d in _SPECIES[name]]})
+            if name == "boom":
+                return httpx.Response(500)
+            if name == "slow":
+                raise httpx.ReadTimeout("slow", request=request)
+            return httpx.Response(404)
 
-    def test_name_detected(self):
-        assert "charizard-mega-x".isdigit() is False
-        assert "charizard".isdigit() is False
-        assert "201".isdigit() is True
+        svc._pokeapi_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        return svc
+
+    @pytest.mark.asyncio
+    async def test_numeric_id_needs_no_call(self, svc):
+        assert await svc._resolve_name_or_id("10034") == 10034
+        assert svc.calls == []
+
+    @pytest.mark.asyncio
+    async def test_variety_names_resolve_with_one_call(self, svc):
+        assert await svc._resolve_name_or_id("charizard") == 6
+        assert await svc._resolve_name_or_id("charizard-mega-x") == 10034
+        assert await svc._resolve_name_or_id("mimikyu-disguised") == 778
+        assert len(svc.calls) == 3 and all("/pokemon/" in c for c in svc.calls)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name, expected", [("mimikyu", 778), ("aegislash", 681)])
+    async def test_species_name_resolves_to_its_default_variety(self, svc, name, expected):
+        assert await svc._resolve_name_or_id(name) == expected
+        assert [c.rsplit("/", 2)[-2] for c in svc.calls] == ["pokemon", "pokemon-species"]
+
+    @pytest.mark.asyncio
+    async def test_unknown_name_is_404(self, svc):
+        from fastapi import HTTPException
+        with pytest.raises(HTTPException) as exc:
+            await svc._resolve_name_or_id("missingno")
+        assert exc.value.status_code == 404 and "missingno" in exc.value.detail
+
+    @pytest.mark.asyncio
+    async def test_pokeapi_errors_are_not_404s(self, svc):
+        import httpx
+        from fastapi import HTTPException
+        with pytest.raises(httpx.HTTPStatusError):
+            await svc._resolve_name_or_id("boom")
+        with pytest.raises(HTTPException) as exc:
+            await svc._resolve_name_or_id("slow")
+        assert exc.value.status_code == 503
 
 
 # ---------------------------------------------------------------------------
