@@ -7,14 +7,20 @@ from pydantic import BaseModel, Field
 # ── Folder ────────────────────────────────────────────────────────────────────
 
 class FolderCreate(BaseModel):
+    """Body of `POST /folders`."""
+
     name: str = Field(..., description="Display name of the folder.")
 
 
 class FolderUpdate(BaseModel):
+    """Body of `PATCH /folders/{folder_id}`: a rename."""
+
     name: str = Field(..., description="New display name for the folder.")
 
 
 class FolderResponse(BaseModel):
+    """A team folder."""
+
     id: int = Field(..., description="Database ID of the folder.")
     name: str = Field(..., description="Display name.")
     sort_order: int = Field(..., description="Position among sibling folders (ascending).")
@@ -28,15 +34,21 @@ class FolderResponse(BaseModel):
 # ── Team ──────────────────────────────────────────────────────────────────────
 
 class TeamCreate(BaseModel):
+    """Body of `POST /teams`."""
+
     name: str = Field(..., description="Display name of the team.")
     folder_id: int | None = Field(None, description="ID of the folder to place the team in. Null means ungrouped.")
 
 
 class TeamUpdate(BaseModel):
+    """Body of `PATCH /teams/{team_id}`: a rename."""
+
     name: str = Field(..., description="New display name for the team.")
 
 
 class TeamResponse(BaseModel):
+    """A team and its metadata (slots are separate: `GET /teams/{team_id}/slots`)."""
+
     id: int = Field(..., description="Database ID of the team.")
     user_id: int = Field(..., description="ID of the owning user.")
     folder_id: int | None = Field(..., description="Folder this team belongs to, or null if ungrouped.")
@@ -54,6 +66,8 @@ class TeamResponse(BaseModel):
 # ── Instance ──────────────────────────────────────────────────────────────────
 
 class InstanceResponse(BaseModel):
+    """A Pokémon instance: one caught or bred Pokémon, with its lineage, nicknames and ribbons."""
+
     id: int = Field(..., description="Database ID of this Pokémon instance.")
     user_id: int = Field(..., description="ID of the owning user.")
     pokemon_id: int = Field(..., description="PokéAPI variety ID of the Pokémon.")
@@ -70,6 +84,8 @@ class InstanceResponse(BaseModel):
 # ── Slot ──────────────────────────────────────────────────────────────────────
 
 class SlotUpsert(BaseModel):
+    """Body of `PUT /teams/{team_id}/slots/{slot_number}`: the slot's full contents."""
+
     slot: int = Field(..., description="Slot position within the team (1-indexed, typically 1–6).")
     pokemon_id: int = Field(..., description="PokéAPI variety ID of the Pokémon.")
     nickname: str | None = Field(None, description="Custom nickname for this slot entry.")
@@ -113,6 +129,8 @@ class SlotUpsert(BaseModel):
 
 
 class SlotResponse(BaseModel):
+    """One Pokémon slot in a team."""
+
     id: int = Field(..., description="Database ID of this slot record.")
     team_id: int = Field(..., description="ID of the team this slot belongs to.")
     slot: int = Field(..., description="Position within the team (1-indexed).")
@@ -165,6 +183,8 @@ class SlotResponse(BaseModel):
 # ── Sync pull ─────────────────────────────────────────────────────────────────
 
 class SyncPullResponse(BaseModel):
+    """Everything the user has on the server (or only what changed since `since`)."""
+
     folders: list[FolderResponse] = Field(..., description="All (or delta-updated) folders for the user.")
     teams: list[TeamResponse] = Field(..., description="All (or delta-updated) teams for the user.")
     instances: list[InstanceResponse] = Field(..., description="All (or delta-updated) Pokémon instances, ordered by ID so parents always precede children.")
@@ -174,14 +194,18 @@ class SyncPullResponse(BaseModel):
 # ── Sync push — discriminated op union ────────────────────────────────────────
 
 class FolderCreateOp(BaseModel):
-    type: Literal["folder_create"]
+    """Sync op: create a folder."""
+
+    type: Literal["folder_create"] = Field(description="Op type: always 'folder_create'.")
     client_local_id: int = Field(..., description="Client-assigned temporary ID for this folder. Returned in SyncPushCreated so the client can map it to the server-assigned remote_id.")
     name: str = Field(..., description="Display name of the folder.")
     sort_order: int = Field(0, description="Sort position among folders (ascending).")
 
 
 class FolderUpdateOp(BaseModel):
-    type: Literal["folder_update"]
+    """Sync op: rename and/or reorder a folder."""
+
+    type: Literal["folder_update"] = Field(description="Op type: always 'folder_update'.")
     remote_id: int = Field(..., description="Server-assigned ID of the folder to update.")
     name: str = Field(..., description="New display name.")
     sort_order: int | None = Field(None, description="New sort position. Only applied when update_sort_order is true.")
@@ -189,12 +213,16 @@ class FolderUpdateOp(BaseModel):
 
 
 class FolderDeleteOp(BaseModel):
-    type: Literal["folder_delete"]
+    """Sync op: soft-delete a folder, its teams and their slots."""
+
+    type: Literal["folder_delete"] = Field(description="Op type: always 'folder_delete'.")
     remote_id: int = Field(..., description="Server-assigned ID of the folder to soft-delete. Cascades to all its teams and their slots.")
 
 
 class TeamCreateOp(BaseModel):
-    type: Literal["team_create"]
+    """Sync op: create a team."""
+
+    type: Literal["team_create"] = Field(description="Op type: always 'team_create'.")
     client_local_id: int = Field(..., description="Client-assigned temporary ID. Returned in SyncPushCreated for client-side mapping.")
     name: str = Field(..., description="Display name of the team.")
     format_label: str | None = Field(None, description="Competitive format label (e.g. 'OU', 'VGC 2024').")
@@ -206,7 +234,9 @@ class TeamCreateOp(BaseModel):
 
 
 class TeamUpdateOp(BaseModel):
-    type: Literal["team_update"]
+    """Sync op: change a team's metadata."""
+
+    type: Literal["team_update"] = Field(description="Op type: always 'team_update'.")
     remote_id: int = Field(..., description="Server-assigned ID of the team to update.")
     name: str = Field(..., description="New display name.")
     format_label: str | None = Field(None, description="New format label. Only applied when update_format_label is true.")
@@ -223,12 +253,16 @@ class TeamUpdateOp(BaseModel):
 
 
 class TeamDeleteOp(BaseModel):
-    type: Literal["team_delete"]
+    """Sync op: soft-delete a team and its slots."""
+
+    type: Literal["team_delete"] = Field(description="Op type: always 'team_delete'.")
     remote_id: int = Field(..., description="Server-assigned ID of the team to soft-delete. Cascades to all its slots.")
 
 
 class InstanceCreateOp(BaseModel):
-    type: Literal["instance_create"]
+    """Sync op: create a Pokémon instance."""
+
+    type: Literal["instance_create"] = Field(description="Op type: always 'instance_create'.")
     client_local_id: int = Field(..., description="Client-assigned temporary ID. Returned in SyncPushCreated for client-side mapping.")
     pokemon_id: int = Field(..., description="PokéAPI variety ID of the Pokémon.")
     # Exactly one of these when a parent exists.
@@ -239,12 +273,16 @@ class InstanceCreateOp(BaseModel):
 
 
 class InstanceUpdate(BaseModel):
+    """Body of `PATCH /instances/{instance_id}`."""
+
     nickname_aliases: str | None = Field(None, description="Updated nickname list (JSON-encoded). Null means no change.")
     inherited_ribbons: str | None = Field(None, description="Updated inherited ribbon list (JSON-encoded). Null means no change.")
 
 
 class InstanceUpdateOp(BaseModel):
-    type: Literal["instance_update"]
+    """Sync op: change a Pokémon instance."""
+
+    type: Literal["instance_update"] = Field(description="Op type: always 'instance_update'.")
     remote_id: int = Field(..., description="Server-assigned ID of the instance to update.")
     nickname_aliases: str | None = Field(None, description="Updated nickname list (JSON-encoded). Null means no change.")
     inherited_ribbons: str | None = Field(None, description="Updated inherited ribbon list (JSON-encoded). Null means no change.")
@@ -253,7 +291,9 @@ class InstanceUpdateOp(BaseModel):
 
 
 class SlotUpsertOp(BaseModel):
-    type: Literal["slot_upsert"]
+    """Sync op: create or replace the Pokémon in a team slot."""
+
+    type: Literal["slot_upsert"] = Field(description="Op type: always 'slot_upsert'.")
     # Exactly one of these two should be set.
     team_remote_id: int | None = Field(None, description="Server-assigned team ID. Use when the team is already synced.")
     team_client_local_id: int | None = Field(None, description="Temporary team ID from a team_create op in the same batch. Set instead of team_remote_id when the team is also being created in this push.")
@@ -303,7 +343,9 @@ class SlotUpsertOp(BaseModel):
 
 
 class SlotDeleteOp(BaseModel):
-    type: Literal["slot_delete"]
+    """Sync op: soft-delete the Pokémon in a team slot."""
+
+    type: Literal["slot_delete"] = Field(description="Op type: always 'slot_delete'.")
     team_remote_id: int | None = Field(None, description="Server-assigned team ID. Use when the team is already synced.")
     team_client_local_id: int | None = Field(None, description="Temporary team ID from a team_create op in the same batch.")
     slot: int = Field(..., description="Slot position to delete (1-indexed).")
@@ -319,14 +361,20 @@ SyncOp = Annotated[
 
 
 class SyncPushRequest(BaseModel):
+    """Body of `POST /sync/push`: queued client operations, applied in order as one batch."""
+
     ops: list[SyncOp] = Field(..., description="Ordered list of operations to apply. Applied sequentially; cross-references within the batch (client_local_id → remote_id) are resolved as each op is processed.")
 
 
 class SyncPushCreated(BaseModel):
+    """The server ID given to an entity a create op made."""
+
     entity_type: str = Field(..., description="Type of entity created: 'folder', 'team', or 'instance'.")
     client_local_id: int = Field(..., description="The client_local_id from the originating create op.")
     remote_id: int = Field(..., description="Server-assigned ID for the newly created entity.")
 
 
 class SyncPushResponse(BaseModel):
+    """Result of `POST /sync/push`."""
+
     created: list[SyncPushCreated] = Field(..., description="ID mappings for all entities created in this push (client_local_id → remote_id). Use these to update local records with their server IDs.")

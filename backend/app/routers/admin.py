@@ -11,6 +11,7 @@ from sqlalchemy import delete
 from app.core.config import settings
 from app.core.deps import DB
 from app.core.openapi import enum_list_schema
+from app.schemas.meta import AppVersionResponse
 from app.models.catalog_cache import CatalogCache
 from app.models.pokemon_resolved import PokemonResolved
 
@@ -25,6 +26,8 @@ _latest_release_url: str = ""
 
 
 class NotifyUpdateRequest(BaseModel):
+    """Body of `POST /admin/notify-update`, sent by CI after a release."""
+
     version: str = Field(description="Release version; a leading 'v' is stripped.", examples=["v1.4.0"])
     release_url: str = Field(
         description="GitHub release page the app links to.",
@@ -105,7 +108,7 @@ async def notify_update(
     return {"status": "ok", "version": _latest_version}
 
 
-@router.get("/version", summary="Get latest app version")
+@router.get("/version", summary="Get latest app version", response_model=AppVersionResponse)
 async def get_version() -> dict:
     """
     Returns the most-recently-notified app version and its release URL.

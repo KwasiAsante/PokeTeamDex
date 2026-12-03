@@ -40,13 +40,13 @@ class MoveSummary(BaseModel):
     """A move and every way the Pokémon learns it."""
 
     name: str = Field(description="PokéAPI move name, e.g. 'flamethrower'.")
-    learn_details: list[MoveLearnDetail]
+    learn_details: list[MoveLearnDetail] = Field(description="One per version group and method.")
 
 
 class FlavorTextEntry(BaseModel):
     """One Pokédex entry."""
 
-    text: str
+    text: str = Field(description="The entry's text.")
     language: str = Field(description="PokéAPI language code, e.g. 'en'.")
     version: str = Field(description="PokéAPI game version name, e.g. 'scarlet'.")
 
@@ -54,8 +54,8 @@ class FlavorTextEntry(BaseModel):
 class MovesResponse(BaseModel):
     """A Pokémon's moves, grouped by generation."""
 
-    pokemon_id: int
-    name: str
+    pokemon_id: int = Field(description="PokéAPI Pokémon ID.")
+    name: str = Field(description="PokéAPI Pokémon name.")
     gen: int | None = Field(default=None, description="Generation the moves were filtered to; null = every gen.")
     moves: dict[int, list[MoveSummary]] = Field(
         description="Keyed by generation; a single key when `gen` is given.")
@@ -64,9 +64,9 @@ class MovesResponse(BaseModel):
 class FlavorTextResponse(BaseModel):
     """A Pokémon's Pokédex entries."""
 
-    pokemon_id: int
-    name: str
-    flavor_text_entries: list[FlavorTextEntry]
+    pokemon_id: int = Field(description="PokéAPI Pokémon ID.")
+    name: str = Field(description="PokéAPI Pokémon name.")
+    flavor_text_entries: list[FlavorTextEntry] = Field(description="One per game and language.")
 
 
 class EventMove(BaseModel):
@@ -92,16 +92,16 @@ class SmogonSet(BaseModel):
     can run Moonblast OR Flamethrower in that slot).
     """
 
-    moves: list[str | list[str]]
-    ability: str | list[str] | None = None
-    item: str | list[str] | None = None
-    nature: str | list[str] | None = None
+    moves: list[str | list[str]] = Field(description="Move slots; a list in a slot means 'any of these'.")
+    ability: str | list[str] | None = Field(default=None, description="Ability, or the options.")
+    item: str | list[str] | None = Field(default=None, description="Held item, or the options.")
+    nature: str | list[str] | None = Field(default=None, description="Nature, or the options.")
     evs: dict[str, int] | list[dict[str, int]] | None = Field(
         default=None, description="Stat → EVs, e.g. {'spa': 252, 'spe': 252, 'hp': 4}.")
-    ivs: dict[str, int] | None = None
-    teratypes: _StrOrList = None
-    level: int | list[int] | None = None
-    description: str | None = None
+    ivs: dict[str, int] | None = Field(default=None, description="Stat → IV.")
+    teratypes: _StrOrList = Field(default=None, description="Tera Type options (gen 9).")
+    level: int | list[int] | None = Field(default=None, description="Level, where the format sets one.")
+    description: str | None = Field(default=None, description="Smogon's write-up of the set.")
 
 
 class SmogonFormatData(BaseModel):
@@ -119,8 +119,8 @@ class SmogonFormatData(BaseModel):
 class SpriteUrls(BaseModel):
     """Slim sprite set."""
 
-    official_artwork: str | None = None
-    home: str | None = None
+    official_artwork: str | None = Field(default=None, description="Official artwork URL.")
+    home: str | None = Field(default=None, description="Pokémon HOME render URL.")
 
 
 class SpriteUrlsFull(BaseModel):
@@ -128,19 +128,19 @@ class SpriteUrlsFull(BaseModel):
     (admin pins included). Null when no file exists for that field."""
 
     official_artwork: str | None = Field(default=None, description="Official artwork.")
-    official_artwork_shiny: str | None = None
-    official_artwork_female: str | None = None
-    official_artwork_female_shiny: str | None = None
+    official_artwork_shiny: str | None = Field(default=None, description="Shiny official artwork.")
+    official_artwork_female: str | None = Field(default=None, description="Female official artwork.")
+    official_artwork_female_shiny: str | None = Field(default=None, description="Shiny female official artwork.")
     home: str | None = Field(default=None, description="Pokémon HOME render.")
-    home_shiny: str | None = None
+    home_shiny: str | None = Field(default=None, description="Shiny HOME render.")
     home_female: str | None = Field(
         default=None, description="HOME render of the female; also the artwork for a female form entry.")
-    home_female_shiny: str | None = None
+    home_female_shiny: str | None = Field(default=None, description="Shiny female HOME render.")
     game_front: str | None = Field(
         default=None, description="In-game front sprite for the requested gen; the plain front sprite without one.")
-    game_front_shiny: str | None = None
-    game_front_female: str | None = None
-    game_front_female_shiny: str | None = None
+    game_front_shiny: str | None = Field(default=None, description="Shiny in-game front sprite.")
+    game_front_female: str | None = Field(default=None, description="Female in-game front sprite.")
+    game_front_female_shiny: str | None = Field(default=None, description="Shiny female in-game front sprite.")
     icon: str | None = Field(
         default=None, description="Box icon (gen 8/7 style); the plain front sprite for gen ≤ 6.")
     icon_shiny: str | None = Field(default=None, description="Shiny box icon, else game_front_shiny (#334).")
@@ -159,18 +159,19 @@ class VarietyData(BaseModel):
     """
 
     name: str = Field(description="PokéAPI Pokémon name, e.g. 'charizard-mega-x'.")
-    pokemon_id: int
-    is_default: bool
+    pokemon_id: int = Field(description="PokéAPI Pokémon ID, e.g. 10034.")
+    is_default: bool = Field(description="True for the species' default Pokémon.")
     resolved_url: str | None = Field(
         default=None, description="Absolute URL of /pokemon/{pokemon_id}/resolved (null in stale cached rows).")
-    types: list[str] | None = None
+    types: list[str] | None = Field(default=None, description="Gen-accurate types; full response only.")
     base_stats: dict[str, int] | None = Field(default=None, description="Stat name → base value.")
-    abilities: dict[str, str] | None = None
-    sprite_urls: SpriteUrlsFull | None = None
+    abilities: dict[str, str] | None = Field(
+        default=None, description="Showdown format: slot ('0', '1', 'H' hidden, 'S' special) → ability name.")
+    sprite_urls: SpriteUrlsFull | None = Field(default=None, description="Full response only.")
     # Form classification flags
-    is_mega: bool = False
-    is_battle_only: bool = False
-    is_gmax: bool = False
+    is_mega: bool = Field(default=False, description="A Mega Evolution (or Primal Reversion).")
+    is_battle_only: bool = Field(default=False, description="Only exists during battle (Megas, Zen Mode, …).")
+    is_gmax: bool = Field(default=False, description="A Gigantamax form.")
     # Trigger for activating this variety (at most one is non-null per variety)
     associated_item: str | None = Field(default=None, description="Item that triggers it, e.g. 'charizardite-x'.")
     associated_move: str | None = Field(default=None, description="Move that triggers it, e.g. 'dragon-ascent'.")
@@ -190,10 +191,10 @@ class FormData(BaseModel):
     """
 
     name: str = Field(description="PokéAPI form name, e.g. 'shellos-east'.")
-    form_id: int | None = None
-    is_default: bool = False
+    form_id: int | None = Field(default=None, description="PokéAPI form ID.")
+    is_default: bool = Field(default=False, description="True for the Pokémon's default form.")
     front_sprite_url: str | None = Field(default=None, description="Front sprite; always set.")
-    sprite_urls: SpriteUrlsFull | None = None
+    sprite_urls: SpriteUrlsFull | None = Field(default=None, description="Full response only.")
 
 
 class SmogonResponse(BaseModel):
@@ -202,9 +203,9 @@ class SmogonResponse(BaseModel):
     gen is null when no generation filter was applied (all formats returned).
     """
 
-    pokemon_id: int
+    pokemon_id: int = Field(description="PokéAPI Pokémon ID.")
     gen: int | None = Field(description="null = every generation; else the gen filtered to.")
-    name: str
+    name: str = Field(description="PokéAPI Pokémon name.")
     smogon_analyses: list[SmogonFormatData] | None = Field(
         description="null while the background load runs (~15 s after a cold start).")
 
@@ -212,19 +213,19 @@ class SmogonResponse(BaseModel):
 class VarietiesResponse(BaseModel):
     """All non-default varieties of a base Pokémon species, always fully expanded."""
 
-    pokemon_id: int
-    gen: int
-    name: str
-    varieties: list[VarietyData]
+    pokemon_id: int = Field(description="PokéAPI ID of the Pokémon asked for.")
+    gen: int = Field(description="Generation the data was resolved for.")
+    name: str = Field(description="PokéAPI name of the Pokémon asked for.")
+    varieties: list[VarietyData] = Field(description="Every non-default variety, fully expanded.")
 
 
 class FormsResponse(BaseModel):
     """All cosmetic form-entries of a base Pokémon, always fully expanded with sprites."""
 
-    pokemon_id: int
-    gen: int
-    name: str
-    forms: list[FormData]
+    pokemon_id: int = Field(description="PokéAPI ID of the Pokémon asked for.")
+    gen: int = Field(description="Generation the data was resolved for.")
+    name: str = Field(description="PokéAPI name of the Pokémon asked for.")
+    forms: list[FormData] = Field(description="Every cosmetic form entry, with sprites.")
 
 
 class PokemonResolvedResponse(BaseModel):
@@ -240,16 +241,16 @@ class PokemonResolvedResponse(BaseModel):
     for full embedded data.
     """
 
-    pokemon_id: int
-    gen: int
-    name: str
+    pokemon_id: int = Field(description="PokéAPI Pokémon ID, e.g. 6 or 10034.")
+    gen: int = Field(description="Generation the data was resolved for (9 when none was asked).")
+    name: str = Field(description="PokéAPI Pokémon name, e.g. 'charizard-mega-x'.")
     # pokemon detail
     types: list[str] = Field(description="Gen-accurate types, e.g. ['fire', 'flying'].")
     base_stats: dict[str, int] = Field(description="Gen-accurate stat name → base value.")
-    abilities: list[AbilityInfo]
+    abilities: list[AbilityInfo] = Field(description="Regular and hidden abilities, by slot.")
     height: int = Field(default=0, description="In decimetres.")
     weight: int = Field(default=0, description="In hectograms.")
-    base_experience: int | None = None
+    base_experience: int | None = Field(default=None, description="Experience given when defeated.")
     species_name: str | None = Field(default=None, description="PokéAPI species name, e.g. 'wormadam'.")
     form_names: list[str] = Field(default=[], description="Reserved; not currently populated.")
     moves: dict[int, list[MoveSummary]] = Field(
@@ -269,23 +270,23 @@ class PokemonResolvedResponse(BaseModel):
     generation_name: str = Field(default="generation-ix", description="Generation the species was introduced in.")
     gender_rate: int | None = Field(
         default=None, description="Chance of being female in eighths; -1 for genderless.")
-    capture_rate: int | None = None
-    base_happiness: int | None = None
-    hatch_counter: int | None = None
-    growth_rate: str | None = None
-    egg_groups: list[str] = []
+    capture_rate: int | None = Field(default=None, description="0–255; higher is easier to catch.")
+    base_happiness: int | None = Field(default=None, description="Friendship when caught (0–255).")
+    hatch_counter: int | None = Field(default=None, description="Egg cycles to hatch.")
+    growth_rate: str | None = Field(default=None, description="PokéAPI growth rate, e.g. 'medium-slow'.")
+    egg_groups: list[str] = Field(default=[], description="PokéAPI egg group names.")
     flavor_text_entries: list[FlavorTextEntry] = Field(
         default=[], description="Empty unless `includes=flavor`; see `flavor_text_url`.")
     flavor_text_url: str | None = Field(
         default=None, description="Absolute URL of /pokemon/flavor-text/{pokemon_id}.")
-    is_baby: bool = False
-    is_legendary: bool = False
-    is_mythical: bool = False
+    is_baby: bool = Field(default=False, description="A baby Pokémon (e.g. Pichu).")
+    is_legendary: bool = Field(default=False, description="A Legendary Pokémon.")
+    is_mythical: bool = Field(default=False, description="A Mythical Pokémon.")
     # Form classification flags (mirrors VarietyData fields for variety pokemon)
-    is_mega: bool = False
-    is_battle_only: bool = False
-    is_gmax: bool = False
-    associated_item: str | None = None
-    associated_move: str | None = None
-    associated_ability: str | None = None
-    evolution_chain_id: int | None = None
+    is_mega: bool = Field(default=False, description="A Mega Evolution (or Primal Reversion).")
+    is_battle_only: bool = Field(default=False, description="Only exists during battle (Megas, Zen Mode, …).")
+    is_gmax: bool = Field(default=False, description="A Gigantamax form.")
+    associated_item: str | None = Field(default=None, description="Item that triggers this form, if any.")
+    associated_move: str | None = Field(default=None, description="Move that triggers this form, if any.")
+    associated_ability: str | None = Field(default=None, description="Ability that triggers this form, if any.")
+    evolution_chain_id: int | None = Field(default=None, description="PokéAPI evolution-chain ID.")

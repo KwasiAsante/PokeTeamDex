@@ -24,6 +24,7 @@ from app.index.db import connect, index_path, normalize_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated, sprite_urls
 from app.openapi import gen_schema
+from app.schemas import AssetsResponse
 
 router = APIRouter(prefix="/v1", tags=["lookup"])
 
@@ -71,6 +72,8 @@ class Resolved(BaseModel):
 
 
 class ResolveRequest(BaseModel):
+    """Keys to look up, all for the same gen."""
+
     keys: list[str] = Field(
         min_length=1, max_length=MAX_BATCH,
         description=f"PokéAPI Pokémon or form names (not case-sensitive), at most {MAX_BATCH}. "
@@ -82,6 +85,8 @@ class ResolveRequest(BaseModel):
 
 
 class ResolveResponse(BaseModel):
+    """The chosen files for each key asked for."""
+
     gen: int | None = Field(description="The gen asked for; null for the Pokédex.")
     results: dict[str, SpriteUrls | None] = Field(
         description="Key → its image URLs; null for a name that isn't a Pokémon or form.")
@@ -131,7 +136,8 @@ def _known(chooser: Chooser, key: str) -> None:
 
 
 @router.get("/pokemon/{key}/assets", summary="Every indexed file for a Pokémon/form",
-            responses={**_UNKNOWN_KEY, **_NO_INDEX})
+            responses={**_UNKNOWN_KEY, **_NO_INDEX}, response_model=AssetsResponse,
+            response_model_exclude_unset=True)
 def assets(key: Key, request: Request, chooser: Chooser = Depends(get_chooser)) -> dict:
     """Every file the index has for the key, grouped by source, then kind:
     ``{"key", "count", "sources": {source: {kind: [file, ...]}}}``, each file

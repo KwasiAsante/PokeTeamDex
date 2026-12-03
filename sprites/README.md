@@ -11,6 +11,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | Path | Purpose |
 |------|---------|
 | `app/main.py` | `create_app()`: `GET /health`, `/files/*` static files (CORS + immutable cache headers) |
+| `app/schemas.py` | Response models for every route, and request-body models published only as schemas (the routes still check their own bodies) (#405). Responses keep unknown fields and skip unset ones, so the JSON is unchanged |
 | `app/openapi.py` | What `/docs` shows (#405): the overview, tag descriptions, the `AdminSecret` scheme, and dropdowns for gens, targets, scopes, fields, kinds and queue statuses |
 | `app/config.py` | `Settings`: `DATA_DIR`, `PUBLIC_BASE_URL`, `SHARED_DIR` (the repo's `shared/`, for `pokemon_registry.json`; `/app/shared` in the image, `../shared` from a checkout), `file_url()` |
 | `app/importers/sources.py` | Every source: git repos, refs and folder rules; Showdown folders; `sources.toml` overrides |

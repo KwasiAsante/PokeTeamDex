@@ -58,6 +58,10 @@ from app.index.db import aliases, canonical_key, connect, index_path, normalize_
 from app.lookup import prefs as prefs_mod
 from app.lookup.prefs import FIELDS, SCOPES, TARGETS, PreferenceError, Preferences
 from app.lookup.preview import preview
+from app.schemas import (Candidate, CreditBody, CustomFilesResponse, DeleteCustomResult, FileKeysBody,
+                         FileKeysResult, ImportJob, ImportPreferencesResult, NoteBody, Ok, OkFlushed, PinBody,
+                         PreferencesDocument, PreviewBody, PreviewResult, UnmatchedResponse, UploadResult,
+                         body_schema)
 from app.openapi import (FIELD_SCHEMA, KIND_SCHEMA, SCOPE_SCHEMA, STATUS_SCHEMA, TARGET_SCHEMA, admin_secret,
                          gen_schema)
 from app.ui.session import UI_HEADER, current_admin
@@ -169,7 +173,8 @@ def _pokemon_flush(request: Request, conn: sqlite3.Connection, key: str) -> str:
 # ── preferences ──────────────────────────────────────────────────────────────
 
 
-@router.get("/preferences", summary="The stored preferences", tags=PREFS)
+@router.get("/preferences", summary="The stored preferences", tags=PREFS,
+             response_model=PreferencesDocument, response_model_exclude_unset=True)
 def get_preferences(conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Every rule and pin, in the structure of preferences.yaml, as JSON:
     ``{"version", "rules": {target: {scope: [candidate, ...]}}, "pokemon":
@@ -178,7 +183,7 @@ def get_preferences(conn: sqlite3.Connection = Depends(index_conn)) -> dict:
 
 
 @router.get("/preferences/export", response_class=PlainTextResponse, summary="The preferences as YAML",
-            tags=PREFS, responses={200: {"content": {"application/yaml": {}}}})
+            tags=PREFS, responses={200: {"content": {"application/yaml": {"schema": {"type": "string"}}}}})
 def export_preferences(conn: sqlite3.Connection = Depends(index_conn)) -> PlainTextResponse:
     """Every rule and pin as a YAML document: the format of
     sprites/preferences.yaml, and what ``PUT`` on this path takes back."""
@@ -193,7 +198,8 @@ _YAML_BODY = {"requestBody": {"required": True, "content": {"application/yaml": 
 
 
 @router.put("/preferences/export", summary="Replace every preference with a YAML document", tags=PREFS,
-            openapi_extra=_YAML_BODY, responses={422: {"description": "Not a valid preferences document."}})
+            openapi_extra=_YAML_BODY, responses={422: {"description": "Not a valid preferences document."}},
+             response_model=ImportPreferencesResult, response_model_exclude_unset=True)
 async def import_preferences(request: Request, conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Replaces every rule and pin with the YAML document in the body (as
     ``GET`` on this path exports it) and flushes the backend's whole image
@@ -229,8 +235,9 @@ def _unusable(conn: sqlite3.Connection, prefs: Preferences) -> list[str]:
 
 
 @router.post("/preferences/preview", summary="What a change would do to the app's images, without saving it",
-             tags=PREFS)
-def preview_preferences(request: Request, body: dict = Body(..., openapi_examples={
+             tags=PREFS,
+             response_model=PreviewResult, response_model_exclude_unset=True)
+def preview_preferences(request: Request, body: Annotated[dict, Body(openapi_examples={
                             "rule": {"summary": "Set a global rule",
                                      "value": {"rule": {"key": None, "target": "icon", "scope": "any",
                                                         "cands": [{"source": "showdown"}]}}},
@@ -241,7 +248,7 @@ def preview_preferences(request: Request, body: dict = Body(..., openapi_example
                                      "value": {"yaml": "version: 1\nrules: {}\n"}},
                             "reset": {"summary": "Reset to the image's preferences.yaml",
                                       "value": {"reset": True}},
-                        }),
+                        }), body_schema(PreviewBody)],
                         conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Body: one of ``{"rule": {"key": <Pokémon or null>, "target", "scope",
     "cands": [...] or null to delete}}``, ``{"yaml": "<document>"}`` or
@@ -275,7 +282,8 @@ def preview_preferences(request: Request, body: dict = Body(..., openapi_example
 
 
 @router.post("/preferences/reset", summary="Replace every preference with the image's preferences.yaml",
-             tags=PREFS)
+             tags=PREFS,
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def reset_preferences(request: Request, conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Throws away every edit: the rules and pins become the ones shipped in
     the image's sprites/preferences.yaml. Flushes the backend's whole image
@@ -286,10 +294,12 @@ def reset_preferences(request: Request, conn: sqlite3.Connection = Depends(index
 
 @router.put("/preferences/rules/{target}/{scope}", summary="Set a global candidate list", tags=PREFS,
             responses={404: {"description": "Unknown target or scope."},
-                       422: {"description": "Not a valid candidate list."}})
+                       422: {"description": "Not a valid candidate list."}},
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def put_rule(target: Target, scope: Scope, request: Request,
-             body: list = Body(..., description=_CANDIDATES_DOC,
-                               openapi_examples={"artwork": _CANDIDATES_EXAMPLE}),
+             body: Annotated[list, Body(description=_CANDIDATES_DOC,
+                                        openapi_examples={"artwork": _CANDIDATES_EXAMPLE}),
+                             body_schema(array_of=Candidate)],
              conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Sets the candidate list every Pokémon uses for this target and scope
     (unless it has its own). Flushes the backend's whole image cache."""
@@ -301,7 +311,8 @@ def put_rule(target: Target, scope: Scope, request: Request,
 
 
 @router.delete("/preferences/rules/{target}/{scope}", summary="Remove a global candidate list", tags=PREFS,
-               responses={404: {"description": "Unknown target or scope, or no such rule."}})
+               responses={404: {"description": "Unknown target or scope, or no such rule."}},
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def delete_rule(target: Target, scope: Scope, request: Request,
                 conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Removes the global list: the field falls back to the next scope
@@ -319,10 +330,12 @@ def delete_rule(target: Target, scope: Scope, request: Request,
 
 @router.put("/pokemon/{key}/rules/{target}/{scope}", summary="Set one Pokémon's own candidate list",
             tags=PREFS, responses={404: {"description": "Unknown key, target or scope."},
-                                   422: {"description": "Not a valid candidate list."}})
+                                   422: {"description": "Not a valid candidate list."}},
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def put_pokemon_rule(key: Key, target: Target, scope: Scope, request: Request,
-                     body: list = Body(..., description=_CANDIDATES_DOC,
-                                       openapi_examples={"artwork": _CANDIDATES_EXAMPLE}),
+                     body: Annotated[list, Body(description=_CANDIDATES_DOC,
+                                                openapi_examples={"artwork": _CANDIDATES_EXAMPLE}),
+                                     body_schema(array_of=Candidate)],
                      conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Gives the Pokémon its own list for this target and scope, used instead
     of the global one. Flushes only this Pokémon's cached images."""
@@ -336,7 +349,8 @@ def put_pokemon_rule(key: Key, target: Target, scope: Scope, request: Request,
 
 
 @router.delete("/pokemon/{key}/rules/{target}/{scope}", summary="Remove one Pokémon's own candidate list",
-               tags=PREFS, responses={404: {"description": "Unknown target or scope, or no such rule."}})
+               tags=PREFS, responses={404: {"description": "Unknown target or scope, or no such rule."}},
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def delete_pokemon_rule(key: Key, target: Target, scope: Scope, request: Request,
                         conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """The Pokémon goes back to the global list. Flushes only this
@@ -358,13 +372,12 @@ def delete_pokemon_rule(key: Key, target: Target, scope: Scope, request: Request
 
 @router.put("/pokemon/{key}/pins/{field}", summary="Pin a file for one Pokémon's field", tags=PREFS,
             responses={404: {"description": "Unknown key or field."},
-                       422: {"description": "Bad body, or the file isn't in the index."}})
+                       422: {"description": "Bad body, or the file isn't in the index."}},
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def put_pin(key: Key, field: FieldName, request: Request,
-            body: dict = Body(..., description="The file: its `source` and `path` (as /v1/pokemon/{key}/assets "
-                                               "lists them), and an optional `note`.",
-                              openapi_examples={"pin": {"summary": "Pin a HOME render", "value": {
-                                  "source": "pokeapi", "path": "sprites/pokemon/other/home/201.png",
-                                  "note": "chosen by hand"}}}),
+            body: Annotated[dict, Body(openapi_examples={"pin": {"summary": "Pin a HOME render", "value": {
+                "source": "pokeapi", "path": "sprites/pokemon/other/home/201.png", "note": "chosen by hand"}}}),
+                            body_schema(PinBody)],
             gen: PinGen = 0,
             conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """The field always uses this file for the Pokémon (for one gen, or every
@@ -388,7 +401,8 @@ def put_pin(key: Key, field: FieldName, request: Request,
 
 
 @router.delete("/pokemon/{key}/pins/{field}", summary="Remove a pin", tags=PREFS,
-               responses={404: {"description": "No such pin."}})
+               responses={404: {"description": "No such pin."}},
+             response_model=OkFlushed, response_model_exclude_unset=True)
 def delete_pin(key: Key, field: FieldName, request: Request,
                gen: PinGen = 0,
                conn: sqlite3.Connection = Depends(index_conn)) -> dict:
@@ -412,7 +426,8 @@ def delete_pin(key: Key, field: FieldName, request: Request,
 
 
 @router.get("/unmatched", summary="Files no PokéAPI name was found for", tags=FILES,
-            responses={422: {"description": "Unknown status."}})
+            responses={422: {"description": "Unknown status."}},
+             response_model=UnmatchedResponse, response_model_exclude_unset=True)
 def unmatched(source: str | None = Query(default=None, description="Only this source's files."),
               known: bool = Query(default=False, description="true: the expected extras (eggs, CAP, …) instead"),
               status: Annotated[str | None, Query(
@@ -444,12 +459,13 @@ def _asset_id(conn: sqlite3.Connection, source: str, path: str) -> int | None:
 
 @router.put("/files/keys", summary="Give a file Pokémon/forms by hand", tags=FILES,
             responses={404: {"description": "A key isn't a Pokémon or form name."},
-                       422: {"description": "Bad body, or the file isn't in the index."}})
+                       422: {"description": "Bad body, or the file isn't in the index."}},
+             response_model=FileKeysResult, response_model_exclude_unset=True)
 def put_file_keys(request: Request, source: FileSource, path: FilePath,
-                  body: dict = Body(..., openapi_examples={
+                  body: Annotated[dict, Body(openapi_examples={
                       "assign": {"summary": "Assign two forms", "value": {"keys": ["unown-b", "unown-c"]}},
                       "clear": {"summary": "Remove the hand-made keys", "value": {"keys": []}},
-                  }),
+                  }), body_schema(FileKeysBody)],
                   conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Replace the file's hand-made keys (``{"keys": []}`` removes them).
     Takes effect at once and survives rebuilds (manual_key). Keys the
@@ -484,11 +500,12 @@ def put_file_keys(request: Request, source: FileSource, path: FilePath,
 
 @router.put("/files/ignored", summary="Leave an unmatched file out of the queue", tags=FILES,
             responses={409: {"description": "The file is used by a Pokémon."},
-                       422: {"description": "The file isn't in the index."}})
+                       422: {"description": "The file isn't in the index."}},
+             response_model=Ok, response_model_exclude_unset=True)
 def put_file_ignored(source: FileSource, path: FilePath,
-                     body: dict = Body(default={}, openapi_examples={
+                     body: Annotated[dict, Body(openapi_examples={
                          "note": {"summary": "With a note", "value": {"note": "a trainer sprite, not a Pokémon"}},
-                     }),
+                     }), body_schema(NoteBody)] = {},
                      conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """Moves the file to the ignored list, with an optional ``note`` saying
     why. A file some Pokémon uses can't be ignored."""
@@ -503,7 +520,8 @@ def put_file_ignored(source: FileSource, path: FilePath,
 
 
 @router.delete("/files/ignored", summary="Put an ignored file back in the queue", tags=FILES,
-               responses={404: {"description": "The file isn't ignored."}})
+               responses={404: {"description": "The file isn't ignored."}},
+             response_model=Ok, response_model_exclude_unset=True)
 def delete_file_ignored(source: FileSource, path: FilePath,
                         conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     if conn.execute("DELETE FROM ignored_file WHERE source_id = ? AND path = ?", (source, path)).rowcount == 0:
@@ -516,7 +534,8 @@ def delete_file_ignored(source: FileSource, path: FilePath,
 
 @router.post("/import/{source}", status_code=202, summary="Start an import in the background", tags=IMPORTS,
              responses={404: {"description": "Unknown source."},
-                        409: {"description": "An import is already running."}})
+                        409: {"description": "An import is already running."}},
+             response_model=ImportJob, response_model_exclude_unset=True)
 def start_import(source: Annotated[str, FastAPIPath(
                      description="A source name from sources.toml (pokeapi, koenig, showdown, custom), "
                                  "or 'all' for every enabled source.", examples=["all"])],
@@ -540,7 +559,8 @@ def start_import(source: Annotated[str, FastAPIPath(
 
 
 @router.get("/import", summary="The running or last import", tags=IMPORTS,
-            responses={404: {"description": "No import has run since the service started."}})
+            responses={404: {"description": "No import has run since the service started."}},
+             response_model=ImportJob, response_model_exclude_unset=True)
 def import_status(request: Request) -> dict:
     """``{"sources", "force", "status", "started_at", "finished_at",
     "result": {"imported", "up_to_date", "failed", "index"}, "error",
@@ -582,7 +602,8 @@ def _reimport_custom(settings: Settings) -> str:
     return result.index
 
 
-@router.get("/custom", summary="Every custom file: what it is, its credit, where it's pinned", tags=CUSTOM)
+@router.get("/custom", summary="Every custom file: what it is, its credit, where it's pinned", tags=CUSTOM,
+             response_model=CustomFilesResponse, response_model_exclude_unset=True)
 def list_custom(request: Request, conn: sqlite3.Connection = Depends(index_conn)) -> dict:
     """``{"files": [...], "folder"}``: per file, what its name says (kind,
     shiny, female, gen, style, the field it fills), whether it's indexed (or
@@ -624,7 +645,8 @@ def custom_files(conn: sqlite3.Connection, settings: Settings) -> list[dict]:
 @router.post("/custom", summary="Upload a custom file, import it, and optionally pin it", tags=CUSTOM,
              responses={409: {"description": "Saved, but the import failed or the file couldn't be pinned."},
                         413: {"description": "Larger than 20 MB."},
-                        422: {"description": "Bad form field, or the file isn't the image its extension says."}})
+                        422: {"description": "Bad form field, or the file isn't the image its extension says."}},
+             response_model=UploadResult, response_model_exclude_unset=True)
 async def upload_custom(
     request: Request,
     file: Annotated[UploadFile, File(description="A PNG, GIF or WebP image, at most 20 MB.")],
@@ -683,11 +705,14 @@ async def upload_custom(
 
 @router.put("/custom/credit", summary="Change a custom file's credit", tags=CUSTOM,
             responses={404: {"description": "No such custom file."},
-                       422: {"description": "No artist."}})
+                       422: {"description": "No artist."}},
+             response_model=Ok, response_model_exclude_unset=True)
 def put_custom_credit(request: Request,
-                      path: str = Query(description="The file's path in the custom folder, e.g. 'unown/artwork.png'."),
-                      body: dict = Body(..., openapi_examples={"credit": {"summary": "A credit", "value": {
+                      path: Annotated[str, Query(
+                          description="The file's path in the custom folder, e.g. 'unown/artwork.png'.")],
+                      body: Annotated[dict, Body(openapi_examples={"credit": {"summary": "A credit", "value": {
                           "artist": "Someone", "link": "https://example.com/art", "note": "used with permission"}}}),
+                          body_schema(CreditBody)],
                       ) -> dict:
     """Replaces the file's credit: ``artist`` (required), ``link`` and
     ``note``. Doesn't publish a new revision."""
@@ -703,7 +728,8 @@ def put_custom_credit(request: Request,
 
 @router.delete("/custom", summary="Delete a custom file (and the pins that use it)", tags=CUSTOM,
                responses={404: {"description": "No such custom file."},
-                          409: {"description": "Deleted, but the import failed."}})
+                          409: {"description": "Deleted, but the import failed."}},
+             response_model=DeleteCustomResult, response_model_exclude_unset=True)
 def delete_custom(request: Request,
                   path: str = Query(description="The file's path in the custom folder, e.g. 'unown/artwork.png'."),
                   conn: sqlite3.Connection = Depends(index_conn)) -> dict:

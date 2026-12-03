@@ -21,14 +21,14 @@ class MoveEntry(BaseModel):
     name: str = Field(description="PokéAPI slug, e.g. 'thunderbolt'.")
     display_name: str = Field(description="Showdown display name, e.g. 'Thunderbolt'.")
     gen: int = Field(description="Generation the move was introduced in.")
-    type: str
+    type: str = Field(description="Type, e.g. 'electric'.")
     damage_class: str = Field(description="'physical', 'special', 'status' or 'varies'.")
-    power: int | None = None
+    power: int | None = Field(default=None, description="Base power; 0 for status moves and variable-power moves (e.g. Low Kick).")
     accuracy: int | None = Field(default=None, description="null for moves that never miss.")
-    pp: int | None = None
-    priority: int = 0
-    is_z_move: bool = False
-    is_max_move: bool = False
+    pp: int | None = Field(default=None, description="Power points.")
+    priority: int = Field(default=0, description="Move priority, -7 to +5.")
+    is_z_move: bool = Field(default=False, description="A Z-Move (gen 7).")
+    is_max_move: bool = Field(default=False, description="A Max or G-Max Move (gen 8).")
     z_move_base: str | None = Field(
         default=None, description="Base move slug; set only for signature Z-moves (17 of 35).")
     flags: dict[str, int] = Field(default={}, description="Showdown move flags, e.g. {'contact': 1}.")
@@ -44,18 +44,18 @@ class ItemEntry(BaseModel):
 
     id: int | None = Field(default=None, description="PokéAPI numeric ID.")
     name: str = Field(description="PokéAPI slug, e.g. 'leftovers'.")
-    display_name: str
+    display_name: str = Field(description="Display name, e.g. 'Leftovers'.")
     gen: int = Field(description="Generation the item was introduced in.")
     category: str | None = Field(default=None, description=_POKEAPI_ONLY)
     sprite: str | None = Field(default=None, description=_POKEAPI_ONLY)
     fling_power: int | None = Field(default=None, description=_POKEAPI_ONLY)
-    is_mega_stone: bool = False
+    is_mega_stone: bool = Field(default=False, description="A Mega Stone.")
     mega_species: dict[str, str] | None = Field(
         default=None, description="For a Mega Stone: base species → Mega form.")
-    is_z_crystal: bool = False
-    is_berry: bool = False
-    is_plate: bool = False
-    is_memory: bool = False
+    is_z_crystal: bool = Field(default=False, description="A Z-Crystal.")
+    is_berry: bool = Field(default=False, description="A Berry.")
+    is_plate: bool = Field(default=False, description="An Arceus Plate.")
+    is_memory: bool = Field(default=False, description="A Silvally Memory.")
     is_battle_relevant: bool = Field(
         default=False, description="True when the item has a Showdown entry (held items, berries, stones, etc.).")
     effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
@@ -67,7 +67,7 @@ class AbilityEntry(BaseModel):
 
     id: int | None = Field(default=None, description="PokéAPI numeric ID.")
     name: str = Field(description="PokéAPI slug, e.g. 'intimidate'.")
-    display_name: str
+    display_name: str = Field(description="Display name, e.g. 'Intimidate'.")
     gen: int = Field(description="Generation the ability was introduced in.")
     effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
     effect: str | None = Field(default=None, description=_POKEAPI_ONLY)
@@ -78,24 +78,24 @@ class AbilityEntry(BaseModel):
 
 class _Page(BaseModel):
     total: int = Field(description="Entries matching the filters, across every page.")
-    page: int
-    page_size: int
-    total_pages: int
+    page: int = Field(description="This page's number (1-indexed).")
+    page_size: int = Field(description="Entries per page.")
+    total_pages: int = Field(description="Number of pages.")
 
 
 class MovesListResponse(_Page):
     """One page of the move catalog."""
 
-    items: list[MoveEntry]
+    items: list[MoveEntry] = Field(description="This page's moves.")
 
 
 class ItemsListResponse(_Page):
     """One page of the item catalog."""
 
-    items: list[ItemEntry]
+    items: list[ItemEntry] = Field(description="This page's items.")
 
 
 class AbilitiesListResponse(_Page):
     """One page of the ability catalog."""
 
-    items: list[AbilityEntry]
+    items: list[AbilityEntry] = Field(description="This page's abilities.")

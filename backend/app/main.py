@@ -14,6 +14,7 @@ from app.routers import admin, auth, folders, instances, logs, ps_data, sync, te
 from app.routers.catalog import router as catalog_router
 from app.routers.pokemon import router as pokemon_router
 from app.routers.teams import slots_router
+from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
 from app.services.pokemon_resolver import pokemon_resolver_service
 
@@ -171,7 +172,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
 
 
-@app.get("/health", summary="Health check", tags=["health"])
+@app.get("/health", summary="Health check", tags=["health"], response_model=HealthResponse)
 async def health() -> dict:
     """Returns 200 OK when the server is up. Used by load balancers and uptime monitors."""
     return {"status": "ok"}

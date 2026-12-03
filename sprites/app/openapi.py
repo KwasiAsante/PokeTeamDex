@@ -83,3 +83,29 @@ SCOPE_SCHEMA = enum_schema(SCOPES)
 FIELD_SCHEMA = enum_schema(FIELDS)
 KIND_SCHEMA = enum_schema(KINDS)
 STATUS_SCHEMA = enum_schema(QUEUE_STATUSES)
+
+
+def install_body_schemas(app, models) -> None:
+    """Add request-body models to components/schemas (#405).
+
+    The admin routes take plain ``dict``/``list`` bodies and validate them
+    themselves; their published schema points at these models instead
+    (``app.schemas.body_schema``), so FastAPI wouldn't list them otherwise.
+    """
+    from fastapi.openapi.utils import get_openapi
+    from pydantic.json_schema import models_json_schema
+
+    def openapi() -> dict:
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = get_openapi(title=app.title, version=app.version, description=app.description,
+                             routes=app.routes, tags=app.openapi_tags)
+        _, defs = models_json_schema([(m, "validation") for m in models],
+                                     ref_template="#/components/schemas/{model}")
+        components = schema.setdefault("components", {}).setdefault("schemas", {})
+        for name, body in defs.get("$defs", {}).items():
+            components.setdefault(name, body)
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = openapi

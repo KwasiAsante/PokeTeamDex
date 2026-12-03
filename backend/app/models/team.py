@@ -6,17 +6,27 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 
+# Every synced table soft-deletes (is_deleted) so a delete reaches other
+# devices through GET /sync/pull, and stamps updated_at for its `since` filter.
+
+
 class PokemonInstance(Base):
+    """One caught or bred Pokémon, tracked across teams and games: its
+    lineage (the instance it evolved or was bred from), nicknames and
+    ribbons. Team slots link to it through ``TeamSlot.instance_id``."""
+
     __tablename__ = "pokemon_instances"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    pokemon_id: Mapped[int] = mapped_column(Integer)
+    pokemon_id: Mapped[int] = mapped_column(Integer)  # PokéAPI Pokémon ID
+    # The instance it came from (e.g. its pre-evolution); a parent's ID is
+    # always lower than its child's, which /sync/pull relies on.
     parent_instance_id: Mapped[int | None] = mapped_column(
         ForeignKey("pokemon_instances.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    nickname_aliases: Mapped[str | None] = mapped_column(Text, nullable=True)
-    inherited_ribbons: Mapped[str | None] = mapped_column(Text, nullable=True)
+    nickname_aliases: Mapped[str | None] = mapped_column(Text, nullable=True)   # JSON list of nicknames
+    inherited_ribbons: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of ribbon IDs
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -29,12 +39,15 @@ class PokemonInstance(Base):
 
 
 class TeamFolder(Base):
+    """A named group of teams. Deleting one soft-deletes its teams and their
+    slots (routers/folders.py)."""
+
     __tablename__ = "team_folders"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100))
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # ascending
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -50,17 +63,19 @@ class TeamFolder(Base):
 
 
 class Team(Base):
+    """A team (or a storage box) of up to six slots, optionally in a folder."""
+
     __tablename__ = "teams"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    folder_id: Mapped[int | None] = mapped_column(
+    folder_id: Mapped[int | None] = mapped_column(  # null: not in a folder
         ForeignKey("team_folders.id", ondelete="SET NULL"), index=True, nullable=True
     )
     name: Mapped[str] = mapped_column(String(100))
-    format_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    is_box: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    format_label: Mapped[str | None] = mapped_column(String(100), nullable=True)  # e.g. 'OU', 'VGC 2024'
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # ascending
+    is_box: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # storage, not a team
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -76,6 +91,12 @@ class Team(Base):
 
 
 class TeamSlot(Base):
+    """One Pokémon in a team, at position ``slot``: its full build (form,
+    level, ability, nature, item, moves, EVs/IVs, ribbons, contest stats).
+    Names are PokéAPI names. Synced with the app's local team_slots table:
+    a new column here also needs the sync schema, handler and the app's
+    _buildOp/_mergeSlots (see CLAUDE.md, Frontend ↔ Backend Data Contract)."""
+
     __tablename__ = "team_slots"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -83,20 +104,20 @@ class TeamSlot(Base):
         ForeignKey("teams.id", ondelete="CASCADE"), index=True
     )
     slot: Mapped[int] = mapped_column(SmallInteger)  # 1–6
-    pokemon_id: Mapped[int] = mapped_column(Integer)
+    pokemon_id: Mapped[int] = mapped_column(Integer)  # PokéAPI Pokémon ID (the variety)
     nickname: Mapped[str | None] = mapped_column(String(50), nullable=True)
     instance_id: Mapped[int | None] = mapped_column(
         ForeignKey("pokemon_instances.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
-    # Form / variant
+    # Form / variant: a PokéAPI form name; null = the variety's default form
     form_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # Basics
     level: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
-    gender: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    gender: Mapped[str | None] = mapped_column(String(10), nullable=True)  # 'male', 'female'; null: genderless
     is_shiny: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    friendship: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    friendship: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)  # 0–255
 
     # Build
     ability_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -109,7 +130,7 @@ class TeamSlot(Base):
     move3: Mapped[str | None] = mapped_column(String(100), nullable=True)
     move4: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    # EVs
+    # EVs (0–252 each)
     ev_hp:  Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     ev_atk: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     ev_def: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
@@ -117,7 +138,7 @@ class TeamSlot(Base):
     ev_spd: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     ev_spe: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
-    # IVs
+    # IVs (0–31 each)
     iv_hp:  Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     iv_atk: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     iv_def: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
@@ -130,14 +151,14 @@ class TeamSlot(Base):
 
     # Mega / Gigantamax / Alpha
     is_mega_evolved:    Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    has_gigantamax:     Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    gigantamax_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    is_alpha:           Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    has_gigantamax:     Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # G-Max factor
+    gigantamax_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # used in battle
+    is_alpha:           Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # Legends: Arceus
 
     # Tera Type (Gen 9 / No Format)
     tera_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
-    # Contest conditions
+    # Contest conditions (0–255 each)
     contest_cool:      Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     contest_beautiful: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     contest_cute:      Mapped[int | None] = mapped_column(SmallInteger, nullable=True)

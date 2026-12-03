@@ -47,7 +47,8 @@ backend/
 │   │   │                 # SyncPullResponse, TeamResponse, SlotResponse
 │   │   ├── pokemon_resolved.py  # PokemonResolvedResponse, VarietiesResponse, FormsResponse,
 │   │   │   # SmogonResponse, MovesResponse, FlavorTextResponse, SmogonSet, EventMove, SpriteUrls
-│   │   └── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
+│   │   ├── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
+│   │   └── meta.py       # HealthResponse, AppVersionResponse, PsDataVersionResponse (#405)
 │   ├── services/
 │   │   ├── pokemon_resolver.py  # PokemonResolverService — PS data loader + aggregation logic
 │   │   ├── sprite_service.py    # SpriteServiceClient — sprite URLs from the sprite service (#358)
