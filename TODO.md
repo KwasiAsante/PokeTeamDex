@@ -364,6 +364,16 @@
   - [x] **Sub-issue H** — Frontend: `withBackendFallback<T>` utility; migrate item/move/ability pickers + list/detail screens *(#297)*
 
 - [ ] **Item and misc sprites in the sprite service** — item art (PokeSprite first, PokéAPI fallback) and PokeSprite misc art (ribbons, marks, origin marks, sigils, type icons), keys/preferences/admin UI, backend overlays `/items` sprites and a new `/misc` controller; see `docs/investigation/411-item-sprites.md` *(#411)*
+  - [ ] Sprite service: item and misc keys and sources (index schema 6) *(#416)*
+  - [ ] Sprite service: item lookup and preferences *(#417)*
+  - [ ] Sprite service: item and misc admin API *(#418)*
+  - [ ] Sprite service: item and misc admin UI *(#419)*
+  - [ ] Backend: overlay item sprites from the sprite service *(#420)*
+  - [ ] App: item detail header uses the catalog sprite *(#421)*
+  - [ ] Item sprite change report and cut-over *(#422)*
+  - [ ] Sprite service: misc lookup *(#423)*
+  - [ ] Backend: misc controller (/misc) *(#424)*
+  - [ ] App: ribbons use /misc/ribbon *(#425)*
 
 ---
 
