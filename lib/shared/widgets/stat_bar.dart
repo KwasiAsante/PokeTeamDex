@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A labelled horizontal stat bar for Pokémon base stats.
 /// [label] is the short stat name (e.g. "HP", "Atk").

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:poke_team_dex/shared/theme/pokemon_type_colors.dart';
 
 String _capitalize(String s) => s.isEmpty
