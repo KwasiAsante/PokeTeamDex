@@ -2,6 +2,8 @@
 
 Stateless REST API for PokeTeamDex. Stores team data in PostgreSQL and exposes a bidirectional sync API that the Flutter app uses to push and pull changes.
 
+**API version:** 2.0.0 (set in `app/main.py`, shown in `/docs`). Bumped to 2.0.0 with app v1.2.0, when every image URL moved to the sprite service. The app's own release version is separate: CI sends it to `POST /admin/notify-update` on each release.
+
 ---
 
 ## Stack

@@ -4,6 +4,41 @@ All notable changes to PokeTeamDex are documented here.
 
 ---
 
+## [1.2.0] — 2026-12-03
+
+Backend API is now **2.0.0** (was 1.0.0): every Pokémon image URL is now chosen by the new sprite service, and clients no longer build or override sprite URLs themselves.
+
+### Added
+
+- **Self-hosted sprite service** (closes investigation #244) — a new FastAPI service (`sprites/`) in the same compose project as the API that serves Pokémon images itself; importers for the git sprite sources and Pokémon Showdown, with old revisions pruned after each import (#353–#355); a sprite index and matcher that files misnamed sprites as bonus art (#356); a sprite lookup API with per-kind preferences, Totems following their regular form, and real icons for forms that have none of their own (#357)
+- **Backend images come from the sprite service** — the backend fills `SpriteUrlsFull` from the sprite service (#358), and the app reads every Pokémon image from the backend instead of building URLs on the client (#360)
+- **Sprite admin UI** — sign-in, a Pokémon browser with Pokédex filters, a forms bar and a Pins page, global defaults and a rule editor, an unmatched-sprite queue and an imports page (#359); a Preferences hub with per-Pokémon overrides, pins across sprite kinds, and a preview of every save (#391); a custom sprite source for hand-picked art, with credits and uploads (#392)
+- Sprite admin API and backend cache flush, plus optional Discord notifications for sprite imports (#357)
+- Logging for the sprite service, its admin UI and its CLIs (#406)
+- **Box icons** — PokeSprite/bamq box icons in the icon URL builders (#331, #332), with shiny and female box icons (#334), PokéAPI fallback icons scaled to match (#333), and team-row slots filled with cropped icons (#231)
+- Daily Neon → local Postgres backup stack, with the runner image built to GHCR (#323)
+- Better API docs for the backend and the sprite service: typed responses, body schemas, model docstrings and dropdowns for catalog filters (#405)
+
+### Fixed
+
+- Pokémon icons repointed after PokéAPI removed `generation-viii/icons`; female slots try the male icon from the same game before falling back to the next game (#327)
+- Battle Bond Greninja and Pumpkaboo sizes use the right icons (#331)
+- Gen 6 sprite fallback URLs (ORAS folder rename, no `gen6-shiny`) (#369, #375); no-gen and Gen 9 sprites kept apart in the `/resolved` cache (#376)
+- Species names whose default variety has a suffix now resolve (#351)
+- BDSP maps to the original Sinnoh Pokédex in the game filter (#384)
+- Sprite service treats a Pokémon's default form as the Pokémon and reads `noCosmeticFormsPokemon` from the shared registry (#390); its keys are no longer case-sensitive (#405)
+- Animated GIF sprites now animate on web
+- The debug API URL toggle is read from `.env` safely
+- Async database engine uses `pool_pre_ping` so connections survive Neon scaling to zero (#315)
+
+### Changed
+
+- Production database moved from Supabase to Neon (#311), with the Neon architecture documented (#316)
+- `python-jose` replaced with PyJWT (#340)
+- Dead client-side sprite code removed (#361)
+
+---
+
 ## [1.1.1] — 2026-07-11
 
 ### Added

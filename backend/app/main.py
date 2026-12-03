@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="PokeTeamDex API",
-    version="1.0.0",
+    version="2.0.0",
     description=(
         "Backend for the PokeTeamDex Flutter app.\n\n"
         "Provides Pokémon data aggregation (PokéAPI + Pokémon Showdown + Smogon), "
