@@ -200,7 +200,7 @@
 
 - [x] **Pokédex BDSP game filter fails** — `kGameToPokedexNames` maps `bdsp` to `updated-sinnoh`, which PokéAPI doesn't have (404), and `fetchRegionalPokedex` throws, so the Pokédex list and the slot picker's game filter error for BDSP. Use `original-sinnoh` (PokéAPI's BDSP version group) *(#384)*
 
-- [ ] **Gen 3/4 animated battle sprites still on web** — Emerald and HGSS `animated/` sprites are APNGs, which Flutter web draws as a still frame, and the app only loads `.gif` as bytes. The sprite service now writes lossless animated WebP copies (pins move to them), the app loads `.webp` as bytes, and WebPs are served as `image/webp`; run `convert-webp pokeapi` once after deploying *(#435, PR #434)*
+- [x] **Gen 3/4 animated battle sprites still on web** — Emerald and HGSS `animated/` sprites are APNGs, which Flutter web draws as a still frame, and the app only loads `.gif` as bytes. The sprite service now writes lossless animated WebP copies (pins move to them), the app loads `.webp` as bytes, and WebPs are served as `image/webp`; run `convert-webp pokeapi` once after deploying *(#435, PR #434)*
 
 ### Bug Fixes & Polish Applied
 
