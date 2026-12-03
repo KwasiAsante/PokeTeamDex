@@ -159,6 +159,7 @@ Hub screen that links to Locations, Abilities, Types, and Natures.
 
 - `LoginScreen` — email + password; Enter key on password field submits; auto-sync on success
 - `RegisterScreen` — email + password + confirm; same flow
+- `expireSession` / `sessionExpiredProvider` (`auth_provider.dart`) — when the server rejects the saved token (401), clears it and signs out; `LoginScreen` shows "Session expired — sign in again." until the next sign-in (#438)
 
 ---
 

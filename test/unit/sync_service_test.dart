@@ -11,6 +11,7 @@ import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
 import 'package:poke_team_dex/services/api/team_sync_api.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
 import 'package:poke_team_dex/services/sync/sync_service.dart';
+import 'package:poke_team_dex/services/sync/sync_status.dart';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
@@ -179,6 +180,69 @@ void main() {
       expect(notifier.calls.first, 'syncing');
       expect(notifier.calls.last, contains('error:'));
       expect(notifier.calls.last, contains('network timeout'));
+    });
+    // ── 401: the token was rejected (#438) ──────────────────────────────────
+
+    DioException unauthorized() {
+      final req = RequestOptions(path: '/sync/pull');
+      return DioException(
+        requestOptions: req,
+        response: Response(requestOptions: req, statusCode: 401),
+        type: DioExceptionType.badResponse,
+      );
+    }
+
+    test('401 on push keeps ops queued, skips pull, shows session expired', () async {
+      final op = PendingSyncOp(
+        id: 1,
+        operation: 'delete',
+        entityType: 'team_folder',
+        entityId: 1,
+        payload: '{"remote_id":"7"}', // reaches pushBatch with no repo reads
+        attempts: 4, // one more counted attempt would delete it
+        createdAt: DateTime(2024),
+      );
+      when(() => syncQueue.getPending()).thenAnswer((_) async => [op]);
+      when(() => api.pushBatch(any())).thenThrow(unauthorized());
+      when(() => syncQueue.delete(any())).thenAnswer((_) async => 1);
+      when(() => syncQueue.markAttempted(any(), any())).thenAnswer((_) async {});
+
+      final svc = _makeService(
+        syncQueue: syncQueue, api: api, metaRepo: metaRepo, notifier: notifier,
+      );
+      await svc.run(token: 'tok');
+
+      verifyNever(() => syncQueue.markAttempted(any(), any()));
+      verifyNever(() => syncQueue.delete(any()));
+      verifyNever(() => api.pullSince(any()));
+      expect(notifier.calls, ['syncing', 'error:$kSessionExpiredMessage']);
+    });
+
+    test('401 on pull shows session expired, not the raw DioException', () async {
+      when(() => syncQueue.getPending()).thenAnswer((_) async => []);
+      when(() => metaRepo.get(any())).thenAnswer((_) async => null);
+      when(() => api.pullSince(any())).thenThrow(unauthorized());
+
+      final svc = _makeService(
+        syncQueue: syncQueue, api: api, metaRepo: metaRepo, notifier: notifier,
+      );
+      await svc.run(token: 'tok');
+
+      expect(notifier.calls, ['syncing', 'error:$kSessionExpiredMessage']);
+    });
+
+    test('can run again after a 401 (running flag reset)', () async {
+      when(() => syncQueue.getPending()).thenAnswer((_) async => []);
+      when(() => metaRepo.get(any())).thenAnswer((_) async => null);
+      when(() => api.pullSince(any())).thenThrow(unauthorized());
+
+      final svc = _makeService(
+        syncQueue: syncQueue, api: api, metaRepo: metaRepo, notifier: notifier,
+      );
+      await svc.run(token: 'tok');
+      await svc.run(token: 'tok');
+
+      expect(notifier.calls.where((c) => c == 'syncing'), hasLength(2));
     });
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
+import 'package:poke_team_dex/services/sync/sync_status.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -99,6 +100,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 validator: (v) =>
                     v != null && v.length >= 6 ? null : 'Min 6 characters',
               ),
+              if (_error == null && ref.watch(sessionExpiredProvider)) ...[
+                const SizedBox(height: 12),
+                Text(kSessionExpiredMessage,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),

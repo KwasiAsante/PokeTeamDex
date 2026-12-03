@@ -13,16 +13,24 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     // token is always current even immediately after login or logout without
     // relying on SharedPreferences flush timing.
     getToken: () => ref.read(authTokenProvider),
+    // A 401 on an authenticated request means the saved token is dead
+    // (expired, or signed with another key): sign out instead of retrying
+    // it forever (#438).
+    onUnauthorized: (token) => expireSession(ref, token),
   );
 });
 
 class ApiClient {
-  ApiClient(AppConfigRepository configRepo, {required String? Function() getToken}) {
+  ApiClient(
+    AppConfigRepository configRepo, {
+    required String? Function() getToken,
+    void Function(String rejectedToken)? onUnauthorized,
+  }) {
     _dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
     ));
-    _dio.interceptors.add(_AppInterceptor(configRepo, getToken));
+    _dio.interceptors.add(_AppInterceptor(configRepo, getToken, onUnauthorized));
     _dio.interceptors.add(_ErrorLogInterceptor());
     if (kDebugMode) {
       _dio.interceptors.add(LogInterceptor(
@@ -53,9 +61,10 @@ class _ErrorLogInterceptor extends Interceptor {
 }
 
 class _AppInterceptor extends Interceptor {
-  _AppInterceptor(this._configRepo, this._getToken);
+  _AppInterceptor(this._configRepo, this._getToken, this._onUnauthorized);
   final AppConfigRepository _configRepo;
   final String? Function() _getToken;
+  final void Function(String rejectedToken)? _onUnauthorized;
 
   @override
   Future<void> onRequest(
@@ -75,5 +84,18 @@ class _AppInterceptor extends Interceptor {
     }
 
     handler.next(options);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    // Only requests that carried a token can expire a session; a 401 from
+    // /auth/login (wrong password) has no Authorization header.
+    final auth = err.requestOptions.headers['Authorization'];
+    if (err.response?.statusCode == 401 &&
+        auth is String &&
+        auth.startsWith('Bearer ')) {
+      _onUnauthorized?.call(auth.substring('Bearer '.length));
+    }
+    handler.next(err);
   }
 }

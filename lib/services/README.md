@@ -10,7 +10,7 @@ Thin wrappers around Dio for backend communication.
 
 | File | Class | Purpose |
 | ---- | ----- | ------- |
-| `api_client.dart` | `ApiClient` | Dio instance; injects `Authorization: Bearer <token>` header on every request; base URL from `AppConfigs` |
+| `api_client.dart` | `ApiClient` | Dio instance; injects `Authorization: Bearer <token>` header on every request; base URL from `AppConfigs`; a 401 on a request that carried a token calls `expireSession` (signs out, #438) |
 | `auth_api.dart` | `AuthApiClient` | `login(email, password)`, `register(email, password)` — returns JWT token |
 | `team_sync_api.dart` | `TeamSyncApi` | `push(ops)` → `SyncPushResponse`, `pull(since)` → `SyncPullResponse` |
 
@@ -173,7 +173,7 @@ Bidirectional sync engine.
 
 | File | Purpose |
 | ---- | ------- |
-| `sync_service.dart` | `SyncService.run(token)` — orchestrates push then pull |
+| `sync_service.dart` | `SyncService.run(token)` — orchestrates push then pull; a 401 stops the run with `kSessionExpiredMessage` and leaves queued ops untouched (#438) |
 | `sync_providers.dart` | `syncServiceProvider`; `triggerSync(ref)` helper called from screens |
 | `sync_status.dart` | `SyncResult` (success/failure/partial), `SyncPhase` enum |
 
