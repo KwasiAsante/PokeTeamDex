@@ -51,6 +51,7 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `sync_service_test.dart` | ~25 | Push drain (happy path, retry, discard after 5), pull merge (create/update/delete), conflict resolution (local newer / remote newer / remote deleted) |
 | `format_models_test.dart` | ~20 | `GameFormat.fromJson()`, `GenerationMechanics.forGen()`, `PsMoveEntry`/`PsItemEntry`/`PsAbilityEntry` parsing |
 | `form_filter_test.dart` | ~55 | `filterFormChips()` — regional variants, Mega, Gigantamax, alternate forms; `varietyNamesForFormChips()` — default-variety stand-in only when the source list doesn't already carry one |
+| `pokedex_filter_test.dart` | 2 | `kGameToPokedexNames` — every game maps to a regional dex PokéAPI has (snapshot of its 35 dex names); BDSP uses `original-sinnoh` (#384) |
 | `dynamax_test.dart` | — | `resolveMaxMove()` — Max Move resolution |
 | `z_moves_test.dart` | — | `resolveZMove()`, `gmaxMoveForSpecies()`, exclusive Z-move lookup |
 | `pokemon_data_resolver_test.dart` | — | `resolvePokedexImageUrl()` and `cosmeticFormArtworkUrl()` read only the backend's `SpriteUrlsFull` (variety Mimikyu-Busted, form entry Shellos-East, female form, Unown's pinned artwork, sprite mode per gen) (#360) |
