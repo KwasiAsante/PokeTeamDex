@@ -60,6 +60,7 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `resolved_pokemon_provider_test.dart` | — | `resolvedPokemonProvider` — Hive cache → backend → PokéAPI fallback ordering |
 | `linkable_slots_provider_test.dart` | 4 | `linkableSlotsProvider` — regional-form (Alolan/Galarian/etc.) cross-species matching by suffix, single-form branch fallback, plain same-species linking |
 | `icon_scale_test.dart` | 13 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / koenig / other, upstream and self-hosted #358); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts; `IconLayout.cropTop` turning a koenig icon into a box icon |
+| `team_list_view_test.dart` | 18 | `TeamListView` defaults, `TeamListViewNotifier.setSort()` direction rules, `buildTeamListSections()` — folder / folder-name / team-name / format / last-updated sorts both directions, search on team and folder names, folder (incl. "No folder"), format (incl. "No format") and kind filters, empty-folder hiding, missing-folder teams (#460) |
 | `fallback_network_image_web_render_test.dart` | 3 | Web loader per URL (#358 follow-up): `webRenderMethodFor()` picks `HttpGet` for `.gif` and `.webp` URLs (so animated front sprites keep their frames) and the `<img>` loader for everything else; `FallbackNetworkImage` passes it to each `CachedNetworkImage` |
 
 ---
@@ -74,7 +75,7 @@ Flutter widget tests pumped via `pumpTestApp()`. Each test:
 
 | File | Tests | What it covers |
 |------|-------|---------------|
-| `teams_screen_test.dart` | 7 | Empty state, FAB, folder name, team name, multiple teams, team under folder, offline indicator |
+| `teams_screen_test.dart` | 17 | Empty state, FAB, folder name, team name, multiple teams, team under folder, offline indicator, folder reorder buttons; search/filter/sort (#460): no search bar when empty, search by team and folder name, reordering hidden outside the default view, "No teams match" + Clear filters, kind and "No folder" filters, team-name sort with folder captions |
 | `team_detail_screen_test.dart` | 4 | Team name in AppBar, empty team, format label, AppBar action icons |
 | `pokemon_detail_screen_test.dart` | 4 | Renders without crash, Pokémon name, tab bar, stats section |
 | `slot_config_ev_iv_test.dart` | 6 | Renders without crash, Save button, EV overflow snackbar, EV total display, IV defaults, female header falls back to the backend `home_female` (#360) |
