@@ -390,6 +390,8 @@
 - [ ] **Migrate to the `material_ui` package** (#431) — `package:flutter/material.dart` is deprecated since Flutter 3.47; 59 files in `lib/` and `test/` switch their import to `package:material_ui/material_ui.dart` (after #430)
 - [ ] **`FilePicker.pickDirectory()` for the PS folder picker** (#432) — `getDirectoryPath()` is deprecated in file_picker 13.4 and goes in 14.0; the Settings **Browse** button switches to `pickDirectory()` and saves `uri.toFilePath()` (after #430)
 - [ ] **Sprite service: upgrade Pillow to 13.0.0** (#441) — all 43 open Dependabot alerts (5 critical) are Pillow 12.3.0 in `sprites/requirements.txt`; every one is patched in 13.0.0
+- [ ] **Upgrade `window_manager` to 0.7** (#442) — rewrite on nativeapi; the 0.5.x API moved to the deprecated `legacy.dart`, which imports `dart:ffi` and breaks the web build; move `main.dart` and `tray_service.dart` to the native API behind a web stub
+- [ ] **Replace `FirebaseMessaging.getToken()`** (#443) — deprecated in firebase_messaging 17 in favour of `register()` / `onRegistered`; used for the web token in `FcmService.init()`
 
 - [ ] **G-Max moves in move list + detail** — G-Max moves (`g-max-*`) are currently accessible via the moves browser but don't appear in PokéAPI's learned-by lists; source from PS/Bulbapedia data and surface them as a filterable category in the move list and as a distinct section in Pokémon detail Moves tab
 - [ ] **PS sync: live directory watch** — `Directory.watch()` + three-way conflict resolution (PS file mtime vs local `updated_at` vs remote `updated_at`)
