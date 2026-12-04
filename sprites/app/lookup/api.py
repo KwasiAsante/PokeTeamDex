@@ -5,9 +5,15 @@ URLs of files that /files already serves.
     GET  /v1/pokemon/{key}/resolved?gen=   the chosen file per SpriteUrlsFull field
     POST /v1/resolve                       the same for many keys at once
 
+    GET  /v1/items/{key}/assets            every indexed file for an item (#417)
+    GET  /v1/items/{key}/resolved          the chosen item sprite
+    POST /v1/items/resolve                 the same for many items at once
+
 ``key`` is a PokéAPI Pokémon or form name (``giratina-origin``,
 ``shellos-east``). The backend (#358) uses ``POST /v1/resolve`` for
-``/varieties`` and ``/forms``.
+``/varieties`` and ``/forms``. An item key is the backend catalog's item name
+(``leftovers``, ``normalium-z``); the backend (#420) uses
+``POST /v1/items/resolve`` for ``/items``.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from app.config import Settings
 from app.index.db import connect, index_path, normalize_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated, sprite_urls
+from app.lookup.item_chooser import ItemChooser
 from app.openapi import gen_schema
 from app.schemas import AssetsResponse
 
@@ -184,3 +191,120 @@ def resolve_many(body: ResolveRequest, request: Request,
         results[asked] = (_resolve(chooser, settings, key, body.gen, False).sprite_urls
                           if chooser.is_key(key) else None)
     return ResolveResponse(gen=body.gen, results=results)
+
+
+# ── items (#417) ─────────────────────────────────────────────────────────────
+
+
+class ItemSprite(BaseModel):
+    """An item's image."""
+
+    sprite: str | None = Field(description="Public URL of the item's chosen file, or null when no rule finds one.")
+
+
+class ItemResolved(ItemSprite):
+    """The chosen file for one item."""
+
+    key: str = Field(description="The key asked for, lowercased.")
+    why: str | None = Field(
+        default=None,
+        description="Only with ?explain=true: the rule that chose the file: 'pin' or "
+                    "'<target>.any[<rank>]' (e.g. 'sprite.any[0]', 'bike: sprite.any[1]').")
+
+
+class ItemResolveRequest(BaseModel):
+    """Items to look up."""
+
+    keys: list[str] = Field(
+        min_length=1, max_length=MAX_BATCH,
+        description=f"Item names as the backend catalog names them (not case-sensitive), at most {MAX_BATCH}. "
+                    "Each is answered under the name as sent; duplicates once.",
+        examples=[["leftovers", "normalium-z", "tm01", "leek"]],
+    )
+
+
+class ItemResolveResponse(BaseModel):
+    """The chosen file for each item asked for."""
+
+    results: dict[str, ItemSprite | None] = Field(
+        description="Key → its image; null for a name that isn't an item.")
+
+
+ItemKey = Annotated[str, Path(
+    description="Item name as the backend catalog names it, e.g. 'leftovers', 'normalium-z', 'tm01'. "
+                "An old name answers like its item ('leek' → 'stick'). Not case-sensitive.",
+    examples=["leftovers"],
+)]
+
+_UNKNOWN_ITEM = {404: {"description": "Not an item name."}}
+
+
+def get_item_chooser(request: Request) -> Iterator[ItemChooser]:
+    path = index_path(_settings(request).data_dir)
+    if not path.is_file():
+        raise HTTPException(503, "no sprite index yet: import sources and build it (python -m app.index build)")
+    conn = connect(path)
+    try:
+        prefs_mod.ensure_seeded(conn)
+        yield ItemChooser(conn, prefs_mod.load(conn))
+    except sqlite3.Error as exc:
+        raise HTTPException(503, f"sprite index unavailable: {exc}") from None
+    finally:
+        conn.close()
+
+
+def _known_item(chooser: ItemChooser, key: str) -> None:
+    if not chooser.is_key(key):
+        raise HTTPException(404, f"{key!r} is not an item name")
+
+
+@router.get("/items/{key}/assets", summary="Every indexed file for an item",
+            responses={**_UNKNOWN_ITEM, **_NO_INDEX}, response_model=AssetsResponse,
+            response_model_exclude_unset=True)
+def item_assets(key: ItemKey, request: Request, chooser: ItemChooser = Depends(get_item_chooser)) -> dict:
+    """Every file the index has for the item (an old name's: its item's),
+    grouped by source, then kind (``item``): ``{"key", "count", "sources":
+    {source: {kind: [file, ...]}}}``. Includes files no rule would choose
+    (variants, outlines, older games' copies); used by the admin UI."""
+    key = normalize_key(key)
+    _known_item(chooser, key)
+    settings = _settings(request)
+    grouped: dict[str, dict[str, list[dict]]] = {}
+    for a in chooser.assets(key):
+        grouped.setdefault(a.source, {}).setdefault(a.kind, []).append(a.to_json(settings))
+    return {"key": key, "count": sum(len(v) for s in grouped.values() for v in s.values()),
+            "sources": grouped}
+
+
+@router.get("/items/{key}/resolved", response_model=ItemResolved, response_model_exclude_none=False,
+            summary="The chosen file for an item", responses={**_UNKNOWN_ITEM, **_NO_INDEX})
+def item_resolved(key: ItemKey, request: Request,
+                  explain: bool = Query(default=False, description="Also return the rule behind the choice (`why`)."),
+                  chooser: ItemChooser = Depends(get_item_chooser)) -> ItemResolved:
+    """The item's image as the backend serves it: its pin, else the first
+    rule candidate with a file (PokeSprite's icon first, then PokéAPI's).
+    ``sprite`` is null when nothing has a file for it."""
+    key = normalize_key(key)
+    _known_item(chooser, key)
+    choice = chooser.choose(key)
+    return ItemResolved(key=key, sprite=_settings(request).file_url(choice.asset.file) if choice else None,
+                        why=(choice.why if choice else None) if explain else None)
+
+
+@router.post("/items/resolve", response_model=ItemResolveResponse, summary="Chosen files for many items",
+             responses=_NO_INDEX)
+def item_resolve_many(body: ItemResolveRequest, request: Request,
+                      chooser: ItemChooser = Depends(get_item_chooser)) -> ItemResolveResponse:
+    """``GET /v1/items/{key}/resolved`` for up to 500 items at once. A name
+    that isn't an item answers null instead of failing the batch. The
+    backend calls this for its item catalog."""
+    settings = _settings(request)
+    results: dict[str, ItemSprite | None] = {}
+    for asked in dict.fromkeys(body.keys):
+        key = normalize_key(asked)
+        if not chooser.is_key(key):
+            results[asked] = None
+            continue
+        choice = chooser.choose(key)
+        results[asked] = ItemSprite(sprite=settings.file_url(choice.asset.file) if choice else None)
+    return ItemResolveResponse(results=results)
