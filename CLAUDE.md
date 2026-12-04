@@ -109,6 +109,7 @@ Follow conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`
 - **Sprite service**: FastAPI (`sprites/`), self-hosted Pokémon images (#244). Separate container in the same compose project as the API; serves its own files and builds URLs from `PUBLIC_BASE_URL`, so it stays reverse-proxy-agnostic. See `sprites/README.md`.
 - **Database**: Drift ORM, schema version tracked in `lib/database/app_database.dart`
 - **CI/CD**: GitHub Actions (`.github/workflows/`)
+  - `pr-check.yml` — runs `flutter analyze` and `flutter test` on every PR to `main`
   - `deploy-web.yml` — deploys web to Firebase Hosting on push to `main` or tag
   - `deploy-sprites.yml` — tests and builds the sprite service image on push touching `sprites/**`
   - `release.yml` — builds APK, Windows MSI/EXE, Docker image, and notifies backend on tag
