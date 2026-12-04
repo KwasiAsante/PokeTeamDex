@@ -322,7 +322,7 @@
 ## Investigations
 
 - [ ] **Team list: search, filter, sort and tags** — search teams; filter by folder / no folder / format / tags; sort by folder, team name, format, tags (asc/desc); synced tags on teams and folders; optional "remember view" setting *(#433)*
-  - [ ] **Task 1** — Search, filter and sort *(#460)*
+  - [x] **Task 1** — Search, filter and sort *(#460)*
   - [ ] **Task 2** — "Remember team list view" setting *(#461)*
   - [ ] **Task 3** — Tags backend *(#462)*
   - [ ] **Task 4** — Tags Flutter data layer and sync *(#463)*
