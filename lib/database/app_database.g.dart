@@ -5192,7 +5192,7 @@ final class $$TeamFoldersTableReferences
     _$AppDatabase db,
   ) => MultiTypedResultKey.fromTable(
     db.teams,
-    aliasName: $_aliasNameGenerator(db.teamFolders.id, db.teams.folderId),
+    aliasName: 'team_folders__id__teams__folder_id',
   );
 
   $$TeamsTableProcessedTableManager get teamsRefs {
@@ -5463,7 +5463,7 @@ class $$TeamFoldersTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$TeamFoldersTable, TeamFolder>(table),
                   $$TeamFoldersTableReferences(db, table, e),
                 ),
               )
@@ -5476,18 +5476,19 @@ class $$TeamFoldersTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (teamsRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       TeamFolder,
                       $TeamFoldersTable,
-                      Team
+                      Team,
+                      $TeamsTable
                     >(
                       currentTable: table,
                       referencedTable: $$TeamFoldersTableReferences
                           ._teamsRefsTable(db),
                       managerFromTypedResult: (p0) =>
                           $$TeamFoldersTableReferences(db, table, p0).teamsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.folderId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'folder_id',
                       typedResults: items,
                     ),
                 ];
@@ -5545,8 +5546,8 @@ final class $$TeamsTableReferences
     extends BaseReferences<_$AppDatabase, $TeamsTable, Team> {
   $$TeamsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $TeamFoldersTable _folderIdTable(_$AppDatabase db) => db.teamFolders
-      .createAlias($_aliasNameGenerator(db.teams.folderId, db.teamFolders.id));
+  static $TeamFoldersTable _folderIdTable(_$AppDatabase db) =>
+      db.teamFolders.createAlias('teams__folder_id__team_folders__id');
 
   $$TeamFoldersTableProcessedTableManager? get folderId {
     final $_column = $_itemColumn<int>('folder_id');
@@ -5565,7 +5566,7 @@ final class $$TeamsTableReferences
   static MultiTypedResultKey<$TeamSlotsTable, List<TeamSlot>>
   _teamSlotsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.teamSlots,
-    aliasName: $_aliasNameGenerator(db.teams.id, db.teamSlots.teamId),
+    aliasName: 'teams__id__team_slots__team_id',
   );
 
   $$TeamSlotsTableProcessedTableManager get teamSlotsRefs {
@@ -5943,8 +5944,10 @@ class $$TeamsTableTableManager
               ),
           withReferenceMapper: (p0) => p0
               .map(
-                (e) =>
-                    (e.readTable(table), $$TeamsTableReferences(db, table, e)),
+                (e) => (
+                  e.readTable<$TeamsTable, Team>(table),
+                  $$TeamsTableReferences(db, table, e),
+                ),
               )
               .toList(),
           prefetchHooksCallback: ({folderId = false, teamSlotsRefs = false}) {
@@ -5986,14 +5989,19 @@ class $$TeamsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (teamSlotsRefs)
-                    await $_getPrefetchedData<Team, $TeamsTable, TeamSlot>(
+                    await $_getPrefetchedDataByColumns<
+                      Team,
+                      $TeamsTable,
+                      TeamSlot,
+                      $TeamSlotsTable
+                    >(
                       currentTable: table,
                       referencedTable: $$TeamsTableReferences
                           ._teamSlotsRefsTable(db),
                       managerFromTypedResult: (p0) =>
                           $$TeamsTableReferences(db, table, p0).teamSlotsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.teamId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'team_id',
                       typedResults: items,
                     ),
                 ];
@@ -6121,9 +6129,8 @@ final class $$TeamSlotsTableReferences
     extends BaseReferences<_$AppDatabase, $TeamSlotsTable, TeamSlot> {
   $$TeamSlotsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $TeamsTable _teamIdTable(_$AppDatabase db) => db.teams.createAlias(
-    $_aliasNameGenerator(db.teamSlots.teamId, db.teams.id),
-  );
+  static $TeamsTable _teamIdTable(_$AppDatabase db) =>
+      db.teams.createAlias('team_slots__team_id__teams__id');
 
   $$TeamsTableProcessedTableManager get teamId {
     final $_column = $_itemColumn<int>('team_id')!;
@@ -7075,7 +7082,7 @@ class $$TeamSlotsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$TeamSlotsTable, TeamSlot>(table),
                   $$TeamSlotsTableReferences(db, table, e),
                 ),
               )
@@ -7351,7 +7358,16 @@ class $$PendingSyncOpsTableTableManager
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PendingSyncOpsTable, PendingSyncOp>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PendingSyncOpsTable,
+                    PendingSyncOp
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7481,7 +7497,16 @@ class $$MetaTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => MetaCompanion.insert(key: key, value: value, rowid: rowid),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MetaTable, MetaData>(table),
+                  BaseReferences<_$AppDatabase, $MetaTable, MetaData>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7640,7 +7665,16 @@ class $$AppConfigsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$AppConfigsTable, AppConfig>(table),
+                  BaseReferences<_$AppDatabase, $AppConfigsTable, AppConfig>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7742,7 +7776,16 @@ class $$FavoritesTableTableManager
               ({Value<int> pokemonId = const Value.absent()}) =>
                   FavoritesCompanion.insert(pokemonId: pokemonId),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FavoritesTable, Favorite>(table),
+                  BaseReferences<_$AppDatabase, $FavoritesTable, Favorite>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8002,7 +8045,16 @@ class $$PokemonInstancesTableTableManager
                 updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PokemonInstancesTable, PokemonInstance>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PokemonInstancesTable,
+                    PokemonInstance
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
