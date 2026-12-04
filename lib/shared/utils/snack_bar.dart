@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Show a floating snackbar, clearing any queued snackbars first to avoid
 /// stacking. Pass [isError] to use the error colour scheme. A "Dismiss" action

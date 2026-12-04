@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poke_team_dex/features/types/providers/types_provider.dart';
 import 'package:poke_team_dex/services/pokeapi/models/type_entry.dart';

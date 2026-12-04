@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:poke_team_dex/database/app_database.dart';
@@ -142,7 +142,7 @@ void main() async {
   await FcmService.init();
 
   // Register background FCM handler (must be top-level, called before runApp).
-  if (FcmService.isSupported) {
+  if (FcmService.isReady) {
     FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
   }
 
@@ -248,7 +248,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       });
     }
 
-    if (FcmService.isSupported) {
+    if (FcmService.isReady) {
       // Foreground: app is open when message arrives.
       FirebaseMessaging.onMessage.listen((message) {
         if (message.data['type'] == 'app_update') {

@@ -254,6 +254,12 @@ Only pass `?form=` in navigation for **battle-meaningful variety forms** (`battl
 
 ---
 
+## Material imports
+
+Import `package:material_ui/material_ui.dart`, never `package:flutter/material.dart` (deprecated since Flutter 3.47; migrated in #431). The two libraries define **distinct types** with the same names, so a `ThemeData`/`ColorScheme` from one can't be passed where the other is expected. Before adding or upgrading a UI package, check whether it is built on `material_ui`; one still on `package:flutter/material.dart` that reads `Theme.of` etc. in widgets we use would need `MaterialUiCompatibilityBridge` (not needed today: `fl_chart` and `window_manager` lookups are in widgets the app doesn't use).
+
+---
+
 ## Flutter List Widget Rules
 
 ### Stateful list items must have identity keys
