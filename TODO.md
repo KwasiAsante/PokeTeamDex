@@ -206,6 +206,8 @@
 
 - [ ] **Web releases don't reach returning visitors** — `firebase.json` caches every `.js`/`.css`/`.wasm` for a year (`immutable`), but Flutter's file names never change and `flutter_bootstrap.js`'s `no-cache` rule is overridden by the later glob, so browsers keep the old app until a hard reload. Explore `no-cache` with the rule last, plus a per-build version on the `flutter_bootstrap.js` URL in `index.html` *(#437, investigation)*
 
+- [ ] **Team list fetches PokeAPI sprites before backend data loads** — `_SlotSprite` built its URL list while `resolvedPokemonProvider` was loading, so a hard-coded `raw.githubusercontent.com` PokeAPI URL was the only entry and every slot downloaded it before swapping to the backend icon. Wait for backend data and take every URL from `SpriteUrlsFull`; also removes the same client-built URL from `_SlotSpriteFormAware` and four detail-screen spots *(#453, PR #454)*
+
 ### Bug Fixes & Polish Applied
 
 - [x] **Gender form sprites missing in Link selection & team screen** — `InstancePickerSheet`'s slot tile and `_SlotSprite` on the teams list never checked `slot.gender`, so gender-diff species (Indeedee, Pyroar, Unfezant, …) always showed the male/default sprite; now prefers the backend's `homeFemale`/`iconFemale` fields when present, falling through to the regular sprite for the vast majority of female Pokémon with no visual difference (#273)
