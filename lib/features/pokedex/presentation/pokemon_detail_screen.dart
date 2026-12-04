@@ -2279,7 +2279,8 @@ class _OnTeamTile extends StatelessWidget {
               ?.copyWith(color: colorScheme.onSurfaceVariant),
         ),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push('/teams/${team.id}'),
+        // Open this slot's details, not the team's slot list.
+        onTap: () => context.push('/teams/${team.id}/config/${slot.slot}'),
       ),
     );
   }
