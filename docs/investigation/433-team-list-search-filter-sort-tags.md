@@ -152,7 +152,7 @@ The app has one user per account and a few hundred teams at most, so finer confl
 
 ### 3.4 Sort by team name: folder header vs caption
 
-You leaned towards a small header. The trade-offs:
+**Decided: caption.** Trade-offs considered:
 
 **Small header (group label above runs of teams):**
 - Pro: familiar, and it keeps folder context visible.
@@ -164,7 +164,7 @@ You leaned towards a small header. The trade-offs:
 - Pro: the same caption can show in search results under folder sort, where folders might otherwise be collapsed.
 - Con: adds a little text to each tile (it already has a format subtitle).
 
-**Recommendation:** use the caption in the flat name sort. Keep real section headers for the sorts that actually group (folder, format, tags). If you still want headers, the doable version is to show one only when the folder changes between consecutive teams. It would repeat often in practice.
+**Decision:** the flat name sort uses the caption. Real section headers stay for the sorts that actually group (folder, format, tags).
 
 ### 3.5 Tags UI
 
