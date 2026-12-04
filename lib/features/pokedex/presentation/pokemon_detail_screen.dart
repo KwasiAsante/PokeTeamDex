@@ -1688,16 +1688,34 @@ class _EvolutionArrow extends StatelessWidget {
   }
 }
 
-class _EvolutionNodeCard extends StatelessWidget {
+class _EvolutionNodeCard extends ConsumerWidget {
   final DisplayNode displayNode;
   const _EvolutionNodeCard({required this.displayNode});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final spriteUrl =
-        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${displayNode.displayId}.png';
+    // Sprite comes from the backend (#360, #453): the base species' resolved
+    // data, or the matching variety (regional forms have their own id).
+    final speciesId = displayNode.source.speciesId;
+    final isVariety = displayNode.displayId != speciesId;
+    final spriteAsync = isVariety
+        ? ref
+            .watch(pokemonVarietiesProvider((id: speciesId, gen: null)))
+            .whenData((vs) => vs
+                .where((v) => v.pokemonId == displayNode.displayId)
+                .firstOrNull
+                ?.spriteUrls
+                ?.gameFront)
+        : ref
+            .watch(resolvedPokemonProvider((id: speciesId, gen: null)))
+            .whenData((r) => r.spriteUrls.gameFront);
+    final spriteUrl = spriteAsync.asData?.value;
+    const loadingSprite = SizedBox(
+        width: 72,
+        height: 72,
+        child: Icon(Icons.catching_pokemon, color: Colors.grey));
     return GestureDetector(
       onTap: () {
         final formName = displayNode.formName;
@@ -1718,13 +1736,16 @@ class _EvolutionNodeCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CachedNetworkImage(
-              imageUrl: spriteUrl,
-              width: 72, height: 72,
-              placeholder: (_, _) => const SizedBox(width: 72, height: 72,
-                  child: Icon(Icons.catching_pokemon, color: Colors.grey)),
-              errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined),
-            ),
+            if (spriteAsync.isLoading && spriteUrl == null)
+              loadingSprite
+            else
+              FallbackNetworkImage(
+                urls: [?spriteUrl],
+                width: 72,
+                height: 72,
+                placeholder: (_) => loadingSprite,
+                errorWidget: (_) => const Icon(Icons.broken_image_outlined),
+              ),
             const SizedBox(height: 4),
             Text(displayNode.source.displayName,
                 textAlign: TextAlign.center,
@@ -1837,8 +1858,7 @@ class _FormCard extends ConsumerWidget {
             Row(
               children: [
                 PokemonSprite(
-                  defaultUrl: pokemon.officialArtworkUrl ??
-                      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.id}.png',
+                  defaultUrl: pokemon.officialArtworkUrl,
                   size: 80,
                 ),
                 const SizedBox(width: 12),
@@ -2589,7 +2609,7 @@ class _SlotPicker extends ConsumerWidget {
   }
 }
 
-class _SlotCard extends StatelessWidget {
+class _SlotCard extends ConsumerWidget {
   final int slotNum;
   final TeamSlot? occupied;
   final Color typeColor;
@@ -2602,10 +2622,23 @@ class _SlotCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final isOccupied = occupied != null;
+    // Sprite comes from the backend's resolved data (#360, #453).
+    final spriteUrls = isOccupied
+        ? ref
+            .watch(resolvedPokemonProvider((id: occupied!.pokemonId, gen: null)))
+            .asData
+            ?.value
+            .spriteUrls
+        : null;
+    final spriteUrl =
+        (occupied?.gender == 'female' ? spriteUrls?.gameFrontFemale : null) ??
+            spriteUrls?.gameFront;
+    final slotIcon = Icon(Icons.catching_pokemon,
+        size: 40, color: colorScheme.onSurfaceVariant);
 
     return GestureDetector(
       onTap: onTap,
@@ -2626,15 +2659,13 @@ class _SlotCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (isOccupied)
-              CachedNetworkImage(
-                imageUrl:
-                    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${occupied!.pokemonId}.png',
+              FallbackNetworkImage(
+                // Empty while loading: shows the slot icon, no request.
+                urls: [?spriteUrl],
                 width: 52,
                 height: 52,
-                placeholder: (_, _) => Icon(Icons.catching_pokemon,
-                    size: 40, color: colorScheme.onSurfaceVariant),
-                errorWidget: (_, _, _) => Icon(Icons.catching_pokemon,
-                    size: 40, color: colorScheme.onSurfaceVariant),
+                placeholder: (_) => slotIcon,
+                errorWidget: (_) => slotIcon,
               )
             else
               Icon(
@@ -2707,8 +2738,7 @@ class _AddToTeamTabState extends State<_AddToTeamTab> {
               child: Row(
                 children: [
                   PokemonSprite(
-                    defaultUrl: pokemon.officialArtworkUrl ??
-                        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.id}.png',
+                    defaultUrl: pokemon.officialArtworkUrl,
                     size: 80,
                   ),
                   const SizedBox(width: 16),

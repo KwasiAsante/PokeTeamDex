@@ -1384,11 +1384,10 @@ class _SlotSprite extends ConsumerWidget {
       );
     }
 
-    // Base slot: resolved provider only (keepAlive, always instant).
-    final resolved = ref
-        .watch(resolvedPokemonProvider((id: slot.pokemonId, gen: null)))
-        .asData
-        ?.value;
+    // Base slot: resolved provider only (keepAlive, instant once loaded).
+    final resolvedAsync =
+        ref.watch(resolvedPokemonProvider((id: slot.pokemonId, gen: null)));
+    final resolved = resolvedAsync.asData?.value;
 
     // Gender-diff species (Indeedee, Pyroar, Unfezant, …) have a dedicated
     // female icon — see CLAUDE.md "Female form URL pattern". Only species
@@ -1396,10 +1395,11 @@ class _SlotSprite extends ConsumerWidget {
     // populated by the backend; falls through to the regular sprite for the
     // vast majority of female Pokémon that look identical to males.
     final isFemale = slot.gender == 'female';
+    // No client-built URL as a last resort (#360, #453): it would be the only
+    // entry while the provider loads and get fetched before the real icon.
     final spriteFallback =
         (isFemale ? resolved?.spriteUrls.gameFrontFemale : null) ??
-            resolved?.spriteUrls.gameFront ??
-            'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${slot.pokemonId}.png';
+            resolved?.spriteUrls.gameFront;
 
     final placeholder = SizedBox(
       width: width,
@@ -1415,6 +1415,14 @@ class _SlotSprite extends ConsumerWidget {
         ),
       ),
     );
+
+    // Don't start any image request until the backend data is in (#453).
+    if (resolvedAsync.isLoading && resolved == null) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 2),
+        child: placeholder,
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(right: 2),
@@ -1434,7 +1442,7 @@ class _SlotSprite extends ConsumerWidget {
             female: isFemale ? resolved?.spriteUrls.iconFemale : null,
             male: resolved?.spriteUrls.icon,
           ),
-          spriteFallback,
+          ?spriteFallback,
         ],
         width: width,
         height: height,
@@ -1487,18 +1495,26 @@ class _SlotSpriteFormAware extends ConsumerWidget {
 
     // gen: null keeps the cache key stable across formats — icon URLs and
     // variety flags are the same regardless of gen.
-    final resolved = ref
-        .watch(resolvedPokemonProvider((id: slot.pokemonId, gen: null)))
-        .asData
-        ?.value;
-    final varietiesData = ref
-        .watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: null)))
-        .asData
-        ?.value;
-    final formsData = ref
-        .watch(pokemonFormsProvider((id: slot.pokemonId, gen: null)))
-        .asData
-        ?.value;
+    final resolvedAsync =
+        ref.watch(resolvedPokemonProvider((id: slot.pokemonId, gen: null)));
+    final varietiesAsync =
+        ref.watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: null)));
+    final formsAsync =
+        ref.watch(pokemonFormsProvider((id: slot.pokemonId, gen: null)));
+    final resolved = resolvedAsync.asData?.value;
+    final varietiesData = varietiesAsync.asData?.value;
+    final formsData = formsAsync.asData?.value;
+
+    // Wait for every source the active sprite can come from before starting
+    // an image request, so the base icon isn't fetched first and then
+    // swapped for the form's (#453). A failed provider stops the wait.
+    bool pending(AsyncValue<Object?> a) => a.isLoading && !a.hasValue;
+    if (pending(resolvedAsync) || pending(varietiesAsync) || pending(formsAsync)) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 2),
+        child: SizedBox(width: width, height: height),
+      );
+    }
 
     final cosmeticForms = resolved?.cosmeticForms ?? [];
     final slotMoves = [slot.move1, slot.move2, slot.move3, slot.move4];
@@ -1542,8 +1558,7 @@ class _SlotSpriteFormAware extends ConsumerWidget {
         ?? resolved?.spriteUrls;
 
     final iconUrl = activeSpriteSource?.icon;
-    final spriteFallback = activeSpriteSource?.gameFront
-        ?? 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${slot.pokemonId}.png';
+    final spriteFallback = activeSpriteSource?.gameFront;
 
     // Build image at a given scale — same URL so HTTP cache is shared.
     // Each icon URL expands to every PokeAPI icon folder (#327) — G-Max
@@ -1553,7 +1568,7 @@ class _SlotSpriteFormAware extends ConsumerWidget {
             // Shiny box icon of the active form first (#334).
             if (slot.isShiny) ?activeSpriteSource?.iconShiny,
             ...iconUrlCandidates(iconUrl),
-            spriteFallback,
+            ?spriteFallback,
           ],
           width: width * scale,
           height: height * scale,
