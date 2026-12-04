@@ -46,7 +46,9 @@ jobs:
         run: flutter pub get
 
       - name: Build web
-        run: flutter build web --release
+        # Content-hashed main.dart.<hash>.js and assets/ (cached immutable by
+        # firebase.json); everything else is revalidated (#449).
+        run: flutter build web --release --web-content-hash
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
