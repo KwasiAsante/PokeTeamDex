@@ -8,7 +8,6 @@ import 'package:poke_team_dex/services/update/update_info.dart';
 
 const _owner = 'KwasiAsante';
 const _repo = 'PokeTeamDex';
-const _webUrl = 'https://poketeamdex.web.app';
 
 class UpdateService {
   // The dedicated /releases/latest endpoint resolves "latest" server-side and
@@ -35,7 +34,6 @@ class UpdateService {
         apkUrl: _findAssetUrl(assets, '.apk'),
         msiUrl: _findAssetUrl(assets, '.msi'),
         exeUrl: _findAssetUrl(assets, '-Setup.exe'),
-        webUrl: _webUrl,
       );
     } catch (e) {
       debugPrint('Update check failed: $e');
@@ -88,7 +86,7 @@ class UpdateService {
 
 /// Returns the download URL for the current platform, or null if not applicable.
 String? platformDownloadUrl(UpdateInfo info) {
-  if (kIsWeb) return info.webUrl;
+  if (kIsWeb) return null; // web never offers updates (updateCheckProvider)
   if (Platform.isAndroid) return info.apkUrl;
   if (Platform.isWindows) return info.exeUrl ?? info.msiUrl;
   return info.releaseUrl;

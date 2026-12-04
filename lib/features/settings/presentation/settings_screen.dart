@@ -754,28 +754,31 @@ class _AppVersionTile extends ConsumerWidget {
                     )
                   : null,
             ),
-            const SizedBox(height: 4),
-            OutlinedButton.icon(
-              onPressed: updateAsync.isLoading
-                  ? null
-                  : () => ref.invalidate(updateCheckProvider),
-              icon: updateAsync.isLoading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(hasError
-                      ? Icons.error_outline
-                      : upToDate
-                          ? Icons.check_circle_outline
-                          : Icons.system_update_outlined),
-              label: Text(hasError
-                  ? 'Check failed — tap to retry'
-                  : upToDate
-                      ? 'You\'re up to date'
-                      : 'Check for updates'),
-            ),
+            // Web runs the latest deploy after a reload: nothing to check.
+            if (!kIsWeb) ...[
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                onPressed: updateAsync.isLoading
+                    ? null
+                    : () => ref.invalidate(updateCheckProvider),
+                icon: updateAsync.isLoading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(hasError
+                        ? Icons.error_outline
+                        : upToDate
+                            ? Icons.check_circle_outline
+                            : Icons.system_update_outlined),
+                label: Text(hasError
+                    ? 'Check failed — tap to retry'
+                    : upToDate
+                        ? 'You\'re up to date'
+                        : 'Check for updates'),
+              ),
+            ],
             if (hasUpdate) ...[
               const SizedBox(height: 8),
               _UpdateDownloadRow(info: updateAsync.asData!.value!),

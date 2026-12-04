@@ -5,7 +5,6 @@ class UpdateInfo {
     this.apkUrl,
     this.msiUrl,
     this.exeUrl,
-    this.webUrl,
   });
 
   final String version;
@@ -13,5 +12,4 @@ class UpdateInfo {
   final String? apkUrl;
   final String? msiUrl;
   final String? exeUrl;
-  final String? webUrl;
 }
