@@ -393,6 +393,8 @@
   - [ ] Backend: misc controller (/misc) *(#424)*
   - [ ] App: ribbons use /misc/ribbon *(#425)*
 
+- [ ] **Investigate TMs, HMs and TRs** — machine data (one machine per version group: its move and type), per-type disc sprites, and whether the backend item catalog needs a refactor (every TM/HM is `gen: 1` today, no move or machine data) *(#467)*
+
 ---
 
 ## Deferred / Post-release
