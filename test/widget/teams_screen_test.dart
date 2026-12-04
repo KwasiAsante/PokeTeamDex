@@ -210,4 +210,172 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
     });
   });
+
+  group('TeamsScreen search, filter and sort (#460)', () {
+    Future<AppDatabase> seed() async {
+      final db = openTestDatabase();
+      final now = DateTime.now();
+      final folderId = await db.into(db.teamFolders).insert(
+            TeamFoldersCompanion(
+              name: const Value('VGC Folder'),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+      await db.into(db.teams).insert(TeamsCompanion(
+            name: const Value('Trick Room'),
+            folderId: Value(folderId),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ));
+      await db.into(db.teams).insert(TeamsCompanion(
+            name: const Value('Rain Dance'),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ));
+      await db.into(db.teams).insert(TeamsCompanion(
+            name: const Value('Storage'),
+            isBox: const Value(true),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ));
+      return db;
+    }
+
+    Future<void> cleanUp(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+
+    testWidgets('no search bar on the empty "No teams yet" screen', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: openTestDatabase());
+      await tester.pumpAndSettle();
+
+      expect(find.text('No teams yet'), findsOneWidget);
+      expect(find.byType(SearchBar), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('default view shows drag handles and no reorder hint', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SearchBar), findsOneWidget);
+      expect(find.byIcon(Icons.drag_handle), findsWidgets);
+      expect(find.text('Clear filters to reorder'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('search narrows the list and turns reordering off', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(SearchBar), 'rain');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rain Dance'), findsOneWidget);
+      expect(find.text('Trick Room'), findsNothing);
+      expect(find.text('Storage'), findsNothing);
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      // Folder with no matching team is hidden.
+      expect(find.text('VGC Folder'), findsNothing);
+      expect(find.text('Clear filters to reorder'), findsOneWidget);
+      expect(find.byIcon(Icons.drag_handle), findsNothing);
+      expect(find.byIcon(Icons.drive_file_move_outline), findsNothing);
+      expect(
+        tester
+            .widgetList<IconButton>(find.byType(IconButton))
+            .where((b) => b.tooltip == 'Move to top'),
+        isEmpty,
+      );
+      await cleanUp(tester);
+    });
+
+    testWidgets('search matches a folder name and shows its teams', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(SearchBar), 'vgc');
+      await tester.pumpAndSettle();
+
+      expect(find.text('VGC Folder'), findsOneWidget);
+      expect(find.text('Trick Room'), findsOneWidget);
+      expect(find.text('Rain Dance'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('no match shows the empty state; Clear filters restores the list', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(SearchBar), 'zzz');
+      await tester.pumpAndSettle();
+      expect(find.text('No teams match'), findsOneWidget);
+
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No teams match'), findsNothing);
+      expect(find.text('Rain Dance'), findsOneWidget);
+      expect(find.text('Trick Room'), findsOneWidget);
+      // The search field was cleared too.
+      expect(find.text('zzz'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('kind filter shows only boxes', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Teams & boxes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Boxes only'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Storage'), findsOneWidget);
+      expect(find.text('Rain Dance'), findsNothing);
+      expect(find.text('Trick Room'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('folder filter "No folder" hides foldered teams', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilterChip, 'Folder'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'No folder'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10)); // dismiss the sheet
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rain Dance'), findsOneWidget);
+      expect(find.text('Storage'), findsOneWidget);
+      expect(find.text('Trick Room'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('team name sort is a flat list with folder captions', (tester) async {
+      await pumpTestApp(tester, const TeamsScreen(), db: await seed());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Folder order'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Team name'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      final rain = tester.getTopLeft(find.text('Rain Dance')).dy;
+      final storage = tester.getTopLeft(find.text('Storage')).dy;
+      final trick = tester.getTopLeft(find.text('Trick Room')).dy;
+      expect(rain < storage && storage < trick, isTrue);
+      // Folder header replaced by a caption on the team's tile.
+      expect(find.text('VGC Folder'), findsOneWidget);
+      expect(find.byIcon(Icons.folder_outlined), findsWidgets);
+      expect(find.byIcon(Icons.folder_open), findsNothing);
+      expect(find.text('Clear filters to reorder'), findsOneWidget);
+      await cleanUp(tester);
+    });
+  });
 }

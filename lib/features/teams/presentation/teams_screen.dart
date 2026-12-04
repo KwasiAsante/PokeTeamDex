@@ -10,6 +10,7 @@ import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/teams/presentation/format_picker_sheet.dart';
 import 'package:poke_team_dex/features/teams/presentation/ps_import_sheet.dart';
+import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
 import 'package:poke_team_dex/services/format/format_models.dart';
@@ -202,11 +203,89 @@ class TeamsScreen extends ConsumerWidget {
   }
 }
 
-// ── Teams list with folders (folder list is reorderable) ─────────────────────
+// ── Teams list ────────────────────────────────────────────────────────────────
+//
+// The default view (folder order, no search, no filter) is the reorderable
+// folder list. Any other view renders the sections from
+// [filteredTeamListProvider] with drag reordering turned off (#460).
 
 class _TeamsList extends ConsumerWidget {
   final List<TeamFolder> folders;
   const _TeamsList({required this.folders});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allTeamsAsync = ref.watch(allTeamsProvider);
+    final view = ref.watch(teamListViewProvider);
+
+    return allTeamsAsync.when(
+      loading: () => const LoadingState(),
+      error: (e, _) => ErrorState(error: e),
+      data: (allTeams) {
+        if (folders.isEmpty && allTeams.isEmpty) {
+          return const EmptyState(
+            icon: Icons.groups_outlined,
+            title: 'No teams yet',
+            subtitle:
+                'Tap "New Team" to create your first team, or use the folder icon to organise them.',
+          );
+        }
+
+        return Column(
+          children: [
+            const _TeamListSearchBar(),
+            _TeamListControls(folders: folders, teams: allTeams),
+            Expanded(
+              child: view.isDefault
+                  ? _DefaultTeamsList(folders: folders, allTeams: allTeams)
+                  : _FilteredTeamsList(folders: folders),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Pull-to-refresh wrapper plus the desktop "Sync now" bar, shared by both
+/// list modes.
+class _RefreshableScrollView extends ConsumerWidget {
+  final List<Widget> slivers;
+  const _RefreshableScrollView({required this.slivers});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authToken = ref.watch(authTokenProvider);
+    return RefreshIndicator(
+      onRefresh: () => ref.read(syncServiceProvider).run(token: authToken),
+      child: CustomScrollView(
+        // AlwaysScrollableScrollPhysics lets RefreshIndicator trigger
+        // even when the content is short; on desktop (no touch) the sync
+        // button in the AppBar is the primary refresh mechanism.
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          // Desktop refresh header — shown instead of pull gesture
+          if (!_isTouchPlatform())
+            SliverToBoxAdapter(
+              child: _DesktopRefreshBar(
+                onRefresh: () =>
+                    ref.read(syncServiceProvider).run(token: authToken),
+              ),
+            ),
+          ...slivers,
+          const SliverToBoxAdapter(child: SizedBox(height: 88)),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Default view (folder list is reorderable) ────────────────────────────────
+
+class _DefaultTeamsList extends ConsumerWidget {
+  final List<TeamFolder> folders;
+  final List<Team> allTeams;
+  const _DefaultTeamsList({required this.folders, required this.allTeams});
 
   Future<void> _moveFolderTo(WidgetRef ref, List<TeamFolder> folders, int from, int to) async {
     final reordered = [...folders];
@@ -236,127 +315,615 @@ class _TeamsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final allTeamsAsync = ref.watch(allTeamsProvider);
-    final authToken = ref.watch(authTokenProvider);
+    final ungrouped = allTeams.where((t) => t.folderId == null).toList();
 
-    return allTeamsAsync.when(
+    return _RefreshableScrollView(
+      slivers: [
+        // Reorderable folder list
+        if (folders.isNotEmpty)
+          SliverReorderableList(
+            itemCount: folders.length,
+            onReorderItem: (o, n) => _onReorderFolders(ref, folders, o, n),
+            itemBuilder: (_, i) => _FolderSection(
+              key: ValueKey(folders[i].id),
+              folder: folders[i],
+              index: i,
+              folderCount: folders.length,
+              onMove: (f, t) => _moveFolderTo(ref, folders, f, t),
+            ),
+          ),
+        // Ungrouped teams
+        if (ungrouped.isNotEmpty || folders.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: DragTarget<Team>(
+              onWillAcceptWithDetails: (d) => d.data.folderId != null,
+              onAcceptWithDetails: (d) =>
+                  moveTeamToFolder(ref, d.data.id, null),
+              builder: (context, candidates, _) {
+                final highlight = candidates.isNotEmpty;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  color: highlight
+                      ? Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest
+                          .withValues(alpha: 0.6)
+                      : null,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Row(
+                    children: [
+                      if (folders.isNotEmpty)
+                        const _SectionHeaderText('Ungrouped'),
+                      if (highlight) ...[
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.arrow_downward,
+                          size: 14,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Drop here to ungroup',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          if (ungrouped.isNotEmpty)
+            SliverReorderableList(
+              itemCount: ungrouped.length,
+              onReorderItem: (o, n) => _moveUngroupedTeamTo(ref, ungrouped, o, n),
+              itemBuilder: (_, i) => _TeamTile(
+                key: ValueKey(ungrouped[i].id),
+                team: ungrouped[i],
+                dragIndex: i,
+                teamCount: ungrouped.length,
+                onMove: (from, to) => _moveUngroupedTeamTo(ref, ungrouped, from, to),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+// ── Filtered / sorted view (no reordering) ───────────────────────────────────
+
+class _FilteredTeamsList extends ConsumerWidget {
+  final List<TeamFolder> folders;
+  const _FilteredTeamsList({required this.folders});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sectionsAsync = ref.watch(filteredTeamListProvider);
+    final view = ref.watch(teamListViewProvider);
+    final folderNames = {for (final f in folders) f.id: f.name};
+
+    return sectionsAsync.when(
       loading: () => const LoadingState(),
       error: (e, _) => ErrorState(error: e),
-      data: (allTeams) {
-        final ungrouped = allTeams.where((t) => t.folderId == null).toList();
-
-        if (folders.isEmpty && ungrouped.isEmpty) {
-          return const EmptyState(
-            icon: Icons.groups_outlined,
-            title: 'No teams yet',
-            subtitle:
-                'Tap "New Team" to create your first team, or use the folder icon to organise them.',
+      data: (sections) {
+        if (sections.isEmpty) {
+          return EmptyState(
+            icon: Icons.search_off,
+            title: 'No teams match',
+            subtitle: 'Try a different search or clear the filters.',
+            action: FilledButton.tonalIcon(
+              onPressed: () => ref.read(teamListViewProvider.notifier).reset(),
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: const Text('Clear filters'),
+            ),
           );
         }
 
-        return RefreshIndicator(
-          onRefresh: () => ref.read(syncServiceProvider).run(token: authToken),
-          child: CustomScrollView(
-          // AlwaysScrollableScrollPhysics lets RefreshIndicator trigger
-          // even when the content is short; on desktop (no touch) the sync
-          // button in the AppBar is the primary refresh mechanism.
-          physics: const AlwaysScrollableScrollPhysics(),
+        final hasFolderSections = sections.any((s) => s.folder != null);
+        final showCaption = view.sort.isFlat;
+
+        Widget tile(Team t) => _TeamTile(
+              key: ValueKey(t.id),
+              team: t,
+              allowDrag: false,
+              folderCaption: showCaption ? folderNames[t.folderId] : null,
+            );
+
+        return _RefreshableScrollView(
           slivers: [
-            // Desktop refresh header — shown instead of pull gesture
-            if (!_isTouchPlatform())
-              SliverToBoxAdapter(
-                child: _DesktopRefreshBar(
-                  onRefresh: () => ref.read(syncServiceProvider).run(token: authToken),
-                ),
-              ),
-            // Reorderable folder list
-            if (folders.isNotEmpty)
-              SliverReorderableList(
-                itemCount: folders.length,
-                onReorderItem: (o, n) => _onReorderFolders(ref, folders, o, n),
-                itemBuilder: (_, i) => _FolderSection(
-                  key: ValueKey(folders[i].id),
-                  folder: folders[i],
-                  index: i,
-                  folderCount: folders.length,
-                  onMove: (f, t) => _moveFolderTo(ref, folders, f, t),
-                ),
-              ),
-            // Ungrouped teams
-            if (ungrouped.isNotEmpty || folders.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: DragTarget<Team>(
-                  onWillAcceptWithDetails: (d) => d.data.folderId != null,
-                  onAcceptWithDetails: (d) =>
-                      moveTeamToFolder(ref, d.data.id, null),
-                  builder: (context, candidates, _) {
-                    final highlight = candidates.isNotEmpty;
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      color: highlight
-                          ? Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest
-                              .withValues(alpha: 0.6)
-                          : null,
+            for (final section in sections)
+              if (section.folder != null)
+                SliverToBoxAdapter(
+                  child: _FolderSection.filtered(
+                    key: ValueKey(section.folder!.id),
+                    folder: section.folder!,
+                    teams: section.teams,
+                  ),
+                )
+              else ...[
+                if (section.title != null ||
+                    (section.isUngrouped && hasFolderSections))
+                  SliverToBoxAdapter(
+                    child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                       child: Row(
                         children: [
-                          if (folders.isNotEmpty)
-                            Text(
-                              'Ungrouped',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          if (highlight) ...[
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.arrow_downward,
-                              size: 14,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Drop here to ungroup',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                  ),
-                            ),
-                          ],
+                          _SectionHeaderText(section.title ?? 'Ungrouped'),
+                          const SizedBox(width: 6),
+                          _SectionHeaderText('· ${section.teams.length}'),
                         ],
                       ),
-                    );
-                  },
-                ),
-              ),
-              if (ungrouped.isNotEmpty)
-                SliverReorderableList(
-                  itemCount: ungrouped.length,
-                  onReorderItem: (o, n) => _moveUngroupedTeamTo(ref, ungrouped, o, n),
-                  itemBuilder: (_, i) => _TeamTile(
-                    key: ValueKey(ungrouped[i].id),
-                    team: ungrouped[i],
-                    dragIndex: i,
-                    teamCount: ungrouped.length,
-                    onMove: (from, to) => _moveUngroupedTeamTo(ref, ungrouped, from, to),
+                    ),
                   ),
+                SliverList.builder(
+                  itemCount: section.teams.length,
+                  itemBuilder: (_, i) => tile(section.teams[i]),
                 ),
-            ],
-            const SliverToBoxAdapter(child: SizedBox(height: 88)),
+              ],
           ],
-        ),
         );
       },
+    );
+  }
+}
+
+class _SectionHeaderText extends StatelessWidget {
+  final String text;
+  const _SectionHeaderText(this.text);
+
+  @override
+  Widget build(BuildContext context) => Text(
+        text,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+      );
+}
+
+// ── Search bar ────────────────────────────────────────────────────────────────
+
+class _TeamListSearchBar extends ConsumerStatefulWidget {
+  const _TeamListSearchBar();
+
+  @override
+  ConsumerState<_TeamListSearchBar> createState() => _TeamListSearchBarState();
+}
+
+class _TeamListSearchBarState extends ConsumerState<_TeamListSearchBar> {
+  late final TextEditingController _controller =
+      TextEditingController(text: ref.read(teamListViewProvider).query);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep the field in step when the query is cleared elsewhere (the
+    // "Clear" chip or the empty state's "Clear filters" button).
+    ref.listen(teamListViewProvider.select((v) => v.query), (_, query) {
+      if (_controller.text != query) _controller.text = query;
+    });
+    final hasQuery =
+        ref.watch(teamListViewProvider.select((v) => v.query.isNotEmpty));
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+      child: SearchBar(
+        controller: _controller,
+        hintText: 'Search teams and folders',
+        leading: const Icon(Icons.search),
+        onChanged: (v) =>
+            ref.read(teamListViewProvider.notifier).setQuery(v),
+        trailing: [
+          if (hasQuery)
+            IconButton(
+              tooltip: 'Clear search',
+              icon: const Icon(Icons.clear),
+              onPressed: () {
+                _controller.clear();
+                ref.read(teamListViewProvider.notifier).setQuery('');
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Filter / sort chips ───────────────────────────────────────────────────────
+
+String _sortLabel(TeamListSort sort) => switch (sort) {
+      TeamListSort.folder => 'Folder order',
+      TeamListSort.folderName => 'Folder name',
+      TeamListSort.name => 'Team name',
+      TeamListSort.format => 'Format',
+      TeamListSort.updated => 'Last updated',
+    };
+
+/// Labels for the (ascending, descending) directions of [sort].
+(String, String) _directionLabels(TeamListSort sort) => switch (sort) {
+      TeamListSort.folder => ('Manual', 'Reversed'),
+      TeamListSort.updated => ('Oldest first', 'Newest first'),
+      _ => ('A → Z', 'Z → A'),
+    };
+
+class _TeamListControls extends ConsumerWidget {
+  final List<TeamFolder> folders;
+  final List<Team> teams;
+  const _TeamListControls({required this.folders, required this.teams});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(teamListViewProvider);
+    final notifier = ref.read(teamListViewProvider.notifier);
+    ref.watch(allFormatsProvider);
+    final formats = ref.watch(formatServiceProvider);
+    String formatName(String id) => formats.formatById(id)?.name ?? id;
+
+    // ── Folder chip ──
+    final folderOptions = <_Option<int?>>[
+      const _Option(null, 'No folder', Icons.inbox_outlined),
+      for (final f in folders) _Option(f.id, f.name, Icons.folder_outlined),
+    ];
+    final folderLabel = switch (view.folderIds.length) {
+      0 => 'Folder',
+      1 => folderOptions
+              .where((o) => o.value == view.folderIds.first)
+              .firstOrNull
+              ?.label ??
+          'Folder',
+      final n => '$n folders',
+    };
+
+    // ── Format chip: only formats that some team uses ──
+    final usedFormatIds = teams.map((t) => t.formatLabel).toSet();
+    final formatOptions = <_Option<String?>>[
+      ...(usedFormatIds.whereType<String>().toList()
+            ..sort((a, b) => formatName(a)
+                .toLowerCase()
+                .compareTo(formatName(b).toLowerCase())))
+          .map((id) => _Option<String?>(id, formatName(id), null)),
+      if (usedFormatIds.contains(null))
+        const _Option<String?>(null, kNoFormatLabel, null),
+    ];
+    final formatLabel = switch (view.formatIds.length) {
+      0 => 'Format',
+      1 => view.formatIds.first == null
+          ? kNoFormatLabel
+          : formatName(view.formatIds.first!),
+      final n => '$n formats',
+    };
+
+    final kindLabel = switch (view.kind) {
+      TeamKindFilter.all => 'Teams & boxes',
+      TeamKindFilter.teams => 'Teams only',
+      TeamKindFilter.boxes => 'Boxes only',
+    };
+
+    final (ascLabel, descLabel) = _directionLabels(view.sort);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            children: [
+              FilterChip(
+                avatar: const Icon(Icons.sort, size: 16),
+                label: Text(
+                    '${_sortLabel(view.sort)} · ${view.ascending ? ascLabel : descLabel}'),
+                selected: view.sort != TeamListSort.folder || !view.ascending,
+                onSelected: (_) => _showSortSheet(context),
+              ),
+              if (folders.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                FilterChip(
+                  avatar: const Icon(Icons.folder_outlined, size: 16),
+                  label: Text(folderLabel),
+                  selected: view.folderIds.isNotEmpty,
+                  onSelected: (_) => _showMultiSelect<int?>(
+                    context,
+                    title: 'Filter by folder',
+                    options: folderOptions,
+                    selected: view.folderIds,
+                    onChanged: notifier.setFolderIds,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 6),
+              FilterChip(
+                avatar: const Icon(Icons.tune_outlined, size: 16),
+                label: Text(formatLabel),
+                selected: view.formatIds.isNotEmpty,
+                onSelected: (_) => _showMultiSelect<String?>(
+                  context,
+                  title: 'Filter by format',
+                  options: formatOptions,
+                  selected: view.formatIds,
+                  onChanged: notifier.setFormatIds,
+                ),
+              ),
+              const SizedBox(width: 6),
+              FilterChip(
+                avatar: Icon(
+                  view.kind == TeamKindFilter.boxes
+                      ? Icons.inventory_2_outlined
+                      : Icons.groups_outlined,
+                  size: 16,
+                ),
+                label: Text(kindLabel),
+                selected: view.kind != TeamKindFilter.all,
+                onSelected: (_) => _showKindSheet(context),
+              ),
+              if (!view.isDefault) ...[
+                const SizedBox(width: 6),
+                ActionChip(
+                  avatar: const Icon(Icons.close, size: 16),
+                  label: const Text('Clear'),
+                  onPressed: notifier.reset,
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (!view.isDefault)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text(
+              'Clear filters to reorder',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _showSortSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _SortSheet(),
+    );
+  }
+
+  void _showKindSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => Consumer(
+        builder: (context, ref, _) {
+          final kind = ref.watch(teamListViewProvider.select((v) => v.kind));
+          final colorScheme = Theme.of(context).colorScheme;
+          Widget option(TeamKindFilter value, String label, IconData icon) =>
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                trailing: kind == value
+                    ? Icon(Icons.check, color: colorScheme.primary)
+                    : null,
+                onTap: () {
+                  ref.read(teamListViewProvider.notifier).setKind(value);
+                  Navigator.pop(sheetContext);
+                },
+              );
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _SheetTitle('Show'),
+                option(TeamKindFilter.all, 'Teams & boxes', Icons.apps),
+                option(TeamKindFilter.teams, 'Teams only', Icons.groups_outlined),
+                option(TeamKindFilter.boxes, 'Boxes only',
+                    Icons.inventory_2_outlined),
+                const SizedBox(height: 8),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showMultiSelect<T>(
+    BuildContext context, {
+    required String title,
+    required List<_Option<T>> options,
+    required Set<T> selected,
+    required void Function(Set<T>) onChanged,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _MultiSelectSheet<T>(
+        title: title,
+        options: options,
+        initial: selected,
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+class _Option<T> {
+  final T value;
+  final String label;
+  final IconData? icon;
+  const _Option(this.value, this.label, this.icon);
+}
+
+class _SheetTitle extends StatelessWidget {
+  final String text;
+  final Widget? trailing;
+  const _SheetTitle(this.text, {this.trailing});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      );
+}
+
+/// Sort field + direction. Reads the view live so the sheet updates as the
+/// user taps.
+class _SortSheet extends ConsumerWidget {
+  const _SortSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(teamListViewProvider);
+    final notifier = ref.read(teamListViewProvider.notifier);
+    final colorScheme = Theme.of(context).colorScheme;
+    final (ascLabel, descLabel) = _directionLabels(view.sort);
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SheetTitle('Sort by'),
+              for (final sort in TeamListSort.values)
+                ListTile(
+                  title: Text(_sortLabel(sort)),
+                  trailing: view.sort == sort
+                      ? Icon(Icons.check, color: colorScheme.primary)
+                      : null,
+                  onTap: () {
+                    if (view.sort != sort) notifier.setSort(sort);
+                  },
+                ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment(
+                      value: true,
+                      icon: const Icon(Icons.arrow_upward),
+                      label: Text(ascLabel),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      icon: const Icon(Icons.arrow_downward),
+                      label: Text(descLabel),
+                    ),
+                  ],
+                  selected: {view.ascending},
+                  onSelectionChanged: (s) => notifier.setAscending(s.first),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Multi-select filter sheet. Applies each toggle immediately so the list
+/// behind it updates live; an empty selection means "all".
+class _MultiSelectSheet<T> extends StatefulWidget {
+  final String title;
+  final List<_Option<T>> options;
+  final Set<T> initial;
+  final void Function(Set<T>) onChanged;
+
+  const _MultiSelectSheet({
+    super.key,
+    required this.title,
+    required this.options,
+    required this.initial,
+    required this.onChanged,
+  });
+
+  @override
+  State<_MultiSelectSheet<T>> createState() => _MultiSelectSheetState<T>();
+}
+
+class _MultiSelectSheetState<T> extends State<_MultiSelectSheet<T>> {
+  late Set<T> _selected = {...widget.initial};
+
+  void _update(Set<T> next) {
+    setState(() => _selected = next);
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _SheetTitle(
+              widget.title,
+              trailing: TextButton(
+                onPressed: _selected.isEmpty ? null : () => _update({}),
+                child: const Text('Clear'),
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: widget.options.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Nothing to filter by yet.'),
+                    )
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final o in widget.options)
+                          CheckboxListTile(
+                            value: _selected.contains(o.value),
+                            secondary: o.icon == null ? null : Icon(o.icon),
+                            title: Text(o.label),
+                            onChanged: (checked) => _update(checked == true
+                                ? {..._selected, o.value}
+                                : ({..._selected}..remove(o.value))),
+                          ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -367,15 +934,29 @@ class _FolderSection extends ConsumerStatefulWidget {
   final TeamFolder folder;
   final int index; // position in the reorderable folder list
   final int folderCount;
-  final Future<void> Function(int from, int to) onMove;
+  final Future<void> Function(int from, int to)? onMove;
+
+  /// Pre-filtered teams for a non-default view. When set, the section isn't
+  /// reorderable: no drag handles, move buttons or drop target (#460).
+  final List<Team>? teams;
 
   const _FolderSection({
     required super.key,
     required this.folder,
     required this.index,
     required this.folderCount,
-    required this.onMove,
-  });
+    required Future<void> Function(int from, int to) this.onMove,
+  }) : teams = null;
+
+  const _FolderSection.filtered({
+    required super.key,
+    required this.folder,
+    required List<Team> this.teams,
+  })  : index = 0,
+        folderCount = 0,
+        onMove = null;
+
+  bool get reorderable => teams == null;
 
   @override
   ConsumerState<_FolderSection> createState() => _FolderSectionState();
@@ -409,13 +990,21 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isWide = MediaQuery.of(context).size.width >= 600;
-    final teamsAsync = ref.watch(teamsByFolderProvider(widget.folder.id));
+    final reorderable = widget.reorderable;
+    final teamsAsync = widget.teams != null
+        ? AsyncValue.data(widget.teams!)
+        : ref.watch(teamsByFolderProvider(widget.folder.id));
+    final folderIcon = Icon(
+      _expanded ? Icons.folder_open : Icons.folder,
+      color: colorScheme.primary,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DragTarget<Team>(
-          onWillAcceptWithDetails: (d) => d.data.folderId != widget.folder.id,
+          onWillAcceptWithDetails: (d) =>
+              reorderable && d.data.folderId != widget.folder.id,
           onAcceptWithDetails: (d) =>
               moveTeamToFolder(ref, d.data.id, widget.folder.id),
           builder: (context, candidates, _) {
@@ -426,15 +1015,12 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                   ? colorScheme.primaryContainer.withValues(alpha: 0.4)
                   : null,
               child: ListTile(
-                leading: ReorderableDragStartListener(
-                  index: widget.index,
-                  child: Icon(
-                    _expanded ? Icons.folder_open : Icons.folder,
-                    color: highlight
-                        ? colorScheme.primary
-                        : colorScheme.primary,
-                  ),
-                ),
+                leading: reorderable
+                    ? ReorderableDragStartListener(
+                        index: widget.index,
+                        child: folderIcon,
+                      )
+                    : folderIcon,
                 title: Text(
                   widget.folder.name,
                   overflow: TextOverflow.ellipsis,
@@ -446,14 +1032,14 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (isWide) ...[
+              if (isWide && reorderable) ...[
                 IconButton(
                   icon: const Icon(Icons.vertical_align_top),
                   iconSize: 16,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: 'Move to top',
-                  onPressed: widget.index > 0 ? () => widget.onMove(widget.index, 0) : null,
+                  onPressed: widget.index > 0 ? () => widget.onMove!(widget.index, 0) : null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.arrow_upward),
@@ -461,7 +1047,7 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: 'Move up',
-                  onPressed: widget.index > 0 ? () => widget.onMove(widget.index, widget.index - 1) : null,
+                  onPressed: widget.index > 0 ? () => widget.onMove!(widget.index, widget.index - 1) : null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.arrow_downward),
@@ -469,7 +1055,7 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: 'Move down',
-                  onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove(widget.index, widget.index + 1) : null,
+                  onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove!(widget.index, widget.index + 1) : null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.vertical_align_bottom),
@@ -477,7 +1063,7 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: 'Move to bottom',
-                  onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove(widget.index, widget.folderCount - 1) : null,
+                  onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove!(widget.index, widget.folderCount - 1) : null,
                 ),
               ],
               IconButton(
@@ -487,20 +1073,21 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
               ),
               PopupMenuButton<String>(
                 onSelected: (v) {
-                  if (v == 'move_top') {
-                    widget.onMove(widget.index, 0);
-                  } else if (v == 'move_up') {
-                    widget.onMove(widget.index, widget.index - 1);
-                  } else if (v == 'move_down') {
-                    widget.onMove(widget.index, widget.index + 1);
-                  } else if (v == 'move_bottom') {
-                    widget.onMove(widget.index, widget.folderCount - 1);
+                  final onMove = widget.onMove;
+                  if (onMove != null && v == 'move_top') {
+                    onMove(widget.index, 0);
+                  } else if (onMove != null && v == 'move_up') {
+                    onMove(widget.index, widget.index - 1);
+                  } else if (onMove != null && v == 'move_down') {
+                    onMove(widget.index, widget.index + 1);
+                  } else if (onMove != null && v == 'move_bottom') {
+                    onMove(widget.index, widget.folderCount - 1);
                   } else {
                     _onFolderAction(context, v);
                   }
                 },
                 itemBuilder: (_) => [
-                  if (!isWide) ...[
+                  if (!isWide && reorderable) ...[
                     PopupMenuItem(
                       value: 'move_top',
                       enabled: widget.index > 0,
@@ -565,6 +1152,17 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                             color: colorScheme.onSurfaceVariant,
                           ),
                     ),
+                  )
+                : !reorderable
+                ? Column(
+                    children: [
+                      for (final t in teams)
+                        _TeamTile(
+                          key: ValueKey(t.id),
+                          team: t,
+                          allowDrag: false,
+                        ),
+                    ],
                   )
                 : ReorderableListView.builder(
                     shrinkWrap: true,
@@ -777,12 +1375,20 @@ class _TeamTile extends ConsumerWidget {
   final int? teamCount;
   final Future<void> Function(int from, int to)? onMove;
 
+  /// False outside the default view: hides the cross-folder drag handle.
+  final bool allowDrag;
+
+  /// Folder name shown under the team in flat sorts (name, last updated).
+  final String? folderCaption;
+
   const _TeamTile({
     super.key,
     required this.team,
     this.dragIndex,
     this.teamCount,
     this.onMove,
+    this.allowDrag = true,
+    this.folderCaption,
   });
 
   @override
@@ -870,6 +1476,24 @@ class _TeamTile extends ConsumerWidget {
                 fontSize: 11,
               ),
             ),
+          if (folderCaption != null)
+            Row(
+              children: [
+                Icon(Icons.folder_outlined,
+                    size: 12, color: colorScheme.onSurfaceVariant),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    folderCaption!,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       trailing: Row(
@@ -918,7 +1542,9 @@ class _TeamTile extends ConsumerWidget {
               ),
             ),
           // Cross-folder drag handle — separate from the intra-folder handle
-          // above so they don't compete for the same gesture.
+          // above so they don't compete for the same gesture. Hidden outside
+          // the default view, where there are no drop targets (#460).
+          if (allowDrag)
           Draggable<Team>(
             data: team,
             feedback: Material(

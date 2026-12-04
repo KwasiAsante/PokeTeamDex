@@ -1,0 +1,217 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:poke_team_dex/database/app_database.dart';
+import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
+
+final _t0 = DateTime(2026, 1, 1);
+
+TeamFolder _folder(int id, String name, int sortOrder) => TeamFolder(
+      id: id,
+      name: name,
+      sortOrder: sortOrder,
+      isDeleted: false,
+      syncStatus: 'synced',
+      createdAt: _t0,
+      updatedAt: _t0,
+    );
+
+Team _team(
+  int id,
+  String name, {
+  int? folderId,
+  String? format,
+  bool isBox = false,
+  int sortOrder = 0,
+  int updatedDay = 1,
+}) =>
+    Team(
+      id: id,
+      name: name,
+      folderId: folderId,
+      formatLabel: format,
+      isBox: isBox,
+      sortOrder: sortOrder,
+      isDeleted: false,
+      syncStatus: 'synced',
+      createdAt: _t0,
+      updatedAt: DateTime(2026, 1, updatedDay),
+    );
+
+String _formatName(String id) =>
+    const {'gen9vgc': 'VGC 2026', 'gen9ou': 'OU'}[id] ?? id;
+
+void main() {
+  // Folders: "Zeta" first in manual order, "Alpha" second.
+  final folders = [_folder(1, 'Zeta', 0), _folder(2, 'Alpha', 1)];
+  final teams = [
+    _team(10, 'Rain', folderId: 1, format: 'gen9vgc', sortOrder: 1, updatedDay: 3),
+    _team(11, 'Sun', folderId: 1, format: 'gen9ou', sortOrder: 0, updatedDay: 5),
+    _team(12, 'Box One', folderId: 2, isBox: true, updatedDay: 2),
+    _team(13, 'charge', format: 'gen9vgc', sortOrder: 0, updatedDay: 4),
+    _team(14, 'Bulky', sortOrder: 1, updatedDay: 1),
+  ];
+
+  List<TeamListSection> build(TeamListView view, {List<Team>? t}) =>
+      buildTeamListSections(
+        folders: folders,
+        teams: t ?? teams,
+        view: view,
+        formatName: _formatName,
+      );
+
+  List<String> names(TeamListSection s) => s.teams.map((t) => t.name).toList();
+
+  group('TeamListView', () {
+    test('default view is default and not narrowed', () {
+      const v = TeamListView();
+      expect(v.isDefault, isTrue);
+      expect(v.isNarrowed, isFalse);
+    });
+
+    test('a query, filter, other sort or descending leaves the default view', () {
+      expect(const TeamListView(query: 'x').isDefault, isFalse);
+      expect(const TeamListView(query: '   ').isDefault, isTrue);
+      expect(const TeamListView(folderIds: {null}).isDefault, isFalse);
+      expect(const TeamListView(formatIds: {'ou'}).isDefault, isFalse);
+      expect(const TeamListView(kind: TeamKindFilter.boxes).isDefault, isFalse);
+      expect(const TeamListView(sort: TeamListSort.name).isDefault, isFalse);
+      expect(const TeamListView(ascending: false).isDefault, isFalse);
+    });
+  });
+
+  group('TeamListViewNotifier', () {
+    test('picking a new sort resets direction; picking it again flips it', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final n = container.read(teamListViewProvider.notifier);
+
+      n.setSort(TeamListSort.updated);
+      expect(container.read(teamListViewProvider).ascending, isFalse,
+          reason: 'last updated starts newest first');
+
+      n.setSort(TeamListSort.name);
+      expect(container.read(teamListViewProvider).ascending, isTrue);
+
+      n.setSort(TeamListSort.name);
+      expect(container.read(teamListViewProvider).ascending, isFalse);
+
+      n.setQuery('rain');
+      n.reset();
+      expect(container.read(teamListViewProvider).isDefault, isTrue);
+      expect(container.read(teamListViewProvider).query, '');
+    });
+  });
+
+  group('buildTeamListSections', () {
+    test('folder sort: folders in manual order, teams by sortOrder, ungrouped last', () {
+      final s = build(const TeamListView());
+      expect(s.map((x) => x.folder?.name), ['Zeta', 'Alpha', null]);
+      expect(names(s[0]), ['Sun', 'Rain']);
+      expect(s.last.isUngrouped, isTrue);
+      expect(names(s.last), ['charge', 'Bulky']);
+    });
+
+    test('folder sort descending reverses folders, keeps ungrouped last', () {
+      final s = build(const TeamListView(ascending: false));
+      expect(s.map((x) => x.folder?.name), ['Alpha', 'Zeta', null]);
+    });
+
+    test('folder name sort orders folders A→Z', () {
+      final s = build(const TeamListView(sort: TeamListSort.folderName));
+      expect(s.map((x) => x.folder?.name), ['Alpha', 'Zeta', null]);
+    });
+
+    test('empty folders show without filters and hide with a search', () {
+      final onlyUngrouped = [_team(20, 'Solo')];
+      expect(build(const TeamListView(), t: onlyUngrouped).length, 3);
+      final searched =
+          build(const TeamListView(query: 'solo'), t: onlyUngrouped);
+      expect(searched.length, 1);
+      expect(searched.single.isUngrouped, isTrue);
+    });
+
+    test('search matches team names case-insensitively', () {
+      final s = build(const TeamListView(query: 'RAI'));
+      expect(s.length, 1);
+      expect(s.single.folder?.name, 'Zeta');
+      expect(names(s.single), ['Rain']);
+    });
+
+    test('search matches folder names and shows every team inside', () {
+      final s = build(const TeamListView(query: 'alp'));
+      expect(s.length, 1);
+      expect(names(s.single), ['Box One']);
+    });
+
+    test('folder filter with "No folder" shows only ungrouped teams', () {
+      final s = build(const TeamListView(folderIds: {null}));
+      expect(s.length, 1);
+      expect(s.single.isUngrouped, isTrue);
+    });
+
+    test('folder filter combines a folder with "No folder"', () {
+      final s = build(const TeamListView(folderIds: {2, null}));
+      expect(s.map((x) => x.folder?.name), ['Alpha', null]);
+    });
+
+    test('format filter, including "No format"', () {
+      final vgc = build(const TeamListView(formatIds: {'gen9vgc'}));
+      expect(vgc.expand((x) => x.teams).map((t) => t.name),
+          containsAll(['Rain', 'charge']));
+      expect(vgc.expand((x) => x.teams).length, 2);
+
+      final none = build(const TeamListView(formatIds: {null}));
+      expect(none.expand((x) => x.teams).map((t) => t.name).toSet(),
+          {'Box One', 'Bulky'});
+    });
+
+    test('kind filter', () {
+      final boxes = build(const TeamListView(kind: TeamKindFilter.boxes));
+      expect(boxes.expand((x) => x.teams).map((t) => t.name), ['Box One']);
+      final teamsOnly = build(const TeamListView(kind: TeamKindFilter.teams));
+      expect(teamsOnly.expand((x) => x.teams).length, 4);
+    });
+
+    test('name sort is one flat case-insensitive list, both directions', () {
+      final asc = build(const TeamListView(sort: TeamListSort.name));
+      expect(asc.length, 1);
+      expect(asc.single.folder, isNull);
+      expect(asc.single.title, isNull);
+      expect(names(asc.single), ['Box One', 'Bulky', 'charge', 'Rain', 'Sun']);
+
+      final desc = build(
+          const TeamListView(sort: TeamListSort.name, ascending: false));
+      expect(names(desc.single), ['Sun', 'Rain', 'charge', 'Bulky', 'Box One']);
+    });
+
+    test('updated sort, newest first when descending', () {
+      final s = build(
+          const TeamListView(sort: TeamListSort.updated, ascending: false));
+      expect(names(s.single), ['Sun', 'charge', 'Rain', 'Box One', 'Bulky']);
+    });
+
+    test('format sort groups by display name, "No format" last', () {
+      final s = build(const TeamListView(sort: TeamListSort.format));
+      expect(s.map((x) => x.title), ['OU', 'VGC 2026', kNoFormatLabel]);
+      expect(names(s[1]), ['charge', 'Rain']);
+      expect(names(s[2]), ['Box One', 'Bulky']);
+
+      final desc = build(
+          const TeamListView(sort: TeamListSort.format, ascending: false));
+      expect(desc.map((x) => x.title), ['VGC 2026', 'OU', kNoFormatLabel]);
+    });
+
+    test('no match gives no sections', () {
+      expect(build(const TeamListView(query: 'zzz')), isEmpty);
+      expect(
+          build(const TeamListView(sort: TeamListSort.name, query: 'zzz')),
+          isEmpty);
+    });
+
+    test('a team pointing at a missing folder counts as ungrouped', () {
+      final s = build(const TeamListView(folderIds: {null}),
+          t: [_team(30, 'Orphan', folderId: 99)]);
+      expect(names(s.single), ['Orphan']);
+    });
+  });
+}
