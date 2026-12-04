@@ -321,6 +321,8 @@
 
 ## Investigations
 
+- [ ] **Team list: search, filter, sort and tags** — search teams; filter by folder / no folder / format / tags; sort by folder, team name, format, tags (asc/desc); synced tags on teams and folders; optional "remember view" setting *(#433)*
+
 - [x] **GMax moves shown under wrong base moves** — `resolveMaxMove()` returns the G-Max move for any non-status base move instead of only moves matching the G-Max move's type *(#248)*
   - [x] Extend `kGMaxMovesBySpecies` with move type data *(#259)*
   - [x] Update `gmaxMoveForSpecies()` return type to record *(#260)*
