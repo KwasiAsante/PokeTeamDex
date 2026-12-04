@@ -163,7 +163,7 @@ def indexed(settings) -> Settings:
     _publish(settings, "pokeapi-data", names, "r1")
     store = _publish(settings, "pokeapi", {EMERALD: apng()}, "r1")
     conn = connect(index_path(settings.data_dir))
-    conn.execute("INSERT INTO pref_pin VALUES ('charizard', 'game_front', 3, 'pokeapi', ?, '')", (EMERALD,))
+    conn.execute("INSERT INTO pref_pin (pokemon_key, field, gen, source_id, path, note) VALUES ('charizard', 'game_front', 3, 'pokeapi', ?, '')", (EMERALD,))
     conn.commit()
     conn.close()
     derive_webp(store, "r1", None, log=_quiet)

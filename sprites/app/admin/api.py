@@ -479,14 +479,18 @@ def put_file_keys(request: Request, source: FileSource, path: FilePath,
     if asset_id is None and keys:
         raise HTTPException(422, f"{source}/{path} is not in the index")
     old = [r[0] for r in conn.execute(
-        "SELECT pokemon_key FROM manual_key WHERE source_id = ? AND path = ?", (source, path))]
+        "SELECT pokemon_key FROM manual_key WHERE source_id = ? AND path = ? AND domain = 'pokemon'",
+        (source, path))]
     conn.execute("BEGIN IMMEDIATE")
     try:
-        conn.execute("DELETE FROM manual_key WHERE source_id = ? AND path = ?", (source, path))
-        conn.executemany("INSERT INTO manual_key VALUES (?, ?, ?)", [(source, path, k) for k in keys])
+        conn.execute("DELETE FROM manual_key WHERE source_id = ? AND path = ? AND domain = 'pokemon'",
+                     (source, path))
+        conn.executemany("INSERT INTO manual_key (source_id, path, pokemon_key, domain)"
+                         " VALUES (?, ?, ?, 'pokemon')", [(source, path, k) for k in keys])
         if asset_id is not None:
             conn.execute("DELETE FROM asset_key WHERE asset_id = ? AND match = 'manual'", (asset_id,))
-            conn.executemany("INSERT OR IGNORE INTO asset_key VALUES (?, ?, 'manual')",
+            conn.executemany("INSERT OR IGNORE INTO asset_key (asset_id, pokemon_key, match, domain)"
+                             " VALUES (?, ?, 'manual', 'pokemon')",
                              [(asset_id, k) for k in keys])
             if keys:  # an assigned file is in use, not ignored
                 conn.execute("DELETE FROM ignored_file WHERE source_id = ? AND path = ?", (source, path))
@@ -620,6 +624,8 @@ def custom_files(conn: sqlite3.Connection, settings: Settings) -> list[dict]:
     prefs = prefs_mod.load(conn)
     out = []
     for path in custom_import.images(settings):
+        if custom_import.domain_of(path) != "pokemon":
+            continue  # item and misc art: indexed, listed by the item/misc admin (#418)
         key, _, name = path.partition("/")
         parsed = custom_import.parse_name(name)
         row = conn.execute(

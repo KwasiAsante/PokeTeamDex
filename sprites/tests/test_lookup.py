@@ -134,7 +134,7 @@ def build_index(data_dir: Path, *, assets=ASSETS, keys=KEYS) -> Path:
         conn.execute("INSERT INTO asset VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 68, 56, ?, 1)",
                      (i, a["source"], a["path"], a["kind"], a["gen"], a["game"], a["style"],
                       a["shiny"], a["female"], a["bonus"], f"sha{i}"))
-        conn.executemany("INSERT INTO asset_key VALUES (?, ?, 'auto')", [(i, k) for k in a["keys"]])
+        conn.executemany("INSERT INTO asset_key (asset_id, pokemon_key, match) VALUES (?, ?, 'auto')", [(i, k) for k in a["keys"]])
     conn.close()
     return path
 
@@ -303,7 +303,7 @@ def test_use_falls_back_to_another_field(chooser):
     conn = chooser.conn
     conn.execute("INSERT INTO asset VALUES (900, 'pokeapi', 'shiny5.gif', 'battle_front', 5, 'black-white',"
                  " 'animated', 1, 0, 0, 1, 1, 's', 1)")
-    conn.execute("INSERT INTO asset_key VALUES (900, 'giratina-origin', 'auto')")
+    conn.execute("INSERT INTO asset_key (asset_id, pokemon_key, match) VALUES (900, 'giratina-origin', 'auto')")
     choice = chooser.choose("giratina-origin", 5)["icon_shiny"]
     assert choice.asset.path == "shiny5.gif" and "use game_front_shiny" in choice.why
 
@@ -326,7 +326,7 @@ def test_of_species_falls_back_to_the_species_icon(data):
     conn = connect(index_path(data.data_dir))
     conn.execute("INSERT INTO asset VALUES (901, 'pokesprite', 'pokemon-gen8/regular/unown.png', 'icon',"
                  " NULL, NULL, 'gen8', 0, 0, 0, 68, 56, 'u', 1)")
-    conn.executemany("INSERT INTO asset_key VALUES (901, ?, 'auto')", [("unown",), ("unown-a",)])
+    conn.executemany("INSERT INTO asset_key (asset_id, pokemon_key, match) VALUES (901, ?, 'auto')", [("unown",), ("unown-a",)])
     prefs = from_yaml("""
 rules:
   icon:
@@ -462,7 +462,7 @@ def test_schema_4_index_gets_its_aliases_without_a_rebuild(tmp_path):
     old.execute("INSERT INTO source VALUES ('pokeapi', 'r', 'x', 'now', 0, 0)")
     old.executemany("INSERT INTO asset VALUES (?, 'pokeapi', ?, 'home', NULL, NULL, '', 0, 0, 0, 1, 1, ?, 1)",
                     [(1, "home/201.png", "a"), (2, "home/201-a.png", "b"), (3, "home/201-b.png", "c")])
-    old.executemany("INSERT INTO asset_key VALUES (?, ?, 'auto')",
+    old.executemany("INSERT INTO asset_key (asset_id, pokemon_key, match) VALUES (?, ?, 'auto')",
                     [(1, "unown"), (1, "unown-a"), (2, "unown-a"), (3, "unown-b")])
     old.close()
 

@@ -71,7 +71,7 @@ Backend: `CatalogService._merge_item` (`backend/app/services/catalog_service.py:
   |---|---|
   | `leek` | `stick` (renamed in Gen 8; both are in the catalog) |
   | `pretty-feather` | `pretty-wing` |
-  | `berry`, `bitter-berry`, `burnt-berry`, `gold-berry`, `ice-berry`, `mint-berry`, `miracle-berry`, `mystery-berry`, `prz-cure-berry`, `psn-cure-berry` | Gen 2 names of Oran, Persim, Rawst, Sitrus, Aspear, Chesto, Lum, Leppa, Cheri, Pecha |
+  | `berry`, `bitter-berry`, `burnt-berry`, `gold-berry`, `ice-berry`, `mint-berry`, `miracle-berry`, `mystery-berry`, `prz-cure-berry`, `psn-cure-berry` | Gen 2 names of Oran, Persim, Aspear, Sitrus, Rawst, Chesto, Lum, Leppa, Cheri, Pecha (by effect: Burnt Berry cured freeze, Ice Berry cured a burn; checked against Showdown's `data/text/items.ts` in #416) |
   | `pink-bow`, `polkadot-bow` | Gen 2 only (Silk Scarf took over the effect in Gen 3) |
   | `mail` | Gen 2 generic mail |
 

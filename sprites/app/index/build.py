@@ -12,6 +12,7 @@ or by hand: ``python -m app.index build``.
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -25,11 +26,13 @@ from app.importers.webp import load_derived
 from app.index.db import connect, index_path
 from app.index.dex import load_dex, write_dex
 from app.index.imagesize import image_size
+from app.index.items import MISC_JSON, Items, Misc, load_items, load_misc
 from app.index.matchers import ARTWORK, FRONT, HOME, ICON, matcher_for
 from app.index.names import CSV_DIR, Names, load_names, single_form_pokemon
 from app.index.resolve import Resolver
 
 NAMES_SOURCE = "pokeapi-data"
+MISC_SOURCE = "pokesprite"  # its data/misc.json names the misc files (#416)
 
 # Every species should have one default, non-shiny, non-bonus file of each.
 REQUIRED_KINDS = (ICON, FRONT, HOME, ARTWORK)
@@ -106,9 +109,18 @@ def build_index(settings: Settings, *, log: Callable[[str], None] = print,
             conn.execute("PRAGMA cache_size=-131072")  # KiB: 128 MB
             conn.execute("BEGIN IMMEDIATE")
             try:
-                for table in ("asset_key", "unmatched", "asset", "source", "pokemon_key"):
+                for table in ("asset_key", "unmatched", "asset", "source", "pokemon_key", "item_key",
+                              "misc_key"):
                     conn.execute(f"DELETE FROM {table}")
                 _write_keys(conn, names)
+                items, misc = load_other_names(settings, names_revision)
+                _write_other_keys(conn, items, misc)
+                if items is None:
+                    log(f"index: no item names yet; item files stay unmatched until: "
+                        f"python -m app.importers import {NAMES_SOURCE}")
+                if misc is None:
+                    log(f"index: no misc names yet ({MISC_JSON}); misc files stay unmatched until: "
+                        f"python -m app.importers import {MISC_SOURCE}")
                 dex = load_dex(settings.files_dir / NAMES_SOURCE / names_revision / CSV_DIR, names)
                 write_dex(conn, dex)
                 if dex.missing:
@@ -118,7 +130,7 @@ def build_index(settings: Settings, *, log: Callable[[str], None] = print,
                 for name in load_sources(settings.data_dir):
                     if name == NAMES_SOURCE:
                         continue
-                    stats = _index_source(conn, settings, name, names, resolver, sizes, next_id)
+                    stats = _index_source(conn, settings, name, names, resolver, sizes, next_id, items, misc)
                     if stats is None:
                         result.skipped.append(name)
                     else:
@@ -165,14 +177,34 @@ def _write_keys(conn, names: Names) -> None:
     conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?, ?, ?)", rows.values())
 
 
+def load_other_names(settings: Settings, names_revision: str) -> tuple[Items | None, Misc | None]:
+    """Item keys (PokéAPI's item CSVs + Showdown's items) and misc keys
+    (PokeSprite's misc.json), each None until its source has it (#416)."""
+    items = load_items(settings.files_dir / NAMES_SOURCE / names_revision / CSV_DIR, settings.shared_dir)
+    current = RevisionStore(settings, MISC_SOURCE).load_state().current
+    misc = load_misc(settings.files_dir / MISC_SOURCE / current.revision / MISC_JSON) if current else None
+    return items, misc
+
+
+def _write_other_keys(conn, items: Items | None, misc: Misc | None) -> None:
+    if items is not None:
+        conn.executemany("INSERT INTO item_key VALUES (?, ?, ?, ?, ?)",
+                         [(i.key, i.item_id, i.category, i.pocket, i.alias_of) for i in items.items.values()])
+    if misc is not None:
+        conn.executemany("INSERT INTO misc_key VALUES (?, ?, ?, ?)",
+                         [(e.key, e.category, e.name, json.dumps(e.data, ensure_ascii=False))
+                          for e in misc.entries.values()])
+
+
 def _index_source(conn, settings: Settings, name: str, names: Names, resolver: Resolver,
-                  sizes: dict[str, tuple[int, int]], next_id: list[int]) -> SourceStats | None:
+                  sizes: dict[str, tuple[int, int]], next_id: list[int],
+                  items: Items | None = None, misc: Misc | None = None) -> SourceStats | None:
     store = RevisionStore(settings, name)
     current = store.load_state().current
     root = settings.files_dir / name / current.revision if current else None
     if current is None or not root.is_dir():
         return None
-    matcher = matcher_for(name, names, resolver, root)
+    matcher = matcher_for(name, names, resolver, root, items, misc)
     if matcher is None:
         return None
     manifest = store.load_manifest(current.revision)
@@ -198,8 +230,10 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
         assets.append((asset_id, name, path, m.kind, m.gen, m.game, m.style, int(m.shiny),
                        int(m.female), int(m.bonus), dims[0], dims[1], sha256, size))
         if m.keys:
-            # Never an alias: unown-a's files are unown's (#390).
-            keys.extend((asset_id, k) for k in dict.fromkeys(names.canonical(k) for k in m.keys))
+            # Never an alias: unown-a's files are unown's (#390), leek's are stick's.
+            canonical = (names.canonical if m.domain == "pokemon"
+                         else items.canonical if m.domain == "item" and items else str)
+            keys.extend((asset_id, k, m.domain) for k in dict.fromkeys(canonical(k) for k in m.keys))
             if m.bonus:
                 stats.bonus += 1
             else:
@@ -214,7 +248,7 @@ def _index_source(conn, settings: Settings, name: str, names: Names, resolver: R
     conn.execute("INSERT INTO source VALUES (?, ?, ?, ?, ?, ?)",
                  (name, current.revision, current.upstream, current.imported_at, len(manifest), len(assets)))
     conn.executemany("INSERT INTO asset VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", assets)
-    conn.executemany("INSERT INTO asset_key VALUES (?, ?, 'auto')", keys)
+    conn.executemany("INSERT INTO asset_key (asset_id, pokemon_key, match, domain) VALUES (?, ?, 'auto', ?)", keys)
     conn.executemany("INSERT INTO unmatched VALUES (?, ?, ?, ?)", unmatched)
     return stats
 
@@ -238,12 +272,19 @@ def _apply_manual(conn) -> int:
     is no longer in the queue (``queue_rows``), and removing the
     assignment puts it back without a rebuild."""
     rows = conn.execute(
-        "SELECT a.id, COALESCE(k.alias_of, k.key) FROM manual_key m"
+        "SELECT a.id, COALESCE(k.alias_of, k.key), 'pokemon' FROM manual_key m"
         " JOIN asset a ON a.source_id = m.source_id AND a.path = m.path"
-        " JOIN pokemon_key k ON k.key = m.pokemon_key").fetchall()
+        " JOIN pokemon_key k ON k.key = m.pokemon_key WHERE m.domain = 'pokemon'"
+        " UNION ALL SELECT a.id, COALESCE(k.alias_of, k.key), 'item' FROM manual_key m"
+        " JOIN asset a ON a.source_id = m.source_id AND a.path = m.path"
+        " JOIN item_key k ON k.key = m.pokemon_key WHERE m.domain = 'item'"
+        " UNION ALL SELECT a.id, k.key, 'misc' FROM manual_key m"
+        " JOIN asset a ON a.source_id = m.source_id AND a.path = m.path"
+        " JOIN misc_key k ON k.key = m.pokemon_key WHERE m.domain = 'misc'").fetchall()
     # OR IGNORE: a key the matcher found too stays 'auto', so removing the
     # assignment never drops it.
-    conn.executemany("INSERT OR IGNORE INTO asset_key VALUES (?, ?, 'manual')", rows)
+    conn.executemany("INSERT OR IGNORE INTO asset_key (asset_id, pokemon_key, match, domain)"
+                     " VALUES (?, ?, 'manual', ?)", rows)
     return len(rows)
 
 
@@ -265,10 +306,23 @@ def coverage(conn) -> dict[int, list[str]]:
             if (missing := [k for k in REQUIRED_KINDS if k not in have.get(sp, set())])}
 
 
+def other_coverage(conn, domain: str) -> list[str]:
+    """Item (``domain='item'``) or misc keys with no file at all (#416).
+    An item alias has none of its own and isn't listed."""
+    table = {"item": "item_key", "misc": "misc_key"}[domain]
+    alias = " AND k.alias_of IS NULL" if domain == "item" else ""
+    return [r[0] for r in conn.execute(
+        f"SELECT k.key FROM {table} k WHERE NOT EXISTS (SELECT 1 FROM asset_key ak"
+        f" WHERE ak.pokemon_key = k.key AND ak.domain = ?){alias} ORDER BY k.key", (domain,))]
+
+
 QUEUE_STATUSES = ("todo", "expected", "ignored", "assigned")
 
+# A file's domain follows from its kind (#416).
+DOMAIN_OF_KIND = "CASE a.kind WHEN 'item' THEN 'item' WHEN 'misc' THEN 'misc' ELSE 'pokemon' END"
 
-def queue(conn, *, source: str | None = None) -> dict[str, list]:
+
+def queue(conn, *, source: str | None = None, domain: str | None = None) -> dict[str, list]:
     """Unmatched files by state (#359), in one pass over the unmatched table:
 
     todo      no PokéAPI name found, not expected, not ignored, no key by hand
@@ -276,10 +330,12 @@ def queue(conn, *, source: str | None = None) -> dict[str, list]:
     ignored   marked as not needed (ignored_file)
     assigned  given keys by hand (manual_key); ``keys`` lists them
 
-    Row columns: asset_id, source_id, path, kind, reason, guess, known,
-    note, keys (comma-separated), ignored, has_key.
+    Row columns: asset_id, source_id, path, kind, domain (``pokemon``,
+    ``item`` or ``misc``, #416), reason, guess, known, note, keys
+    (comma-separated), ignored, has_key.
     """
-    sql = ("SELECT a.id AS asset_id, a.source_id, a.path, a.kind, u.reason, u.guess, u.known,"
+    sql = (f"SELECT a.id AS asset_id, a.source_id, a.path, a.kind, {DOMAIN_OF_KIND} AS domain,"
+           " u.reason, u.guess, u.known,"
            " i.note, i.path IS NOT NULL AS ignored,"
            " EXISTS (SELECT 1 FROM asset_key k WHERE k.asset_id = a.id) AS has_key,"
            " (SELECT group_concat(m.pokemon_key, ',') FROM manual_key m"
@@ -287,9 +343,15 @@ def queue(conn, *, source: str | None = None) -> dict[str, list]:
            " FROM unmatched u JOIN asset a ON a.id = u.asset_id"
            " LEFT JOIN ignored_file i ON i.source_id = a.source_id AND i.path = a.path")
     args: list = []
+    where = []
     if source:
-        sql += " WHERE a.source_id = ?"
+        where.append("a.source_id = ?")
         args.append(source)
+    if domain:
+        where.append(f"{DOMAIN_OF_KIND} = ?")
+        args.append(domain)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
     out: dict[str, list] = {s: [] for s in QUEUE_STATUSES}
     for r in conn.execute(sql + " ORDER BY a.source_id, a.path", args):
         state = ("assigned" if r["has_key"] else "ignored" if r["ignored"]
@@ -298,15 +360,17 @@ def queue(conn, *, source: str | None = None) -> dict[str, list]:
     return out
 
 
-def queue_rows(conn, status: str = "todo", *, source: str | None = None) -> list:
+def queue_rows(conn, status: str = "todo", *, source: str | None = None, domain: str | None = None) -> list:
     if status not in QUEUE_STATUSES:
         raise ValueError(f"unknown status {status!r} (one of {', '.join(QUEUE_STATUSES)})")
-    return queue(conn, source=source)[status]
+    return queue(conn, source=source, domain=domain)[status]
 
 
-def unmatched_rows(conn, *, source: str | None = None, known: bool | None = None):
+def unmatched_rows(conn, *, source: str | None = None, known: bool | None = None,
+                   domain: str | None = None):
     """The queue's to-do files (``known=False``), its expected extras
     (``known=True``) or both (``None``)."""
     if known is None:
-        return queue_rows(conn, "todo", source=source) + queue_rows(conn, "expected", source=source)
-    return queue_rows(conn, "expected" if known else "todo", source=source)
+        return (queue_rows(conn, "todo", source=source, domain=domain)
+                + queue_rows(conn, "expected", source=source, domain=domain))
+    return queue_rows(conn, "expected" if known else "todo", source=source, domain=domain)

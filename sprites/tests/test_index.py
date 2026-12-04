@@ -509,7 +509,7 @@ def test_build_without_dex_csvs_writes_species_only(tmp_path):
 def test_rebuild_reuses_sizes_and_keeps_manual_matches(data):
     build_index(data, log=_quiet)
     conn = connect(index_path(data.data_dir))
-    conn.execute("INSERT INTO manual_key VALUES ('pokeapi', 'sprites/pokemon/201-zzz.png', 'unown-z')")
+    conn.execute("INSERT INTO manual_key (source_id, path, pokemon_key) VALUES ('pokeapi', 'sprites/pokemon/201-zzz.png', 'unown-z')")
     conn.close()
 
     result = build_index(data, log=_quiet)

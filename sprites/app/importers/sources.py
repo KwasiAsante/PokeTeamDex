@@ -152,8 +152,10 @@ DEFAULT_SOURCES: dict[str, Source] = {
             # female, HOME, official artwork, dream world, Gen 1-6 game folders,
             # Gen 7 Ultra Sun/Ultra Moon, Gen 9 Scarlet/Violet, and every icons/
             # folder. No back sprites anywhere (unused; 3.8 GB in the 3D folders).
+            # Item icons (#416): sprites/items/ and its gen/style folders, 16 MB.
             include=(
                 _PA,
+                "sprites/items/",
                 _PA_V + "generation-vii/lets-go-pikachu-lets-go-eevee/icons/",
                 _PA_V + "generation-viii/brilliant-diamond-shining-pearl/icons/",
                 _PA_V + "generation-viii/legends-arceus/icons/",
@@ -173,7 +175,7 @@ DEFAULT_SOURCES: dict[str, Source] = {
                 _PA_V + "generation-ix/legends-za/",
             ),
             exclude_names=("back",),
-            description="PokeAPI/sprites: game sprites, HOME, official artwork, icons",
+            description="PokeAPI/sprites: game sprites, HOME, official artwork, icons, item icons",
         ),
         GitSource(
             name="pokesprite",
@@ -181,8 +183,12 @@ DEFAULT_SOURCES: dict[str, Source] = {
             # Same pin as scripts/build_icon_map.py, so self-hosted icons match
             # shared/pokesprite_icons.json.
             ref="c5aaa610ff2acdf7fd8e2dccd181bca8be9fcb3e",
-            include=("pokemon-gen7x/", "pokemon-gen8/"),
-            description="msikma/pokesprite: Gen 1-8 box icons",
+            # Item icons and outlined copies, ribbons/marks/… (misc/), and the
+            # two files that name them: item-map.json (Gen 8 game index per
+            # item icon) and misc.json (#416). About 1.5 MB.
+            include=("pokemon-gen7x/", "pokemon-gen8/", "items/", "items-outline/", "misc/",
+                     "data/item-map.json", "data/misc.json"),
+            description="msikma/pokesprite: Gen 1-8 box icons, item icons, ribbons, marks and other misc art",
         ),
         GitSource(
             name="bamq",
@@ -206,12 +212,15 @@ DEFAULT_SOURCES: dict[str, Source] = {
             name="pokeapi-data",
             repo="https://github.com/PokeAPI/pokeapi.git",
             ref="master",
-            # The type and dex tables feed the admin UI's list filters (#359).
+            # The type and dex tables feed the admin UI's list filters (#359);
+            # the item tables name the item icons (#416).
             include=tuple(f"data/v2/csv/{f}" for f in
                           ("pokemon_species.csv", "pokemon.csv", "pokemon_forms.csv",
                            "types.csv", "pokemon_types.csv", "pokemon_form_types.csv",
-                           "pokedexes.csv", "pokemon_dex_numbers.csv")),
-            description="PokeAPI/pokeapi: Pokémon/form/species names and types, regional dexes (CSV) for the index",
+                           "pokedexes.csv", "pokemon_dex_numbers.csv",
+                           "items.csv", "item_categories.csv", "item_pockets.csv",
+                           "item_game_indices.csv")),
+            description="PokeAPI/pokeapi: Pokémon/form/species names and types, regional dexes, items (CSV) for the index",
         ),
         ShowdownSource(
             name="showdown",

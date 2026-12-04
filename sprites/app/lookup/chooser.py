@@ -124,7 +124,8 @@ class Chooser:
             f"SELECT {_ASSET_COLUMNS}, ak.match,"
             " (SELECT COUNT(*) FROM asset_key x WHERE x.asset_id = a.id) AS nkeys"
             " FROM asset_key ak JOIN asset a ON a.id = ak.asset_id JOIN source s ON s.id = a.source_id"
-            " WHERE ak.pokemon_key = ? ORDER BY a.source_id, a.kind, a.path", (key,)).fetchall()
+            " WHERE ak.pokemon_key = ? AND ak.domain = 'pokemon'"
+            " ORDER BY a.source_id, a.kind, a.path", (key,)).fetchall()
         return [_asset(r, keys=r["nkeys"], match=r["match"]) for r in rows]
 
     def _species_default(self, key: str) -> list[str]:

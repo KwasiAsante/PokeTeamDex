@@ -26,6 +26,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/index/dex.py` | Generations, types and regional dex numbers for the admin UI's list filters, plus the game → regional dex table (same games as the app's Pokédex filter) |
 | `app/index/resolve.py` | `Resolver`: a source's own name (`mrmime`, `garchomp-megaz`, `indeedee-f`) → PokéAPI keys |
 | `app/index/matchers.py` | One matcher per source: folder layout → kind/gen/game/style/shiny/female, file name → keys; alias and known-extra tables |
+| `app/index/items.py` | Item keys (the backend catalog's item names, from PokéAPI's item CSVs plus `shared/ps_data/items.json`; 12 aliases) and misc keys (PokeSprite's `data/misc.json`) (#416) |
+| `app/index/item_matchers.py` | Item and misc matchers for PokéAPI `sprites/items/`, PokeSprite `items/`, `items-outline/`, `misc/` and custom `items/`, `misc/` (#416) |
 | `app/index/imagesize.py` | Width/height from PNG, GIF, WebP and SVG headers |
 | `app/index/db.py` | SQLite schema of `index.sqlite` |
 | `app/index/build.py` | Index build, coverage and the unmatched queue (to do, expected, ignored, assigned) |
@@ -155,11 +157,11 @@ With `DISCORD_WEBHOOK_URL` set, every import run (CLI or admin API) posts to Dis
 
 | Source | Repo | Ref | Imported folders |
 |---|---|---|---|
-| `pokeapi` | PokeAPI/sprites | `master` | `sprites/pokemon/` minus unused 3D renders (Let's Go; Gen 8 BDSP/Legends Arceus/Sword-Shield; Gen 9 Champions/Legends Z-A; their `icons/` are kept) and `other/showdown/` (#355 mirrors Showdown itself). No `back/` folders anywhere (unused). About 5.4 GB, 52k files. |
-| `pokesprite` | msikma/pokesprite | `c5aaa61` (pinned) | `pokemon-gen7x/`, `pokemon-gen8/` |
+| `pokeapi` | PokeAPI/sprites | `master` | `sprites/items/` (item icons, #416) and `sprites/pokemon/` minus unused 3D renders (Let's Go; Gen 8 BDSP/Legends Arceus/Sword-Shield; Gen 9 Champions/Legends Z-A; their `icons/` are kept) and `other/showdown/` (#355 mirrors Showdown itself). No `back/` folders anywhere (unused). About 5.4 GB, 52k files. |
+| `pokesprite` | msikma/pokesprite | `c5aaa61` (pinned) | `pokemon-gen7x/`, `pokemon-gen8/`; item icons `items/`, `items-outline/` and `data/item-map.json`; ribbons, marks, types and the rest under `misc/` and `data/misc.json` (#416) |
 | `bamq` | bamq/pokemon-sprites | `c1958e7` (pinned) | `pokemon/` |
 | `koenig` | koenigderluegner/pokemon-sprites | `main` | `apps/pokemon-sprite/sprites/` (26,576 icons) and `apps/pokemon-sprite/data.json` (species number and category per icon, read by the index) |
-| `pokeapi-data` | PokeAPI/pokeapi | `master` | `data/v2/csv/pokemon_species.csv`, `pokemon.csv`, `pokemon_forms.csv` (the names the index matches files to), plus `types.csv`, `pokemon_types.csv`, `pokemon_form_types.csv`, `pokedexes.csv`, `pokemon_dex_numbers.csv` (the admin UI's type and game filters, #359). ~270 KB, no images |
+| `pokeapi-data` | PokeAPI/pokeapi | `master` | `data/v2/csv/pokemon_species.csv`, `pokemon.csv`, `pokemon_forms.csv` (the names the index matches files to), plus `types.csv`, `pokemon_types.csv`, `pokemon_form_types.csv`, `pokedexes.csv`, `pokemon_dex_numbers.csv` (the admin UI's type and game filters, #359), and `items.csv`, `item_categories.csv`, `item_pockets.csv`, `item_game_indices.csv` (item keys, #416). ~400 KB, no images |
 
 The two pins match `scripts/build_icon_map.py`, so self-hosted icons match `shared/pokesprite_icons.json`.
 
@@ -197,6 +199,8 @@ The `custom` source is art no other source has (a fan-made Unown A in the offici
 | `pikachu/battle_front-gen5.gif` | the gen 5 battle sprite; without `-genN`, the Pokédex's (no gen) |
 | `meowstic/icon-female-shiny.webp` | `icon_female_shiny` |
 | `unown/artwork--fanart.png` | `--<label>` sets the file's style, to keep two versions apart (`style: fanart` in a rule) |
+
+Item and misc art (#416) goes in `items/<item key>/sprite.png` and `misc/<category>/<name>/sprite.png` (e.g. `items/leftovers/sprite--fanart.png`, `misc/ribbon/champion-ribbon/sprite.png`): one name, `sprite`, with the same `--<label>` for a style. The admin UI doesn't list or upload these yet (#418, #419).
 
 PNG, GIF or WebP; lower case. `credits.yaml` maps a file to `artist` (required for an upload), `link` and `note` (e.g. the licence or permission); the admin UI shows them next to the file. A name it can't read, or a folder that isn't a Pokémon, lands in the Unmatched queue with the reason.
 
@@ -238,19 +242,36 @@ python -m app.index unmatched              # files with no key; exits 1 if any
 python -m app.index unmatched --known      # ...plus expected extras, counted by reason
 python -m app.index coverage               # species missing an icon / front / HOME / artwork
 python -m app.index show garchomp-mega-z   # every file for one key, with kind, style, size and path
+python -m app.index unmatched --domain item  # only item (or pokemon, misc) files
+python -m app.index coverage --items --misc  # ...plus item and misc keys with no file (report only)
+python -m app.index show type/fire         # works for item and misc keys too
 ```
+
+**Items and misc (#416).** The same build also files item and misc art, in two more **domains** next to `pokemon`:
+- **Item keys** are the backend catalog's item names (its `/items` `name`): PokéAPI's `items.csv` identifiers with a one-word `--suffix` cut off as the catalog cuts it (`normalium-z--held` → `normalium-z`, `bike--green` → `bike`; `storage-key--galactic-warehouse` keeps its suffix), plus every Showdown item PokéAPI doesn't have (`shared/ps_data/items.json`, slugged like the catalog: `PRZ Cure Berry` → `prz-cure-berry`). 12 of those are older names of items with art and are aliases, like a default form: `leek` → `stick`, `pretty-feather` → `pretty-wing`, and the Gen 2 Berries by effect (`berry` → `oran-berry`, `burnt-berry` → `aspear-berry`, `ice-berry` → `rawst-berry`, `miracle-berry` → `lum-berry`, …; the full list is `ALIASES` in `items.py`).
+- **Misc keys** are `<category>/<name>` from PokeSprite's `data/misc.json` (PokéAPI has none of these): `ribbon/champion-ribbon`, `mark/…`, `origin-mark/galar`, `type/fire`, `type-logo/…`, `body-style/head`, `seal/…`, `special-attribute/shiny-leaf`. A category is singular in a key; the name is its first file's name without `-genN` or `--shadow`.
+- **Styles keep the plain icon unique.** `''` is an item's plain icon (a Z-Crystal's `--held` icon counts as plain). Everything else adds a part, joined with `/`: a `--variant` (`bag`, `green`), `outline` (PokeSprite's `items-outline/`), `genN` (a gen folder or `-genN` suffix), `dream-world`, `berries`, `underground`, `wonder-launcher`, `alt` (a second PokeSprite copy of an item its `item-map.json` already places, e.g. King's Rock under `hold-item/` and `evo-item/`) and `generic` (PokéAPI's `tm-normal`/`hm-normal`, filed under every TM/HM). A misc file's style is its `misc.json` variant (`gen-8`, `home`, `go`, `legends-arceus`, …), plus `/shadow`.
+- **PokeSprite items** are placed by `data/item-map.json` (file → Gen 8 game index → PokéAPI's `item_game_indices.csv` → item); mints share one icon per stat, so one file has four keys. Files the map doesn't number are matched by name (`berry/oran` → `oran-berry`). TM/TR/HM discs of one type's colour are known extras, as are Underground rocks and rotated copies on PokéAPI.
+
+Without `items.csv` (an old `pokeapi-data` revision) or `data/misc.json`, the build logs it and leaves those files unmatched until the next import.
+
+Measured on 2026-12-04 against PokeAPI/sprites `master` and PokeSprite `c5aaa61`: 2,177 item keys (12 aliases), 226 misc keys; 0 unmatched item or misc files. All 2,150 backend catalog items are keys; PokeSprite has a plain icon for 910 of them (a file of some kind for 939), and only `mail`, `pink-bow` and `polkadot-bow` have no file from any source. PokéAPI ships a few variant icons twice (`dropped-item--red.png` and `dropped-item-red.png`, also Holo Caster and Xtransceiver); both get the same style, never the plain one.
 
 | Table | Contents |
 |---|---|
 | `source` | Indexed revision per source |
 | `pokemon_key` | Every PokéAPI Pokémon/form name, its species, whether it's the species' default, whether it's a Pokémon (`is_pokemon`) or only a form entry, and `alias_of`: the Pokémon's key for its default form's name (schema 5, #390). Opening an older index fills `alias_of` and moves the aliases' files to their Pokémon; Xerneas's files need a rebuild (`python -m app.index build`) to move off Neutral |
 | `asset` | One row per image: `kind` (`icon`, `battle_front`, `home`, `artwork`, `dream_world`), `gen`, `game`, `style`, `shiny`, `female`, `bonus`, width, height, sha256. URL: `files/<source>/<revision>/<path>` |
-| `asset_key` | Asset → key, `match` = `auto` or `manual` |
+| `asset_key` | Asset → key, `match` = `auto` or `manual`, `domain` = `pokemon`, `item` or `misc` (schema 6, #416). The key column is still called `pokemon_key` |
+| `item_key` | Every item key: PokéAPI `item_id`, `category` and `pocket` (all empty for a Showdown-only item) and `alias_of` (schema 6, #416) |
+| `misc_key` | Every misc key: `category`, English `name` and the `misc.json` entry as JSON `data` (schema 6, #416) |
 | `unmatched` | Assets with no key: reason, guess, `known` (expected, e.g. an egg) |
 | `species`, `pokemon_type`, `form_type`, `dex_number` | Generation per species, types per Pokémon (and per form where they differ, e.g. Arceus), regional dex numbers: the admin UI's list filters (schema 3, #359). Empty until `pokeapi-data` includes the type and dex CSVs |
 | `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359). A file with a key leaves the queue; its `unmatched` row stays, so removing the key puts it back |
 | `ignored_file` | Unmatched files marked as not needed, by source + path, with a note (schema 4, #359) |
-| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds |
+| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds. Like `manual_key`, both have a `domain` in their primary key (schema 6, #416); only `pokemon` rows are used until item and misc lookups ship (#417, #423) |
+
+Schema version 6 (#416) adds `domain` to `asset_key`, `manual_key`, `pref_rule` and `pref_pin` (every existing row becomes `pokemon`) and the `item_key` and `misc_key` tables. Opening an older index upgrades it in one transaction and keeps every preference and hand-made match; item and misc files appear after the next import of `pokeapi-data`, `pokeapi` and `pokesprite` (they bring the new CSVs and folders), which rebuilds the index.
 
 Schema version 2 (#357) adds `is_pokemon` and the preference tables. An older index is upgraded on open, but `is_pokemon` stays empty until the next build: run `python -m app.index build` once after deploying, or the lookup answers 503 asking for it.
 

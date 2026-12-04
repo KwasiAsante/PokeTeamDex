@@ -16,6 +16,9 @@ COPY sprites/ /app/
 # The Pokémon whose PokéAPI forms aren't real (noCosmeticFormsPokemon, #390),
 # shared with the app and backend.
 COPY shared/pokemon_registry.json /app/shared/pokemon_registry.json
+# Showdown's items: the item names PokéAPI doesn't have (#416), as the
+# backend catalog names them.
+COPY shared/ps_data/items.json /app/shared/ps_data/items.json
 
 # Images and (later) the index live here; bind-mount SPRITES_DATA_DIR over it.
 ENV DATA_DIR=/data
