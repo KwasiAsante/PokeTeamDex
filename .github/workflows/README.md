@@ -2,9 +2,17 @@
 
 GitHub Actions CI/CD. These workflows cover all automated build, deploy, and release tasks.
 
-**Flutter version:** `deploy-web.yml` and `release.yml` pin Flutter **3.50.1** (`FLUTTER_VERSION` in `release.yml`) instead of following `stable`, so a new Flutter release can't break a tagged build (it did for v1.2.0, #426). Change the pin in both files together, after a local release APK build on the new version passes. `pubspec.lock` is resolved with the pinned version, so local machines should use it too.
+**Flutter version:** `deploy-web.yml`, `release.yml` and `pr-check.yml` pin Flutter **3.50.1** (`FLUTTER_VERSION` in `release.yml` and `pr-check.yml`) instead of following `stable`, so a new Flutter release can't break a tagged build (it did for v1.2.0, #426). Change the pin in all three files together, after a local release APK build on the new version passes. `pubspec.lock` is resolved with the pinned version, so local machines should use it too.
 
 **Linux runner:** `build-linux` runs on `ubuntu-24.04`, not `ubuntu-latest`, on purpose: the tar.gz and AppImage link against the build machine's glibc, so building on an older Ubuntu lets them run on more distros. (The pin was added in #427 because `tray_manager` 0.5.x didn't compile on 26.04; since #429, `tray_manager` 0.9 no longer uses libayatana, so moving up is possible but would raise the minimum glibc.)
+
+---
+
+## pr-check.yml — Pull request check
+
+**Trigger:** pull request targeting `main`; also manually dispatchable via `workflow_dispatch`
+
+Runs `flutter pub get`, `flutter analyze` and `flutter test` on the pinned Flutter version (#455). It is the only workflow that compiles a PR's Dart code before it merges. `flutter analyze` fails on any issue, infos included. A new push to the PR cancels the previous run.
 
 ---
 
