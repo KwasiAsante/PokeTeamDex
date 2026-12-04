@@ -15,6 +15,7 @@ import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
 import 'package:poke_team_dex/features/settings/presentation/credits_sheet.dart';
+import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
 import 'package:poke_team_dex/services/sync/sync_status.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -686,10 +687,12 @@ class _PsDirectoryTile extends ConsumerWidget {
             const SizedBox(width: 8),
             OutlinedButton(
               onPressed: () async {
-                final path =
-                    await FilePicker.getDirectoryPath(
+                final uri = await FilePicker.pickDirectory(
                   dialogTitle: 'Select Pokémon Showdown teams folder',
                 );
+                final path = uri == null
+                    ? null
+                    : PsExportService.directoryPathFromUri(uri);
                 if (path != null) {
                   await ref
                       .read(appConfigRepositoryProvider)

@@ -16,6 +16,25 @@ class PsExportService {
       !kIsWeb &&
       (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
+  /// Turns the `file:` URI from `FilePicker.pickDirectory()` into the plain
+  /// path stored as the PS directory. Returns null for any other scheme
+  /// (e.g. an Android `content://` tree URI, which has no file path).
+  ///
+  /// The picker builds the URI with `Uri.directory`, so `toFilePath()` ends
+  /// in a separator. [exportTeam] appends its own, so the trailing one is
+  /// dropped unless the path is a root (`/`, `C:\`).
+  static String? directoryPathFromUri(Uri uri, {bool? windows}) {
+    if (!uri.isScheme('file')) return null;
+    final isWindows = windows ?? Platform.isWindows;
+    final path = uri.toFilePath(windows: isWindows);
+    final isRoot =
+        path == '/' || (isWindows && RegExp(r'^[A-Za-z]:\\$').hasMatch(path));
+    if (!isRoot && path.endsWith(isWindows ? r'\' : '/')) {
+      return path.substring(0, path.length - 1);
+    }
+    return path;
+  }
+
   /// Resolves the Layer 1 generation number for [formatLabel] (a raw format
   /// id, e.g. `team.formatLabel`) via [formatServiceProvider], initializing
   /// the service if needed. Returns null when [formatLabel] is unset or
