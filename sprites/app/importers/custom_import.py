@@ -91,13 +91,25 @@ def folder(settings: Settings) -> Path:
     return settings.data_dir / FOLDER
 
 
+# Item and misc art (#416): items/<key>/sprite….png, misc/<category>/<name>/sprite….png.
+OTHER_FOLDERS = {"items": "items/*/*", "misc": "misc/*/*/*"}
+
+
 def images(settings: Settings) -> list[str]:
-    """Every image in the folder, as <key>/<name> paths."""
+    """Every image in the folder, as <key>/<name> paths, plus item and
+    misc art as items/<key>/<name> and misc/<category>/<name>/<file>."""
     root = folder(settings)
     if not root.is_dir():
         return []
-    return sorted(p.relative_to(root).as_posix() for p in root.glob("*/*")
+    found = [p for pattern in ("*/*", *OTHER_FOLDERS.values()) for p in root.glob(pattern)]
+    return sorted(p.relative_to(root).as_posix() for p in found
                   if p.is_file() and p.suffix.lower() in EXTENSIONS and not p.name.startswith("."))
+
+
+def domain_of(path: str) -> str:
+    """'item' or 'misc' for item/misc art, else 'pokemon'."""
+    top = path.split("/", 1)[0]
+    return {"items": "item", "misc": "misc"}.get(top, "pokemon") if path.count("/") >= 2 else "pokemon"
 
 
 # ── credits ──────────────────────────────────────────────────────────────────

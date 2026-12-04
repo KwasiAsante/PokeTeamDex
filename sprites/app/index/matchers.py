@@ -19,12 +19,20 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from app.index.item_matchers import (
+    PokeApiItemMatcher,
+    PokeSpriteItemMatcher,
+    PokeSpriteMiscMatcher,
+    match_custom,
+)
+from app.index.items import Items, Misc
 from app.index.names import Names
 from app.index.resolve import Resolved, Resolver
 
 IMAGE_EXTS = frozenset({".png", ".gif", ".webp", ".svg", ".jpg", ".jpeg"})
 
-# Kinds the lookup API (#357) chooses between.
+# Kinds the lookup API (#357) chooses between. Item and misc files (#416)
+# are kinds ``item`` and ``misc`` (app/index/item_matchers.py).
 ICON, FRONT, HOME, ARTWORK, DREAM_WORLD, OTHER = (
     "icon", "battle_front", "home", "artwork", "dream_world", "other")
 
@@ -46,6 +54,8 @@ class Match:
     reason: str | None = None  # why there are no keys
     guess: str | None = None
     known: bool = False  # the file is expected to have no key
+    # What the keys name (#416): 'pokemon', 'item' or 'misc'.
+    domain: str = "pokemon"
 
 
 def _split(path: str) -> tuple[list[str], str, str]:
@@ -144,13 +154,18 @@ POKEAPI_BONUS_STEMS: dict[str, tuple[int, str]] = {
 class PokeApiMatcher:
     source = "pokeapi"
 
-    def __init__(self, names: Names, resolver: Resolver, root: Path):
+    def __init__(self, names: Names, resolver: Resolver, root: Path, items: Items | None = None):
         self.names, self.resolver = names, resolver
         self.max_pokemon = max(names.pokemon, default=0)
+        self.items = PokeApiItemMatcher(items)
 
     def match(self, path: str) -> Match | None:
         dirs, stem, ext = _split(path)
-        if ext not in IMAGE_EXTS or dirs[:2] != ["sprites", "pokemon"]:
+        if ext not in IMAGE_EXTS:
+            return None
+        if dirs[:2] == ["sprites", "items"]:
+            return self.items.match(dirs[2:], stem)
+        if dirs[:2] != ["sprites", "pokemon"]:
             return None
         base = self._layout(dirs[2:])
         if stem in POKEAPI_EXTRAS:
@@ -383,13 +398,21 @@ class BoxIconMatcher:
     """``<set>/{regular,shiny}/[female/|right/]<slug>.png``: PokeSprite
     (pokemon-gen8, pokemon-gen7x) and bamq (pokemon)."""
 
-    def __init__(self, names: Names, resolver: Resolver, root: Path, source: str):
+    def __init__(self, names: Names, resolver: Resolver, root: Path, source: str,
+                 items: Items | None = None, misc: Misc | None = None):
         self.resolver, self.source = resolver, source
+        # PokeSprite's items/, items-outline/ and misc/ (#416).
+        self.items = PokeSpriteItemMatcher(items, root) if source == "pokesprite" else None
+        self.misc = PokeSpriteMiscMatcher(misc) if source == "pokesprite" else None
 
     def match(self, path: str) -> Match | None:
         dirs, stem, ext = _split(path)
         if ext not in IMAGE_EXTS or not dirs:
             return None
+        if self.items is not None and dirs[0] in ("items", "items-outline"):
+            return self.items.match(dirs, stem)
+        if self.misc is not None and dirs[0] == "misc":
+            return self.misc.match(path.partition("/")[2])
         icon_set = dirs[0]
         style = icon_set.removeprefix("pokemon-") if icon_set != "pokemon" else "gen9"
         rest = dirs[1:]
@@ -622,14 +645,18 @@ class KoenigMatcher:
 class CustomMatcher:
     """custom (#392): ``<key>/<kind>[-shiny][-female][-genN][--label].<ext>``,
     see app/importers/custom_import.py. The folder names the Pokémon, so
-    nothing is guessed; an alias is its Pokémon (#390)."""
+    nothing is guessed; an alias is its Pokémon (#390). Item and misc art
+    (#416) is ``items/<key>/sprite…`` and ``misc/<category>/<name>/sprite…``."""
 
-    def __init__(self, names: Names):
-        self.names = names
+    def __init__(self, names: Names, items: Items | None = None, misc: Misc | None = None):
+        self.names, self.items, self.misc = names, items, misc
 
     def match(self, path: str) -> Match | None:
         from app.importers.custom_import import parse_name  # the importer owns the naming
 
+        other = match_custom(path, self.items, self.misc)
+        if other is not None:
+            return other
         key, _, name = path.partition("/")
         if not name or "/" in name:
             return None
@@ -644,15 +671,16 @@ class CustomMatcher:
                      female=parsed.female, keys=(self.names.canonical(key),))
 
 
-def matcher_for(source: str, names: Names, resolver: Resolver, root: Path):
+def matcher_for(source: str, names: Names, resolver: Resolver, root: Path,
+                items: Items | None = None, misc: Misc | None = None):
     if source == "pokeapi":
-        return PokeApiMatcher(names, resolver, root)
+        return PokeApiMatcher(names, resolver, root, items)
     if source == "showdown":
         return ShowdownMatcher(names, resolver, root)
     if source in ("pokesprite", "bamq"):
-        return BoxIconMatcher(names, resolver, root, source)
+        return BoxIconMatcher(names, resolver, root, source, items, misc)
     if source == "koenig":
         return KoenigMatcher(names, resolver, root)
     if source == "custom":
-        return CustomMatcher(names)
+        return CustomMatcher(names, items, misc)
     return None

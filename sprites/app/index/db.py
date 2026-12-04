@@ -21,6 +21,15 @@ the previous index while a rebuild runs in one transaction.
     pref_rule    ordered candidates per slot and gen, global or for one Pokémon
                  (#357, app/lookup/prefs.py). A build never touches them.
     pref_pin     an exact file for one Pokémon's field, by source + path (#357)
+    item_key     every item name the backend catalog uses (#416): PokéAPI's
+                 items plus Showdown-only ones; alias_of = the item an older
+                 name stands for (leek → stick). No file or preference is
+                 keyed to an alias.
+    misc_key     every PokeSprite misc entry (#416): '<category>/<name>'
+                 (ribbon/champion-ribbon), its English name and misc.json data
+    domain       on asset_key, manual_key, pref_rule and pref_pin (#416): what
+                 the key names: 'pokemon', 'item' or 'misc'. The key column
+                 keeps its name, pokemon_key, in every domain.
     species, pokemon_type, form_type, dex_number
                  generation, types and regional dex numbers, for the admin
                  UI's list filters (#359, app/index/dex.py). Rebuilt each build.
@@ -31,8 +40,11 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 5  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359);
-#                    4: ignored_file (#359); 5: pokemon_key.alias_of (#390)
+SCHEMA_VERSION = 6  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359);
+#                    4: ignored_file (#359); 5: pokemon_key.alias_of (#390);
+#                    6: item_key, misc_key, domain columns (#416)
+
+DOMAINS = ("pokemon", "item", "misc")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -79,6 +91,7 @@ CREATE TABLE IF NOT EXISTS asset_key (
     asset_id    INTEGER NOT NULL REFERENCES asset(id) ON DELETE CASCADE,
     pokemon_key TEXT NOT NULL,
     match       TEXT NOT NULL CHECK (match IN ('auto', 'manual')),
+    domain      TEXT NOT NULL DEFAULT 'pokemon',
     PRIMARY KEY (asset_id, pokemon_key)
 );
 CREATE INDEX IF NOT EXISTS asset_key_key ON asset_key(pokemon_key);
@@ -92,7 +105,8 @@ CREATE TABLE IF NOT EXISTS manual_key (
     source_id   TEXT NOT NULL,
     path        TEXT NOT NULL,
     pokemon_key TEXT NOT NULL,
-    PRIMARY KEY (source_id, path, pokemon_key)
+    domain      TEXT NOT NULL DEFAULT 'pokemon',
+    PRIMARY KEY (source_id, path, domain, pokemon_key)
 );
 CREATE TABLE IF NOT EXISTS ignored_file (
     source_id TEXT NOT NULL,
@@ -118,7 +132,8 @@ CREATE TABLE IF NOT EXISTS pref_rule (
     same_as       TEXT,  -- 'non-totem': the field's answer for the key's non-Totem counterpart
     distinct_only INTEGER NOT NULL DEFAULT 0,  -- skip copies of the species' default Pokémon's files
     authoritative INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (pokemon_key, slot, scope, rank)
+    domain        TEXT NOT NULL DEFAULT 'pokemon',
+    PRIMARY KEY (domain, pokemon_key, slot, scope, rank)
 );
 -- gen 0 = every gen.
 CREATE TABLE IF NOT EXISTS species (
@@ -152,7 +167,21 @@ CREATE TABLE IF NOT EXISTS pref_pin (
     source_id   TEXT NOT NULL,
     path        TEXT NOT NULL,
     note        TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (pokemon_key, field, gen)
+    domain      TEXT NOT NULL DEFAULT 'pokemon',
+    PRIMARY KEY (domain, pokemon_key, field, gen)
+);
+CREATE TABLE IF NOT EXISTS item_key (
+    key      TEXT PRIMARY KEY,  -- the backend catalog's name: leftovers, normalium-z
+    item_id  INTEGER,           -- PokéAPI id; NULL for a Showdown-only item
+    category TEXT,              -- PokéAPI item category (the admin list's filter)
+    pocket   TEXT,
+    alias_of TEXT               -- the item an older name stands for (leek → stick)
+);
+CREATE TABLE IF NOT EXISTS misc_key (
+    key      TEXT PRIMARY KEY,  -- '<category>/<name>': ribbon/champion-ribbon
+    category TEXT NOT NULL,
+    name     TEXT NOT NULL,     -- English name
+    data     TEXT NOT NULL      -- the misc.json entry, as JSON
 );
 """
 
@@ -182,8 +211,9 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def _migrate(conn: sqlite3.Connection, version: int) -> None:
-    """Bring an older index up to SCHEMA_VERSION. New tables already exist
-    (SCHEMA uses CREATE IF NOT EXISTS); only new columns are added here."""
+    """Bring an older index up to SCHEMA_VERSION, one version at a time.
+    New tables already exist (SCHEMA uses CREATE IF NOT EXISTS); new columns
+    are added here, and tables whose primary key changed are rebuilt."""
     if version < 2:
         columns = {r[1] for r in conn.execute("PRAGMA table_info(pokemon_key)")}
         if "is_pokemon" not in columns:
@@ -201,7 +231,40 @@ def _migrate(conn: sqlite3.Connection, version: int) -> None:
             " WHERE p.pokemon_id = pokemon_key.pokemon_id AND p.is_pokemon = 1)"
             " WHERE is_pokemon = 0 AND form_id = pokemon_id")
         fold_aliases(conn)
+    if version < 6:
+        # Before item_key/misc_key every row named a Pokémon (#416). One
+        # transaction: a half-rebuilt table would lose preferences.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            columns = {r[1] for r in conn.execute("PRAGMA table_info(asset_key)")}
+            if "domain" not in columns:
+                conn.execute("ALTER TABLE asset_key ADD COLUMN domain TEXT NOT NULL DEFAULT 'pokemon'")
+            for table in ("manual_key", "pref_rule", "pref_pin"):
+                _add_domain_to_key(conn, table)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
     conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+
+
+def _create_sql(table: str) -> str:
+    start = SCHEMA.index(f"CREATE TABLE IF NOT EXISTS {table} (")
+    end = SCHEMA.index("\n);", start) + len("\n);")
+    return SCHEMA[start:end]
+
+
+def _add_domain_to_key(conn: sqlite3.Connection, table: str) -> None:
+    """Rebuild ``table`` with schema 6's ``domain`` in its primary key; its
+    rows are all Pokémon's."""
+    columns = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+    if "domain" in columns:
+        return
+    conn.execute(f"ALTER TABLE {table} RENAME TO {table}_v5")
+    conn.execute(_create_sql(table))
+    names = ", ".join(columns)
+    conn.execute(f"INSERT INTO {table} ({names}) SELECT {names} FROM {table}_v5")
+    conn.execute(f"DROP TABLE {table}_v5")
 
 
 def aliases(conn: sqlite3.Connection) -> dict[str, str]:
@@ -235,9 +298,12 @@ def fold_aliases(conn: sqlite3.Connection) -> None:
     """Re-key every file and hand-made assignment from an alias to its
     Pokémon (#390)."""
     for table in ("asset_key", "manual_key"):
+        # A schema 5 index has no domain column yet: every row is a Pokémon's.
+        only = " AND domain = 'pokemon'" if "domain" in {
+            r[1] for r in conn.execute(f"PRAGMA table_info({table})")} else ""
         conn.execute(
             f"UPDATE OR IGNORE {table} SET pokemon_key = (SELECT k.alias_of FROM pokemon_key k"
             f" WHERE k.key = {table}.pokemon_key)"
-            f" WHERE pokemon_key IN (SELECT key FROM pokemon_key WHERE alias_of IS NOT NULL)")
+            f" WHERE pokemon_key IN (SELECT key FROM pokemon_key WHERE alias_of IS NOT NULL){only}")
         conn.execute(f"DELETE FROM {table} WHERE pokemon_key IN"
-                     " (SELECT key FROM pokemon_key WHERE alias_of IS NOT NULL)")
+                     f" (SELECT key FROM pokemon_key WHERE alias_of IS NOT NULL){only}")

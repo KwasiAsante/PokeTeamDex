@@ -320,10 +320,16 @@ def save(conn: sqlite3.Connection, prefs: Preferences) -> None:
             for key, ps in prefs.pins.items() for p in ps]
     conn.execute("BEGIN IMMEDIATE")
     try:
-        conn.execute("DELETE FROM pref_rule")
-        conn.execute("DELETE FROM pref_pin")
-        conn.executemany("INSERT INTO pref_rule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
-        conn.executemany("INSERT INTO pref_pin VALUES (?, ?, ?, ?, ?, ?)", pins)
+        # Pokémon preferences only: item and misc ones (#416) stay.
+        conn.execute("DELETE FROM pref_rule WHERE domain = 'pokemon'")
+        conn.execute("DELETE FROM pref_pin WHERE domain = 'pokemon'")
+        conn.executemany(
+            "INSERT INTO pref_rule (pokemon_key, slot, scope, rank, source_id, kind, gen, game, style,"
+            " use_field, applies_to, of_key, same_as, distinct_only, authoritative, domain)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pokemon')", rows)
+        conn.executemany(
+            "INSERT INTO pref_pin (pokemon_key, field, gen, source_id, path, note, domain)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'pokemon')", pins)
         conn.execute("INSERT OR REPLACE INTO meta VALUES (?, '1')", (SAVED_FLAG,))
         conn.execute("COMMIT")
     except BaseException:
@@ -333,14 +339,15 @@ def save(conn: sqlite3.Connection, prefs: Preferences) -> None:
 
 def load(conn: sqlite3.Connection) -> Preferences:
     prefs = Preferences()
-    for r in conn.execute("SELECT * FROM pref_rule ORDER BY pokemon_key, slot, scope, rank"):
+    for r in conn.execute("SELECT * FROM pref_rule WHERE domain = 'pokemon'"
+                          " ORDER BY pokemon_key, slot, scope, rank"):
         c = Candidate(source=r["source_id"], kind=r["kind"], gen=r["gen"], game=r["game"],
                       style=r["style"], use=r["use_field"], applies_to=r["applies_to"], of=r["of_key"],
                       same_as=r["same_as"], distinct=bool(r["distinct_only"]),
                       authoritative=bool(r["authoritative"]))
         table = prefs.rules if r["pokemon_key"] == "" else prefs.pokemon_rules.setdefault(r["pokemon_key"], {})
         table.setdefault(r["slot"], {}).setdefault(r["scope"], []).append(c)
-    for r in conn.execute("SELECT * FROM pref_pin ORDER BY pokemon_key, field, gen"):
+    for r in conn.execute("SELECT * FROM pref_pin WHERE domain = 'pokemon' ORDER BY pokemon_key, field, gen"):
         prefs.pins.setdefault(r["pokemon_key"], []).append(
             Pin(field=r["field"], source=r["source_id"], path=r["path"], gen=r["gen"], note=r["note"]))
     # Saved before #390 (or before the index knew its aliases).
@@ -356,7 +363,7 @@ def is_empty(conn: sqlite3.Connection) -> bool:
     (#391): the seed must not replace them."""
     if conn.execute("SELECT 1 FROM meta WHERE key = ?", (SAVED_FLAG,)).fetchone() is not None:
         return False
-    return conn.execute("SELECT 1 FROM pref_rule LIMIT 1").fetchone() is None
+    return conn.execute("SELECT 1 FROM pref_rule WHERE domain = 'pokemon' LIMIT 1").fetchone() is None
 
 
 def ensure_seeded(conn: sqlite3.Connection, seed: Path = DEFAULT_YAML) -> bool:

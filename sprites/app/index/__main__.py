@@ -3,8 +3,10 @@
     python -m app.index build                 # rebuild from every source's current revision
     python -m app.index unmatched             # files no PokéAPI name was found for
     python -m app.index unmatched --known     # ...plus the expected ones (eggs, CAP, …), by reason
+    python -m app.index unmatched --domain item   # only item files (pokemon, item, misc)
     python -m app.index coverage              # species missing an icon/front/HOME/artwork
-    python -m app.index show garchomp-mega-z  # every indexed file for one Pokémon/form
+    python -m app.index coverage --items --misc   # ...and items / misc entries with no file
+    python -m app.index show garchomp-mega-z  # every indexed file for one Pokémon/form, item or misc key
 
 ``python -m app.importers import`` rebuilds the index after importing.
 On the server: docker compose exec sprites python -m app.index ...
@@ -18,8 +20,8 @@ from collections import Counter
 
 from app.cli import echo, run_cli
 from app.config import Settings
-from app.index.build import KNOWN_GAPS, IndexBuildError, build_index, coverage, unmatched_rows
-from app.index.db import connect, index_path
+from app.index.build import KNOWN_GAPS, IndexBuildError, build_index, coverage, other_coverage, unmatched_rows
+from app.index.db import DOMAINS, connect, index_path
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
@@ -30,8 +32,11 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     p_un = sub.add_parser("unmatched", help="list files with no PokéAPI name")
     p_un.add_argument("--source")
     p_un.add_argument("--known", action="store_true", help="also summarise expected extras")
-    sub.add_parser("coverage", help="species missing a required kind")
-    p_show = sub.add_parser("show", help="indexed files for one Pokémon/form")
+    p_un.add_argument("--domain", choices=DOMAINS, help="only Pokémon, item or misc files")
+    p_cov = sub.add_parser("coverage", help="species missing a required kind")
+    p_cov.add_argument("--items", action="store_true", help="also list items with no file")
+    p_cov.add_argument("--misc", action="store_true", help="also list misc entries with no file")
+    p_show = sub.add_parser("show", help="indexed files for one Pokémon/form, item or misc key")
     p_show.add_argument("key")
     args = parser.parse_args(argv)
     settings = settings or Settings()
@@ -51,14 +56,14 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     conn = connect(path)
 
     if args.command == "unmatched":
-        rows = unmatched_rows(conn, source=args.source, known=False)
+        rows = unmatched_rows(conn, source=args.source, known=False, domain=args.domain)
         for r in rows:
             guess = f"  (guess: {r['guess']})" if r["guess"] else ""
             print(f"{r['source_id']}: {r['path']}: {r['reason']}{guess}")
         print(f"{len(rows)} unmatched" + ("" if rows else " (everything is matched or a known extra)"))
         if args.known:
             known = Counter((r["source_id"], r["reason"])
-                            for r in unmatched_rows(conn, source=args.source, known=True))
+                            for r in unmatched_rows(conn, source=args.source, known=True, domain=args.domain))
             print("known extras (no PokéAPI name expected):")
             for (src, reason), n in sorted(known.items()):
                 print(f"  {src}: {n:5}  {reason}")
@@ -77,6 +82,17 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         total = conn.execute("SELECT COUNT(DISTINCT species_id) FROM pokemon_key").fetchone()[0]
         print(f"{total - len(gaps)} of {total} species have every kind; "
               f"{undocumented} undocumented gap(s)")
+        # Items and misc entries with no file are reported, not failed: a
+        # Gen 2 item can have none until someone uploads custom art.
+        for domain, wanted, table in (("item", args.items, "item_key"), ("misc", args.misc, "misc_key")):
+            if not wanted:
+                continue
+            missing = other_coverage(conn, domain)
+            for key in missing:
+                print(f"{domain:5} {key}: no file")
+            total = conn.execute(f"SELECT COUNT(*) FROM {table}"
+                                 + (" WHERE alias_of IS NULL" if domain == "item" else "")).fetchone()[0]
+            print(f"{total - len(missing)} of {total} {domain} keys have a file")
         return 1 if undocumented else 0
 
     if args.command == "show":

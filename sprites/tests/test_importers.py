@@ -122,11 +122,13 @@ def test_pokeapi_defaults_keep_used_folders_and_skip_3d_renders():
         v + "generation-viii/sword-shield/icons/25.png",
         v + "generation-ix/scarlet-violet/25.png",
         v + "generation-ix/legends-za/icons/25.png",
+        # Item icons (#416), every folder.
+        "sprites/items/potion.png",
+        "sprites/items/gen5/potion.png",
     ]:
         assert pa.selects(kept), kept
     for skipped in [
         "sprites/pokemon/other/showdown/25.gif",
-        "sprites/items/potion.png",
         v + "generation-vii/lets-go-pikachu-lets-go-eevee/25.png",
         v + "generation-viii/sword-shield/25.png",
         v + "generation-ix/legends-za/25.png",
@@ -140,6 +142,17 @@ def test_pokeapi_defaults_keep_used_folders_and_skip_3d_renders():
     ]:
         assert not pa.selects(skipped), skipped
     assert pa.sparse_patterns()[-1] == "!back/"  # last, so it beats every include
+
+
+def test_pokesprite_imports_item_and_misc_art_and_their_name_files():
+    # #416: items, outlined items, misc art, and the two files naming them.
+    ps = DEFAULT_SOURCES["pokesprite"]
+    for kept in ["pokemon-gen8/regular/pikachu.png", "items/hold-item/leftovers.png",
+                 "items-outline/hold-item/leftovers.png", "misc/ribbon/champion-ribbon.png",
+                 "data/item-map.json", "data/misc.json"]:
+        assert ps.selects(kept), kept
+    for skipped in ["icons/hold-item/leftovers.png", "data/pokemon.json", "docs/index.md"]:
+        assert not ps.selects(skipped), skipped
 
 
 def test_icon_sources_are_pinned_to_the_icon_map_shas():
