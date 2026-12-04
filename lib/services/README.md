@@ -200,11 +200,11 @@ Bidirectional sync engine.
 
 ## `tray/`
 
-Desktop-only system tray integration via `tray_manager` 0.9's native API (`TrayIcon`, `Menu`, `MenuItem`; built on `nativeapi`).
+Desktop-only system tray integration via the native APIs of `tray_manager` 0.9 (`TrayIcon`, `Menu`, `MenuItem`) and `window_manager` 0.7 (`Window`), both built on `nativeapi`.
 
 | File | Purpose |
 | ---- | ------- |
-| `tray_service.dart` | `TrayService` — `enable()` creates the tray icon (bundled `assets/images/app_icon.png`; 16 px icon on macOS) and its right-click menu (Show, Sync Now, Quit), left-click shows the window; `disable()` disposes it. Keeps every native wrapper in a field (a collected wrapper removes the icon) and frees the menu a turn later, since Quit runs inside its own item's click callback |
+| `tray_service.dart` | `TrayService` — `enable()` creates the tray icon (bundled `assets/images/app_icon.png`; 16 px icon on macOS) and its right-click menu (Show, Sync Now, Quit), left-click shows the window; `disable()` disposes it. While enabled, a close listener on the window cancels close requests and hides the window instead. `showWindow()` / `quit()` (close the window, which ends the app) serve the tray menu and `main.dart`'s shutdown. The `Window` is looked up once in `init()` and kept, since `getCurrent()` prefers the active window. Keeps every native wrapper in a field (a collected wrapper removes the icon) and frees the menu a turn later, since Quit runs inside its own item's click callback |
 
 Active only on macOS, Windows, and Linux. No-op on iOS/Android/Web. On Linux the icon is a StatusNotifierItem: the panel opens the menu itself and reports no icon clicks; GNOME needs the AppIndicator extension.
 
