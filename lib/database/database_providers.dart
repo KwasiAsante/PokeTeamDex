@@ -84,6 +84,10 @@ final minimizeToTrayProvider = StreamProvider<bool>((ref) {
   return ref.watch(appConfigRepositoryProvider).watchMinimizeToTray();
 });
 
+final rememberTeamListViewProvider = StreamProvider<bool>((ref) {
+  return ref.watch(appConfigRepositoryProvider).watchRememberTeamListView();
+});
+
 final databaseMaintenanceRepositoryProvider =
     Provider<DatabaseMaintenanceRepository>((ref) {
   return DatabaseMaintenanceRepository(ref.read(appDatabaseProvider));

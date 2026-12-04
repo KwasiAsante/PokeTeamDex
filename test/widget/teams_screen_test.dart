@@ -2,7 +2,9 @@ import 'package:drift/drift.dart' show Value;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/database/app_database.dart';
+import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/teams/presentation/teams_screen.dart';
+import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_database.dart';
 
@@ -352,6 +354,22 @@ void main() {
       expect(find.text('Rain Dance'), findsOneWidget);
       expect(find.text('Storage'), findsOneWidget);
       expect(find.text('Trick Room'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('opens with the saved view when "Remember team list view" is on (#461)', (tester) async {
+      final db = await seed();
+      final config = AppConfigRepository(db);
+      await config.setRememberTeamListView(true);
+      await config.setTeamListView(
+          const TeamListView(kind: TeamKindFilter.boxes).toJson());
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Boxes only'), findsOneWidget);
+      expect(find.text('Storage'), findsOneWidget);
+      expect(find.text('Rain Dance'), findsNothing);
       await cleanUp(tester);
     });
 

@@ -1,7 +1,12 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/database/app_database.dart';
+import 'package:poke_team_dex/database/database_providers.dart';
+import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
+
+import '../helpers/test_database.dart';
 
 final _t0 = DateTime(2026, 1, 1);
 
@@ -41,6 +46,8 @@ String _formatName(String id) =>
     const {'gen9vgc': 'VGC 2026', 'gen9ou': 'OU'}[id] ?? id;
 
 void main() {
+  rememberTests();
+
   // Folders: "Zeta" first in manual order, "Alpha" second.
   final folders = [_folder(1, 'Zeta', 0), _folder(2, 'Alpha', 1)];
   final teams = [
@@ -81,7 +88,11 @@ void main() {
 
   group('TeamListViewNotifier', () {
     test('picking a new sort resets direction; picking it again flips it', () {
-      final container = ProviderContainer();
+      final db = openTestDatabase();
+      final container = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(db.close);
       addTearDown(container.dispose);
       final n = container.read(teamListViewProvider.notifier);
 
@@ -212,6 +223,139 @@ void main() {
       final s = build(const TeamListView(folderIds: {null}),
           t: [_team(30, 'Orphan', folderId: 99)]);
       expect(names(s.single), ['Orphan']);
+    });
+  });
+}
+
+// ── Remember team list view (#461) ───────────────────────────────────────────
+
+void rememberTests() {
+  group('TeamListView JSON', () {
+    test('round-trips filters and sort, leaves out the search text', () {
+      const view = TeamListView(
+        query: 'rain',
+        folderIds: {3, null},
+        formatIds: {'gen9ou', null},
+        kind: TeamKindFilter.boxes,
+        sort: TeamListSort.format,
+        ascending: false,
+      );
+      final back = TeamListView.fromJson(view.toJson())!;
+      expect(back.query, '');
+      expect(back.folderIds, {3, null});
+      expect(back.formatIds, {'gen9ou', null});
+      expect(back.kind, TeamKindFilter.boxes);
+      expect(back.sort, TeamListSort.format);
+      expect(back.ascending, isFalse);
+    });
+
+    test('bad input gives null; unknown values fall back to defaults', () {
+      expect(TeamListView.fromJson('not json'), isNull);
+      expect(TeamListView.fromJson('[1, 2]'), isNull);
+      expect(TeamListView.fromJson('{"folderIds": "x"}'), isNull);
+      final v = TeamListView.fromJson('{"sort": "tags", "kind": "??"}')!;
+      expect(v.sort, TeamListSort.folder);
+      expect(v.kind, TeamKindFilter.all);
+      expect(v.isDefault, isTrue);
+    });
+  });
+
+  group('TeamListViewNotifier persistence', () {
+    late AppDatabase db;
+    setUp(() => db = openTestDatabase());
+    tearDown(() => db.close());
+
+    ProviderContainer makeContainer() {
+      final c = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(c.dispose);
+      // Keep the provider alive and start its load.
+      c.listen(teamListViewProvider, (_, _) {});
+      return c;
+    }
+
+    Future<void> settle() =>
+        Future<void>.delayed(TeamListViewNotifier.saveDebounce * 2);
+
+    AppConfigRepository config() => AppConfigRepository(db);
+
+    test('off by default: nothing is saved', () async {
+      final c = makeContainer();
+      c.read(teamListViewProvider.notifier).setKind(TeamKindFilter.boxes);
+      await settle();
+      expect(await config().getRememberTeamListView(), isFalse);
+      expect(await config().getTeamListView(), isNull);
+    });
+
+    test('turning it on saves now; later changes save after the debounce',
+        () async {
+      final c = makeContainer();
+      final n = c.read(teamListViewProvider.notifier);
+      n.setKind(TeamKindFilter.boxes);
+      await n.setRemember(true);
+      expect(TeamListView.fromJson((await config().getTeamListView())!)!.kind,
+          TeamKindFilter.boxes);
+
+      n.setSort(TeamListSort.name);
+      await settle();
+      expect(TeamListView.fromJson((await config().getTeamListView())!)!.sort,
+          TeamListSort.name);
+    });
+
+    test('a new session restores the view without search text and drops '
+        'deleted folders', () async {
+      final now = DateTime.now();
+      final keptId = await db.into(db.teamFolders).insert(TeamFoldersCompanion(
+            name: const Value('Kept'),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ));
+      await config().setRememberTeamListView(true);
+      await config().setTeamListView(TeamListView(
+        query: 'ignored',
+        folderIds: {keptId, 999, null},
+        sort: TeamListSort.updated,
+        ascending: false,
+      ).toJson());
+
+      final c = makeContainer();
+      await settle();
+      final view = c.read(teamListViewProvider);
+      expect(view.query, '');
+      expect(view.folderIds, {keptId, null});
+      expect(view.sort, TeamListSort.updated);
+      expect(view.ascending, isFalse);
+    });
+
+    test('nothing is restored when the setting is off', () async {
+      await config().setTeamListView(
+          const TeamListView(kind: TeamKindFilter.boxes).toJson());
+      final c = makeContainer();
+      await settle();
+      expect(c.read(teamListViewProvider).isDefault, isTrue);
+    });
+
+    test('a change made before the load finishes wins', () async {
+      await config().setRememberTeamListView(true);
+      await config().setTeamListView(
+          const TeamListView(kind: TeamKindFilter.boxes).toJson());
+      final c = makeContainer();
+      c.read(teamListViewProvider.notifier).setSort(TeamListSort.name);
+      await settle();
+      final view = c.read(teamListViewProvider);
+      expect(view.sort, TeamListSort.name);
+      expect(view.kind, TeamKindFilter.all);
+    });
+
+    test('turning it off clears the saved view', () async {
+      final c = makeContainer();
+      final n = c.read(teamListViewProvider.notifier);
+      await n.setRemember(true);
+      expect(await config().getTeamListView(), isNotNull);
+      await n.setRemember(false);
+      expect(await config().getRememberTeamListView(), isFalse);
+      expect(await config().getTeamListView(), isNull);
     });
   });
 }
