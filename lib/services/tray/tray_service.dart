@@ -12,16 +12,23 @@ import 'package:window_manager/window_manager.dart';
 /// When enabled, closing the window hides it to the tray instead of
 /// terminating the process so the 15-minute periodic sync timer keeps running.
 ///
-/// Built on tray_manager's native API (0.7+, nativeapi). Every native wrapper
-/// is kept in a field: a wrapper that is garbage-collected frees its native
-/// handle, which would remove the icon or menu.
-class TrayService with WindowListener {
+/// Built on the native APIs of tray_manager 0.9 and window_manager 0.7 (both
+/// on nativeapi). Every native wrapper is kept in a field: a wrapper that is
+/// garbage-collected frees its native handle, which would remove the icon or
+/// menu, or the window's close listener.
+class TrayService {
   TrayService({required this.onSyncNow, required this.onQuit});
 
   final VoidCallback onSyncNow;
   final Future<void> Function() onQuit;
 
   bool _initialized = false;
+
+  /// The app's main window, looked up once in [init] and kept. Looking it up
+  /// again later would rely on `getCurrent()`'s fallbacks: on Windows it
+  /// prefers the active window, which a window hidden in the tray is not.
+  Window? _window;
+  ListenerId? _closeListenerId;
 
   TrayIcon? _trayIcon;
   ListenerId? _trayListenerId;
@@ -41,11 +48,11 @@ class TrayService with WindowListener {
       ? 'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_16.png'
       : 'assets/images/app_icon.png';
 
-  /// Registers the window listener. Must be called once after the first
-  /// frame. Does not show the tray icon — call [enable] for that.
+  /// Finds the app's window. Must be called once after the first frame.
+  /// Does not show the tray icon — call [enable] for that.
   Future<void> init() async {
     if (!isSupported || _initialized) return;
-    windowManager.addListener(this);
+    _window = WindowManager.instance.getCurrent();
     _initialized = true;
   }
 
@@ -75,11 +82,11 @@ class TrayService with WindowListener {
       // Left click shows the window (macOS/Windows; Linux panels report no
       // icon clicks and open the menu themselves).
       _trayListenerId = trayIcon.addListener((event) {
-        if (event is TrayIconClickedEvent) _showWindow();
+        if (event is TrayIconClickedEvent) showWindow();
       });
 
       trayIcon.setVisible(true);
-      await windowManager.setPreventClose(true);
+      _interceptClose();
     } catch (_) {
       // Tray not available in this environment; minimize-to-tray is silently
       // disabled rather than crashing the app.
@@ -91,7 +98,26 @@ class TrayService with WindowListener {
   Future<void> disable() async {
     if (!_initialized || !_trayEnabled) return;
     _disposeTray();
-    await windowManager.setPreventClose(false);
+  }
+
+  /// Closing the window (title bar, Alt+F4, ...) hides it to the tray
+  /// instead. nativeapi holds the close request until the listener returns,
+  /// so cancelling it here keeps the window open.
+  void _interceptClose() {
+    final window = _window;
+    if (window == null || _closeListenerId != null) return;
+    _closeListenerId = window.addListener((event) {
+      if (event is WindowCloseRequestedEvent) {
+        event.request.cancel();
+        window.hide();
+      }
+    });
+  }
+
+  void _stopInterceptingClose() {
+    final id = _closeListenerId;
+    if (id != null) _window?.removeListener(id);
+    _closeListenerId = null;
   }
 
   Menu? _buildContextMenu() {
@@ -109,7 +135,7 @@ class TrayService with WindowListener {
       menu.addItem(item);
     }
 
-    addItem('Show PokeTeamDex', _showWindow);
+    addItem('Show PokeTeamDex', showWindow);
     menu.addSeparator();
     addItem('Sync Now', onSyncNow);
     menu.addSeparator();
@@ -118,6 +144,7 @@ class TrayService with WindowListener {
   }
 
   void _disposeTray() {
+    _stopInterceptingClose();
     final trayIcon = _trayIcon;
     final listenerId = _trayListenerId;
     if (trayIcon != null && listenerId != null) {
@@ -144,23 +171,29 @@ class TrayService with WindowListener {
     });
   }
 
-  Future<void> _showWindow() async {
-    await windowManager.show();
-    await windowManager.focus();
+  /// Shows and focuses the app's window (e.g. from the tray, or before the
+  /// shutdown dialog).
+  void showWindow() {
+    final window = _window;
+    if (window == null) return;
+    window.show();
+    window.focus();
+  }
+
+  /// Removes the tray icon and closes the window, which ends the app (the
+  /// platform runner quits when its last window closes).
+  void quit() {
+    _disposeTray();
+    final closing = _window?.close() ?? false;
+    // Native close works on Windows, macOS and Linux; never leave the user
+    // with a process that has no window and no tray icon.
+    if (!closing) exit(0);
   }
 
   void dispose() {
     if (!_initialized) return;
     _disposeTray();
-    windowManager.removeListener(this);
+    _window = null;
     _initialized = false;
-  }
-
-  // ── WindowListener ──────────────────────────────────────────────────────────
-
-  @override
-  void onWindowClose() async {
-    // Only called when preventClose=true (i.e. tray is enabled).
-    await windowManager.hide();
   }
 }

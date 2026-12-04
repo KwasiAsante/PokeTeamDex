@@ -34,7 +34,6 @@ import 'package:poke_team_dex/utils/app_logger.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:poke_team_dex/shared/widgets/shutdown_dialog.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:workmanager/workmanager.dart';
 
 const _syncTaskName = 'poketeamdex.sync';
@@ -133,11 +132,6 @@ void main() async {
 
   AppLogger().i('App starting');
   registerThirdPartyLicenses();
-
-  // window_manager must be initialised before runApp on desktop.
-  if (TrayService.isSupported) {
-    await windowManager.ensureInitialized();
-  }
 
   await FcmService.init();
 
@@ -310,8 +304,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   }
 
   Future<void> _handleQuit() async {
-    await windowManager.show();
-    await windowManager.focus();
+    _trayService?.showWindow();
     final ctx = _navigatorKey.currentContext;
     if (ctx != null && ctx.mounted) {
       showDialog(
@@ -322,8 +315,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       // Give the dialog one frame to render before destroying.
       await Future.delayed(const Duration(milliseconds: 400));
     }
-    await _trayService?.disable();
-    await windowManager.destroy();
+    _trayService?.quit();
   }
 
   @override
