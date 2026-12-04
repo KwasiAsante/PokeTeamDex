@@ -1,5 +1,4 @@
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +15,8 @@ import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
 import 'package:poke_team_dex/features/teams/providers/team_detail_providers.dart'
     show teamSlotsProvider;
+import 'package:poke_team_dex/features/teams/presentation/teams_screen.dart'
+    show TeamSlotSprite;
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/services/pokeapi/models/encounter_entry.dart';
 import 'package:poke_team_dex/services/pokeapi/models/evolution_chain.dart';
@@ -1688,16 +1689,34 @@ class _EvolutionArrow extends StatelessWidget {
   }
 }
 
-class _EvolutionNodeCard extends StatelessWidget {
+class _EvolutionNodeCard extends ConsumerWidget {
   final DisplayNode displayNode;
   const _EvolutionNodeCard({required this.displayNode});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final spriteUrl =
-        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${displayNode.displayId}.png';
+    // Sprite comes from the backend (#360, #453): the base species' resolved
+    // data, or the matching variety (regional forms have their own id).
+    final speciesId = displayNode.source.speciesId;
+    final isVariety = displayNode.displayId != speciesId;
+    final spriteAsync = isVariety
+        ? ref
+            .watch(pokemonVarietiesProvider((id: speciesId, gen: null)))
+            .whenData((vs) => vs
+                .where((v) => v.pokemonId == displayNode.displayId)
+                .firstOrNull
+                ?.spriteUrls
+                ?.gameFront)
+        : ref
+            .watch(resolvedPokemonProvider((id: speciesId, gen: null)))
+            .whenData((r) => r.spriteUrls.gameFront);
+    final spriteUrl = spriteAsync.asData?.value;
+    const loadingSprite = SizedBox(
+        width: 72,
+        height: 72,
+        child: Icon(Icons.catching_pokemon, color: Colors.grey));
     return GestureDetector(
       onTap: () {
         final formName = displayNode.formName;
@@ -1718,13 +1737,16 @@ class _EvolutionNodeCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CachedNetworkImage(
-              imageUrl: spriteUrl,
-              width: 72, height: 72,
-              placeholder: (_, _) => const SizedBox(width: 72, height: 72,
-                  child: Icon(Icons.catching_pokemon, color: Colors.grey)),
-              errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined),
-            ),
+            if (spriteAsync.isLoading && spriteUrl == null)
+              loadingSprite
+            else
+              FallbackNetworkImage(
+                urls: [?spriteUrl],
+                width: 72,
+                height: 72,
+                placeholder: (_) => loadingSprite,
+                errorWidget: (_) => const Icon(Icons.broken_image_outlined),
+              ),
             const SizedBox(height: 4),
             Text(displayNode.source.displayName,
                 textAlign: TextAlign.center,
@@ -1837,8 +1859,7 @@ class _FormCard extends ConsumerWidget {
             Row(
               children: [
                 PokemonSprite(
-                  defaultUrl: pokemon.officialArtworkUrl ??
-                      'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.id}.png',
+                  defaultUrl: pokemon.officialArtworkUrl,
                   size: 80,
                 ),
                 const SizedBox(width: 12),
@@ -2237,15 +2258,14 @@ class _OnTeamTile extends StatelessWidget {
       child: ListTile(
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: CircleAvatar(
-          backgroundColor: colorScheme.primaryContainer,
-          child: Text(
-            '${slot.slot}',
-            style: textTheme.titleSmall?.copyWith(
-              color: colorScheme.onPrimaryContainer,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+        // Same form-aware icon as the team list (#453).
+        leading: TeamSlotSprite(
+          slot: slot,
+          formatLabel: team.formatLabel,
+          width: 40,
+          height: 40,
+          cacheWidth: 80,
+          cacheHeight: 80,
         ),
         title: Text(team.name, style: textTheme.bodyLarge),
         subtitle: Text(
@@ -2259,7 +2279,8 @@ class _OnTeamTile extends StatelessWidget {
               ?.copyWith(color: colorScheme.onSurfaceVariant),
         ),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push('/teams/${team.id}'),
+        // Open this slot's details, not the team's slot list.
+        onTap: () => context.push('/teams/${team.id}/config/${slot.slot}'),
       ),
     );
   }
@@ -2589,7 +2610,7 @@ class _SlotPicker extends ConsumerWidget {
   }
 }
 
-class _SlotCard extends StatelessWidget {
+class _SlotCard extends ConsumerWidget {
   final int slotNum;
   final TeamSlot? occupied;
   final Color typeColor;
@@ -2602,10 +2623,23 @@ class _SlotCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final isOccupied = occupied != null;
+    // Sprite comes from the backend's resolved data (#360, #453).
+    final spriteUrls = isOccupied
+        ? ref
+            .watch(resolvedPokemonProvider((id: occupied!.pokemonId, gen: null)))
+            .asData
+            ?.value
+            .spriteUrls
+        : null;
+    final spriteUrl =
+        (occupied?.gender == 'female' ? spriteUrls?.gameFrontFemale : null) ??
+            spriteUrls?.gameFront;
+    final slotIcon = Icon(Icons.catching_pokemon,
+        size: 40, color: colorScheme.onSurfaceVariant);
 
     return GestureDetector(
       onTap: onTap,
@@ -2626,15 +2660,13 @@ class _SlotCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (isOccupied)
-              CachedNetworkImage(
-                imageUrl:
-                    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${occupied!.pokemonId}.png',
+              FallbackNetworkImage(
+                // Empty while loading: shows the slot icon, no request.
+                urls: [?spriteUrl],
                 width: 52,
                 height: 52,
-                placeholder: (_, _) => Icon(Icons.catching_pokemon,
-                    size: 40, color: colorScheme.onSurfaceVariant),
-                errorWidget: (_, _, _) => Icon(Icons.catching_pokemon,
-                    size: 40, color: colorScheme.onSurfaceVariant),
+                placeholder: (_) => slotIcon,
+                errorWidget: (_) => slotIcon,
               )
             else
               Icon(
@@ -2669,173 +2701,6 @@ class _SlotCard extends StatelessWidget {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ── Old Add to Team Tab (replaced) ───────────────────────────────────────────
-
-class _AddToTeamTab extends StatefulWidget {
-  final PokemonEntry pokemon;
-  const _AddToTeamTab({required this.pokemon});
-
-  @override
-  State<_AddToTeamTab> createState() => _AddToTeamTabState();
-}
-
-class _AddToTeamTabState extends State<_AddToTeamTab> {
-  int? _selectedSlot;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final pokemon = widget.pokemon;
-    final primaryType = pokemon.types.isNotEmpty ? pokemon.types[0] : 'normal';
-    final typeColor = PokemonTypeColors.colors[primaryType] ?? colorScheme.primary;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Pokémon summary card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  PokemonSprite(
-                    defaultUrl: pokemon.officialArtworkUrl ??
-                        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.id}.png',
-                    size: 80,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          pokemon.displaySpeciesName,
-                          style: textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          '#${pokemon.displayId()}',
-                          style: textTheme.bodySmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: pokemon.types
-                              .map((t) => Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: TypeBadge(type: t),
-                                  ))
-                              .toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          Text(
-            'Select a team slot',
-            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-
-          // 6-slot grid
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.4,
-            ),
-            itemCount: 6,
-            itemBuilder: (_, i) {
-              final slot = i + 1;
-              final isSelected = _selectedSlot == slot;
-              return GestureDetector(
-                onTap: () => setState(() => _selectedSlot = slot),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: isSelected ? typeColor : colorScheme.outlineVariant,
-                      width: isSelected ? 2 : 1,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    color: isSelected
-                        ? typeColor.withValues(alpha: 0.1)
-                        : colorScheme.surfaceContainerHighest,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.catching_pokemon,
-                        size: 28,
-                        color: isSelected
-                            ? typeColor
-                            : colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Slot $slot',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: isSelected
-                              ? typeColor
-                              : colorScheme.onSurfaceVariant,
-                          fontWeight: isSelected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-
-          const SizedBox(height: 28),
-
-          FilledButton.icon(
-            onPressed: _selectedSlot == null
-                ? null
-                : () {
-                    showAppSnackBar(
-                      context,
-                      'Team Builder coming soon — ${pokemon.displaySpeciesName} queued for slot $_selectedSlot!',
-                    );
-                  },
-            icon: const Icon(Icons.add),
-            label: Text(
-              _selectedSlot == null
-                  ? 'Select a slot first'
-                  : 'Add to Slot $_selectedSlot',
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          Text(
-            'Full Team Builder with folder management and sync is coming in a future update.',
-            style: textTheme.bodySmall
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
-            textAlign: TextAlign.center,
-          ),
-        ],
       ),
     );
   }
