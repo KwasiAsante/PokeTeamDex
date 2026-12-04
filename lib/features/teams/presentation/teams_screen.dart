@@ -1293,7 +1293,7 @@ class _TeamSpriteRow extends ConsumerWidget {
       final filled = slots.toList()..sort((a, b) => a.slot.compareTo(b.slot));
       children = filled.isEmpty
           ? List.generate(6, (_) => buildEmpty())
-          : filled.map((s) => _SlotSprite(
+          : filled.map((s) => TeamSlotSprite(
               key: ValueKey(s.id),
               slot: s,
               formatLabel: formatLabel,
@@ -1308,7 +1308,7 @@ class _TeamSpriteRow extends ConsumerWidget {
         final slot = slotMap[i + 1];
         return slot == null
             ? buildEmpty()
-            : _SlotSprite(
+            : TeamSlotSprite(
                 key: ValueKey(slot.id),
                 slot: slot,
                 formatLabel: formatLabel,
@@ -1332,7 +1332,8 @@ class _TeamSpriteRow extends ConsumerWidget {
 
 // ── Team slot sprite (form-aware) ─────────────────────────────────────────────
 
-class _SlotSprite extends ConsumerWidget {
+/// Form-aware slot icon. Also used by the detail screen's Teams tab.
+class TeamSlotSprite extends ConsumerWidget {
   final TeamSlot slot;
   final String? formatLabel;
   final double width;
@@ -1340,7 +1341,7 @@ class _SlotSprite extends ConsumerWidget {
   final int cacheWidth;
   final int cacheHeight;
 
-  const _SlotSprite({
+  const TeamSlotSprite({
     super.key,
     required this.slot,
     required this.formatLabel,
@@ -1463,7 +1464,7 @@ class _SlotSprite extends ConsumerWidget {
 
 // ── Slot sprite — form-aware variant ─────────────────────────────────────────
 
-/// Used by [_SlotSprite] only when the slot has an active form/transformation.
+/// Used by [TeamSlotSprite] only when the slot has an active form/transformation.
 /// Separated into its own widget so `ref.watch` for varieties/forms is only
 /// called for slots that actually need them.
 ///
