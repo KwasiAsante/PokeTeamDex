@@ -391,7 +391,7 @@
 - [x] **`FilePicker.pickDirectory()` for the PS folder picker** (#432) — Done in #445: Browse uses `pickDirectory()`; `PsExportService.directoryPathFromUri()` converts the URI back and drops the trailing separator `Uri.directory` adds, so the stored path is unchanged
 - [x] **Sprite service: upgrade Pillow to 13.0.0** (#441) — Done in #446: fixes all 43 Dependabot alerts (5 critical) on Pillow 12.3.0; no 13.0.0 breaking change touches the APNG → WebP importer
 - [x] **Upgrade `window_manager` to 0.7** (#442) — Done in #447: native API (`Window`; close listener cancels and hides for minimize-to-tray, `window.close()` to quit); `TrayService` owns the window; the native API has a web stub, so no conditional import was needed
-- [ ] **Replace `FirebaseMessaging.getToken()`** (#443) — deprecated in firebase_messaging 17 in favour of `register()` / `onRegistered`; used for the web token in `FcmService.init()`
+- [x] **Replace `FirebaseMessaging.getToken()`** (#443) — Done in #448 by dropping push on web instead: the web token was fetched and discarded and the backend only sends to the `app-updates` topic, so web never received a push but always asked for permission; `FcmService.isSupported` is false on web, `firebase-messaging-sw.js` removed
 
 - [ ] **G-Max moves in move list + detail** — G-Max moves (`g-max-*`) are currently accessible via the moves browser but don't appear in PokéAPI's learned-by lists; source from PS/Bulbapedia data and surface them as a filterable category in the move list and as a distinct section in Pokémon detail Moves tab
 - [ ] **PS sync: live directory watch** — `Directory.watch()` + three-way conflict resolution (PS file mtime vs local `updated_at` vs remote `updated_at`)
