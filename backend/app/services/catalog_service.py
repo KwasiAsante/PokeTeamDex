@@ -37,6 +37,7 @@ from app.schemas.catalog import (
     MovesListResponse,
 )
 from app.services.learnset_service import normalize_ps_id
+from app.services.sprite_service import SpriteServiceClient, sprite_client
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,10 @@ class CatalogService:
         # PS species dex number -> ps_id (first entry wins; base forms only —
         # does not cover extended PokéAPI variety ids like 10034).
         self._num_to_ps_id: dict[int, str] = {}
+
+        # Item icons come from the sprite service when it's up (#420).
+        self._sprites: SpriteServiceClient = sprite_client
+        self._unknown_item_keys: set[str] = set()  # logged once each
 
         self._moves: dict[str, MoveEntry] = {}
         self._items: dict[str, ItemEntry] = {}
@@ -586,6 +591,23 @@ class CatalogService:
 
     async def get_item(self, id_or_name: str) -> ItemEntry:
         return await self._get_entry("item", id_or_name, self._items, self._items_by_id, self._items_ps, self._merge_item)
+
+    async def with_item_sprites(self, entries: list[ItemEntry]) -> list[ItemEntry]:
+        """``entries`` with each ``sprite`` replaced by the sprite service's
+        choice (#420), as copies: the catalog (and ``catalog_cache``) keep
+        PokéAPI's URL as the fallback. An item the service has no file for
+        (null), or every item while the service is off or down, keeps it.
+        Names the service doesn't know are logged once each."""
+        if not entries:
+            return entries
+        chosen = await self._sprites.resolve_items([e.name for e in entries])
+        if chosen is None:
+            return entries
+        unknown = sorted({e.name for e in entries if e.name not in chosen} - self._unknown_item_keys)
+        if unknown:
+            self._unknown_item_keys.update(unknown)
+            logger.warning("sprite service doesn't know %d item name(s): %s", len(unknown), ", ".join(unknown))
+        return [e.model_copy(update={"sprite": chosen[e.name]}) if chosen.get(e.name) else e for e in entries]
 
     async def get_ability(self, id_or_name: str) -> AbilityEntry:
         return await self._get_entry("ability", id_or_name, self._abilities, self._abilities_by_id, self._abilities_ps, self._merge_ability)

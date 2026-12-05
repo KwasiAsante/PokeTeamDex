@@ -12,20 +12,27 @@ data), so:
   resolver built itself (upstream GitHub / Showdown), which the app has
   always used. After a failure the client waits ``RETRY_AFTER`` seconds before
   trying again, so an outage costs one timeout, not one per request.
+
+Items (#420): ``POST /v1/items/resolve`` takes the catalog's item names and
+returns each one's chosen icon; ``CatalogService`` overlays it on ``/items``
+the same way. One client (``sprite_client``) serves both, so they share the
+down state: if one route is down, both are skipped.
 """
 
 from __future__ import annotations
 
 import logging
 import time
-from typing import Callable
+from typing import Any, Callable
 
 import httpx
 
+from app.core.config import settings
 from app.schemas.pokemon_resolved import SpriteUrlsFull
 
 logger = logging.getLogger(__name__)
 
+_UNKNOWN = object()  # an item name the sprite service doesn't know
 MAX_BATCH = 500  # the sprite service's limit per request
 RETRY_AFTER = 30.0  # seconds to skip the service after a failure
 
@@ -53,19 +60,34 @@ class SpriteServiceClient:
         """Key → its sprite URLs (None for a name the service doesn't know),
         or None when the service is off, cooling down after a failure, or
         fails now: the caller then keeps its own URLs."""
+        return await self._post_batches("/v1/resolve", keys, {"gen": gen},
+                                        lambda urls: SpriteUrlsFull(**urls) if urls else None)
+
+    async def resolve_items(self, keys: list[str]) -> dict[str, str | None] | None:
+        """Item name → its chosen icon URL (None when the service has no file
+        for it), for the names the service knows; a name it doesn't know is
+        left out. None when the service is off, cooling down or fails now:
+        the caller keeps PokéAPI's URLs (#420)."""
+        got = await self._post_batches("/v1/items/resolve", keys, {},
+                                       lambda item: _UNKNOWN if item is None else item["sprite"])
+        return None if got is None else {k: v for k, v in got.items() if v is not _UNKNOWN}
+
+    async def _post_batches(self, route: str, keys: list[str], extra: dict,
+                            parse: Callable[[Any], Any]) -> dict | None:
+        """POST ``{"keys": [...], **extra}`` in batches of ``MAX_BATCH``; key →
+        ``parse(result)``. None (and the cooldown) on any failure, including
+        a reply ``parse`` can't read."""
         keys = list(dict.fromkeys(k for k in keys if k))
         if not self.enabled or not keys or self._clock() < self._down_until:
             return None
-        results: dict[str, SpriteUrlsFull | None] = {}
+        results: dict = {}
         try:
             for start in range(0, len(keys), MAX_BATCH):
                 resp = await self._client.post(
-                    f"{self.base_url}/v1/resolve",
-                    json={"keys": keys[start:start + MAX_BATCH], "gen": gen},
-                )
+                    f"{self.base_url}{route}", json={"keys": keys[start:start + MAX_BATCH], **extra})
                 resp.raise_for_status()
-                for key, urls in resp.json()["results"].items():
-                    results[key] = SpriteUrlsFull(**urls) if urls else None
+                for key, got in resp.json()["results"].items():
+                    results[key] = parse(got)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             # 503 (no index yet), connection refused (container stopped),
             # timeout, or a response we can't read.
@@ -80,3 +102,7 @@ class SpriteServiceClient:
             logger.info("sprite service %s is back; using self-hosted sprite URLs", self.base_url)
             self._down = False
         return results
+
+
+# The one client every overlay uses (#420): Pokémon and items share its down state.
+sprite_client = SpriteServiceClient(settings.sprite_service_url, settings.sprite_service_timeout)

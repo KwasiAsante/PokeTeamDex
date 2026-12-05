@@ -92,13 +92,17 @@ async def list_items(
     items, mail, medicine, etc.), enriched with Pokémon Showdown data where
     available. Returns `503` briefly after a cold start while the background
     preload is running.
+
+    Each `sprite` is the sprite service's choice for that item, asked for the
+    page in one call; PokéAPI's URL when the service is down or has no file.
     """
-    return catalog_service.list_items(
+    response = catalog_service.list_items(
         page, page_size, gen=gen, category=category,
         is_mega_stone=is_mega_stone, is_z_crystal=is_z_crystal,
         is_berry=is_berry, is_plate=is_plate, is_memory=is_memory,
         is_battle_relevant=is_battle_relevant,
     )
+    return response.model_copy(update={"items": await catalog_service.with_item_sprites(response.items)})
 
 
 @router.get("/items/{id_or_name}", response_model=ItemEntry, summary="Get an item")
@@ -110,8 +114,12 @@ async def get_item(
 
     Always available immediately — falls back to a live PokéAPI fetch when the
     item isn't in the (possibly still-loading) in-memory catalog yet.
+
+    `sprite` is the sprite service's choice; PokéAPI's URL when the service is
+    down or has no file for it.
     """
-    return await catalog_service.get_item(id_or_name)
+    entry = await catalog_service.get_item(id_or_name)
+    return (await catalog_service.with_item_sprites([entry]))[0]
 
 
 @router.get("/abilities", response_model=AbilitiesListResponse, summary="List abilities")
