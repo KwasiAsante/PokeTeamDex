@@ -2,19 +2,61 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import CurrentUser, DB
-from app.models.team import PokemonInstance, Team, TeamFolder, TeamSlot
+from app.models.team import PokemonInstance, Tag, Team, TeamFolder, TeamSlot
 from app.schemas.team import (
     FolderCreateOp, FolderDeleteOp, FolderResponse, FolderUpdateOp,
     InstanceCreateOp, InstanceResponse, InstanceUpdateOp,
     SlotDeleteOp, SlotResponse, SlotUpsertOp,
     SyncPullResponse, SyncPushCreated, SyncPushRequest, SyncPushResponse,
+    TagCreateOp, TagDeleteOp, TagResponse, TagUpdateOp,
     TeamCreateOp, TeamDeleteOp, TeamResponse, TeamUpdateOp,
 )
 
 router = APIRouter(prefix="/sync", tags=["sync"])
+
+_TAG_OPS = (TagCreateOp, TagUpdateOp, TagDeleteOp)
+
+
+async def _live_tag_named(db: AsyncSession, user_id: int, name: str, exclude_id: int | None = None) -> Tag | None:
+    """The user's live tag whose name matches [name] ignoring case."""
+    q = select(Tag).where(
+        Tag.user_id == user_id,
+        Tag.is_deleted == False,  # noqa: E712
+        func.lower(Tag.name) == name.lower(),
+    )
+    if exclude_id is not None:
+        q = q.where(Tag.id != exclude_id)
+    return (await db.execute(q)).scalars().first()
+
+
+async def _resolve_tag_ids(
+    db: AsyncSession,
+    user_id: int,
+    remote_ids: list[int],
+    client_local_ids: list[int],
+    tag_map: dict[int, int],
+) -> list[int]:
+    """Server tag ids for a team or folder: [remote_ids] plus the batch's
+    [client_local_ids] mapped through [tag_map], de-duplicated in order, and
+    limited to the user's live tags."""
+    wanted: list[int] = []
+    for tid in [*remote_ids, *(tag_map.get(c) for c in client_local_ids)]:
+        if tid is not None and tid not in wanted:
+            wanted.append(tid)
+    if not wanted:
+        return []
+    owned = set((await db.execute(
+        select(Tag.id).where(
+            Tag.id.in_(wanted),
+            Tag.user_id == user_id,
+            Tag.is_deleted == False,  # noqa: E712
+        )
+    )).scalars())
+    return [tid for tid in wanted if tid in owned]
 
 
 @router.get("/pull", response_model=SyncPullResponse, summary="Pull server records")
@@ -24,12 +66,13 @@ async def pull(
     since: Optional[datetime] = Query(None, description="ISO 8601 timestamp; return records updated after this time"),
 ) -> SyncPullResponse:
     """
-    Return all folders, teams, instances, and slots for the authenticated user.
+    Return all tags, folders, teams, instances, and slots for the authenticated user.
 
     Pass `?since=<ISO 8601 timestamp>` to fetch only records updated after that
     time (delta sync). Omit it for a full pull. Instances are returned in
     ascending ID order so parent–child links can be resolved in a single pass.
     """
+    tag_q = select(Tag).where(Tag.user_id == current_user.id)
     folder_q = select(TeamFolder).where(TeamFolder.user_id == current_user.id)
     team_q = select(Team).where(Team.user_id == current_user.id)
     instance_q = select(PokemonInstance).where(PokemonInstance.user_id == current_user.id)
@@ -40,6 +83,7 @@ async def pull(
     )
 
     if since is not None:
+        tag_q = tag_q.where(Tag.updated_at > since)
         folder_q = folder_q.where(TeamFolder.updated_at > since)
         team_q = team_q.where(Team.updated_at > since)
         instance_q = instance_q.where(PokemonInstance.updated_at > since)
@@ -49,12 +93,14 @@ async def pull(
     # guarantees the receiving client can resolve parent links on first pass.
     instance_q = instance_q.order_by(PokemonInstance.id)
 
+    tags = (await db.execute(tag_q.order_by(Tag.id))).scalars().all()
     folders = (await db.execute(folder_q)).scalars().all()
     teams = (await db.execute(team_q)).scalars().all()
     instances = (await db.execute(instance_q)).scalars().all()
     slots = (await db.execute(slot_q)).scalars().all()
 
     return SyncPullResponse(
+        tags=[TagResponse.model_validate(t) for t in tags],
         folders=[FolderResponse.model_validate(f) for f in folders],
         teams=[TeamResponse.model_validate(t) for t in teams],
         instances=[InstanceResponse.model_validate(i) for i in instances],
@@ -66,13 +112,16 @@ async def pull(
 async def push(body: SyncPushRequest, current_user: CurrentUser, db: DB) -> SyncPushResponse:
     """Process all queued client operations in a single atomic batch.
 
-    Ops are applied in the order they arrive.  Within-batch cross-references
+    Tag ops are applied first, in the order they arrive, so later ops can refer
+    to new tags through `tag_client_local_ids`; the rest follow in their order.
+    Within-batch cross-references
     (e.g. a team_create that references a folder_create in the same batch) are
     resolved via an in-memory map built as the batch is processed.
     Entity-not-found conditions are silently skipped rather than aborting the
     whole batch.
     """
-    folder_map: dict[int, int] = {}  # client_local_id → server id (this batch)
+    tag_map: dict[int, int] = {}  # client_local_id → server id (this batch)
+    folder_map: dict[int, int] = {}
     team_map: dict[int, int] = {}
     instance_map: dict[int, int] = {}
     created: list[SyncPushCreated] = []
@@ -112,10 +161,74 @@ async def push(body: SyncPushRequest, current_user: CurrentUser, db: DB) -> Sync
         return result
 
     ops = _topo_sort_instance_creates(body.ops)
+    ops = [o for o in ops if isinstance(o, _TAG_OPS)] + [o for o in ops if not isinstance(o, _TAG_OPS)]
+
+    async def tag_ids_for(op) -> list[int]:
+        return await _resolve_tag_ids(db, current_user.id, op.tag_ids, op.tag_client_local_ids, tag_map)
 
     for op in ops:
-        if isinstance(op, FolderCreateOp):
-            folder = TeamFolder(user_id=current_user.id, name=op.name, sort_order=op.sort_order)
+        if isinstance(op, TagCreateOp):
+            # Two devices can create the same tag offline: reuse the live one
+            # with that name instead of tripping the unique index.
+            tag = await _live_tag_named(db, current_user.id, op.name)
+            if tag is None:
+                tag = Tag(
+                    user_id=current_user.id, name=op.name,
+                    color=op.color, sort_order=op.sort_order,
+                )
+                db.add(tag)
+                await db.flush()
+            tag_map[op.client_local_id] = tag.id
+            created.append(SyncPushCreated(
+                entity_type="tag",
+                client_local_id=op.client_local_id,
+                remote_id=tag.id,
+            ))
+
+        elif isinstance(op, TagUpdateOp):
+            r = await db.execute(
+                select(Tag).where(
+                    Tag.id == op.remote_id,
+                    Tag.user_id == current_user.id,
+                    Tag.is_deleted == False,  # noqa: E712
+                )
+            )
+            tag = r.scalar_one_or_none()
+            if tag:
+                # A rename onto another live tag's name is skipped; the bumped
+                # updated_at sends the kept name back to the client on pull.
+                if await _live_tag_named(db, current_user.id, op.name, exclude_id=tag.id) is None:
+                    tag.name = op.name
+                if op.update_color:
+                    tag.color = op.color
+                if op.update_sort_order and op.sort_order is not None:
+                    tag.sort_order = op.sort_order
+                tag.updated_at = datetime.now(timezone.utc)
+
+        elif isinstance(op, TagDeleteOp):
+            r = await db.execute(
+                select(Tag).where(Tag.id == op.remote_id, Tag.user_id == current_user.id)
+            )
+            tag = r.scalar_one_or_none()
+            if tag and not tag.is_deleted:
+                now = datetime.now(timezone.utc)
+                tag.is_deleted = True
+                tag.updated_at = now
+                # Strip the id everywhere and bump updated_at so other
+                # devices pull the change.
+                for model in (Team, TeamFolder):
+                    await db.execute(
+                        update(model)
+                        .where(model.user_id == current_user.id, model.tag_ids.contains([tag.id]))
+                        .values(tag_ids=func.array_remove(model.tag_ids, tag.id), updated_at=now)
+                        .execution_options(synchronize_session="fetch")
+                    )
+
+        elif isinstance(op, FolderCreateOp):
+            folder = TeamFolder(
+                user_id=current_user.id, name=op.name, sort_order=op.sort_order,
+                tag_ids=await tag_ids_for(op),
+            )
             db.add(folder)
             await db.flush()
             folder_map[op.client_local_id] = folder.id
@@ -137,6 +250,8 @@ async def push(body: SyncPushRequest, current_user: CurrentUser, db: DB) -> Sync
                 folder.name = op.name
                 if op.update_sort_order and op.sort_order is not None:
                     folder.sort_order = op.sort_order
+                if op.update_tag_ids:
+                    folder.tag_ids = await tag_ids_for(op)
                 folder.updated_at = datetime.now(timezone.utc)
 
         elif isinstance(op, FolderDeleteOp):
@@ -175,6 +290,7 @@ async def push(body: SyncPushRequest, current_user: CurrentUser, db: DB) -> Sync
                 sort_order=op.sort_order,
                 is_box=op.is_box,
                 folder_id=folder_id,
+                tag_ids=await tag_ids_for(op),
             )
             db.add(team)
             await db.flush()
@@ -199,6 +315,8 @@ async def push(body: SyncPushRequest, current_user: CurrentUser, db: DB) -> Sync
                     team.is_box = op.is_box
                 if op.update_format_label:
                     team.format_label = op.format_label
+                if op.update_tag_ids:
+                    team.tag_ids = await tag_ids_for(op)
                 if op.update_folder:
                     folder_id = op.folder_remote_id
                     if folder_id is None and op.folder_client_local_id is not None:
