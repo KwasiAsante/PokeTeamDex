@@ -151,6 +151,9 @@ def test_openapi_documents_the_routes(client):
     for path in ("/v1/misc", "/v1/misc/{category}", "/v1/misc/{category}/{name}",
                  "/v1/misc/{category}/{name}/assets"):
         assert "get" in paths[path], path
+    # A dropdown of the categories in the docs; an unknown one is still a 404.
+    (param,) = [p for p in paths["/v1/misc/{category}"]["get"]["parameters"] if p["name"] == "category"]
+    assert param["schema"]["enum"][:2] == ["ribbon", "mark"] and len(param["schema"]["enum"]) == 8
 
 
 # ── command line ─────────────────────────────────────────────────────────────

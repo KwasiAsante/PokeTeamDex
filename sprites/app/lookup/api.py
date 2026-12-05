@@ -39,7 +39,7 @@ from app.index.db import connect, index_path, normalize_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Chooser, IndexOutdated, sprite_urls
 from app.lookup.item_chooser import ItemChooser, MiscChooser
-from app.openapi import gen_schema
+from app.openapi import MISC_CATEGORY_SCHEMA, gen_schema
 from app.schemas import AssetsResponse
 
 router = APIRouter(prefix="/v1", tags=["lookup"])
@@ -372,7 +372,7 @@ class MiscCategoryEntries(BaseModel):
 
 
 Category = Annotated[str, Path(description="Misc category, e.g. 'ribbon', 'mark', 'origin-mark', 'type'.",
-                               examples=["ribbon"])]
+                               examples=["ribbon"]), MISC_CATEGORY_SCHEMA]
 MiscName = Annotated[str, Path(description="Entry name within its category, e.g. 'champion-ribbon'.",
                                examples=["champion-ribbon"])]
 
