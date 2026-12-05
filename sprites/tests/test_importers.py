@@ -12,7 +12,9 @@ from app.importers.__main__ import main
 from app.importers.git_import import (
     REVISION_LEN,
     SourceImportError,
+    checkout,
     import_git_source,
+    prune_source,
     resolve_commit,
 )
 from app.importers.revisions import RevisionStore
@@ -90,6 +92,39 @@ def _import(settings, source, **kw):
 
 def _rev_dir(settings, source, rev) -> Path:
     return settings.files_dir / source.name / rev
+
+
+def _clone(settings, source) -> Path:
+    return settings.data_dir / "git" / source.name
+
+
+def _worktree_files(clone: Path) -> list[str]:
+    return sorted(
+        p.relative_to(clone).as_posix()
+        for p in clone.rglob("*")
+        if p.is_file() and ".git" not in p.relative_to(clone).parts
+    )
+
+
+def _has_blob(clone: Path, rel: str) -> bool:
+    """Whether HEAD's blob for ``rel`` is in the clone, without fetching it."""
+    blob = _git(clone, "rev-parse", f"HEAD:{rel}")
+    missing = _git(clone, "rev-list", "--objects", "--missing=print", "HEAD")
+    return f"?{blob}" not in missing.split()
+
+
+def _packs(clone: Path) -> set[Path]:
+    return set((clone / ".git" / "objects" / "pack").glob("*.idx"))
+
+
+def _blobs_in(packs: set[Path]) -> list[str]:
+    blobs = []
+    for idx in packs:
+        for line in _git(idx.parent, "verify-pack", "-v", str(idx)).splitlines():
+            parts = line.split()
+            if len(parts) > 1 and parts[1] == "blob":
+                blobs.append(parts[0])
+    return blobs
 
 
 # ── folder rules ─────────────────────────────────────────────────────────────
@@ -171,9 +206,9 @@ def test_name_exclusion_is_downloaded_never(data_settings, source, upstream):
 
     result = _import(data_settings, no_back)
     root = _rev_dir(data_settings, source, result.info.revision)
-    clone = data_settings.data_dir / "git" / source.name
+    clone = _clone(data_settings, source)
     for rel in ["sprites/pokemon/back/25.png", "sprites/pokemon/versions/3d/icons/back/25.png"]:
-        assert not (root / rel).exists() and not (clone / rel).exists(), rel
+        assert not (root / rel).exists() and not _has_blob(clone, rel), rel
     assert (root / "sprites/pokemon/25.png").exists()
 
 
@@ -229,9 +264,83 @@ def test_first_import_publishes_selected_files(data_settings, source, upstream):
 
 def test_excluded_blobs_are_never_downloaded(data_settings, source):
     _import(data_settings, source)
-    clone = data_settings.data_dir / "git" / source.name
-    assert not (clone / "sprites/pokemon/versions/3d/25.png").exists()
-    assert not (clone / "README.md").exists()
+    clone = _clone(data_settings, source)
+    assert not _has_blob(clone, "sprites/pokemon/versions/3d/25.png")
+    assert not _has_blob(clone, "README.md")
+
+
+# ── emptied checkout (#485) ──────────────────────────────────────────────────
+
+def test_import_empties_the_clone_checkout_and_keeps_its_blobs(data_settings, source):
+    rev = _import(data_settings, source).info.revision
+    clone = _clone(data_settings, source)
+    assert _worktree_files(clone) == []
+    assert (clone / ".git").is_dir()
+    # The selected files' blobs stay, so the next checkout needs no download.
+    for rel in ["sprites/pokemon/25.png", "sprites/pokemon/versions/3d/icons/25.png"]:
+        assert _has_blob(clone, rel), rel
+    assert (_rev_dir(data_settings, source, rev) / "sprites/pokemon/25.png").read_bytes() == b"pikachu"
+
+
+def test_import_without_prune_also_empties_the_checkout(data_settings, source):
+    _import(data_settings, source, prune=False)
+    assert _worktree_files(_clone(data_settings, source)) == []
+
+
+def test_reimport_after_emptying_downloads_no_blobs(data_settings, source):
+    first = _import(data_settings, source)
+    clone = _clone(data_settings, source)
+    packs = _packs(clone)
+
+    again = _import(data_settings, source, force=True, prune=False)
+    assert again.status == "imported"
+    assert again.diff.added == [] and again.diff.removed == [] and again.diff.changed == []
+    assert again.info.file_count == first.info.file_count
+    # No blob was fetched again. (Older git re-sends the commit and trees
+    # on a --depth 1 fetch of a commit it has; that is all a new pack holds.)
+    assert _blobs_in(_packs(clone) - packs) == []
+    assert _worktree_files(clone) == []
+
+
+def test_import_of_a_new_commit_after_emptying(data_settings, source, upstream):
+    _import(data_settings, source)
+    upstream.write("sprites/pokemon/25.png", b"pikachu-v2")
+    upstream.write("sprites/pokemon/26.png", b"raichu")
+    upstream.commit("second")
+
+    second = _import(data_settings, source)
+    root = _rev_dir(data_settings, source, second.info.revision)
+    assert second.diff.added == ["sprites/pokemon/26.png"]
+    assert second.diff.changed == ["sprites/pokemon/25.png"]
+    # Unchanged files came back from the clone's objects and were published.
+    assert (root / "sprites/pokemon/shiny/25.png").read_bytes() == b"pikachu-shiny"
+    assert (root / "sprites/pokemon/25.png").read_bytes() == b"pikachu-v2"
+    assert _worktree_files(_clone(data_settings, source)) == []
+
+
+def _full_checkout(settings, source) -> Path:
+    """A clone as imports before #485 left it: files checked out."""
+    clone = _clone(settings, source)
+    checkout(source, resolve_commit(source), clone)
+    assert _worktree_files(clone) != []
+    return clone
+
+
+def test_prune_empties_an_existing_checkout(data_settings, source):
+    _import(data_settings, source)
+    clone = _full_checkout(data_settings, source)
+
+    prune_source(data_settings, source.name, log=lambda _msg: None)
+    assert _worktree_files(clone) == []
+    assert _has_blob(clone, "sprites/pokemon/25.png")
+
+
+def test_up_to_date_import_empties_an_existing_checkout(data_settings, source):
+    _import(data_settings, source)
+    clone = _full_checkout(data_settings, source)
+
+    assert _import(data_settings, source).status == "up-to-date"
+    assert _worktree_files(clone) == []
 
 
 def test_rerun_without_upstream_change_does_nothing(data_settings, source):
@@ -393,7 +502,7 @@ def test_up_to_date_import_does_not_prune(data_settings, source, upstream):
 
 @pytest.mark.skipif(os.name == "nt", reason="flock lock is Linux-only (the container)")
 def test_prune_refuses_while_an_import_runs(data_settings, source):
-    from app.importers.git_import import _lock, prune_source
+    from app.importers.git_import import _lock
 
     _import(data_settings, source)
     with _lock(data_settings.data_dir / "imports" / f".{source.name}.lock"):

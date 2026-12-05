@@ -4,7 +4,9 @@ Each source keeps a shallow, blob-less, sparse clone at <DATA_DIR>/git/<name>:
 only the selected folders' files are ever downloaded, history is never
 fetched, and a later import downloads only blobs that changed upstream.
 The checked-out files are then published as files/<name>/<revision>/ with
-the short commit SHA as the revision.
+the short commit SHA as the revision, and the clone's working tree is emptied
+(#485): the published copy is what's served, and the next import checks the
+files out again from the clone's own objects.
 """
 
 from __future__ import annotations
@@ -65,6 +67,8 @@ def import_git_source(
             and current.selection == selection
         ):
             log(f"{source.name}: up to date at {revision}")
+            # Clones imported before #485 still hold a full checkout.
+            empty_checkout(workdir)
             return ImportResult(source.name, "up-to-date", current)
 
         log(f"{source.name}: fetching {revision} ({source.ref})")
@@ -82,6 +86,7 @@ def import_git_source(
         log(f"{source.name}: now at {revision} ({info.file_count} files, {info.bytes / 1e6:.1f} MB)")
         # A first import is all additions; listing them says nothing.
         log(diff.summary(sample=0 if current is None else 10))
+        empty_checkout(workdir)
         if prune:
             _prune(settings, store, source.name, log)
         return ImportResult(source.name, "imported", info, diff)
@@ -137,11 +142,33 @@ def checkout(source: GitSource, commit: str, workdir: Path) -> None:
     _git(["sparse-checkout", "reapply"], cwd=workdir)
 
 
+# Matches no path in any source repo. A pattern, not an empty file: some git
+# versions refuse or warn on a sparse-checkout file with no patterns.
+EMPTY_SPARSE_PATTERN = "/.sprite-service-empty-checkout/"
+
+
+def empty_checkout(workdir: Path) -> None:
+    """Remove the clone's checked-out files and keep ``.git`` (#485).
+
+    The files are a copy of the published revision that nothing reads after
+    publish. HEAD's blobs stay in the clone, so ``checkout`` brings the files
+    back without downloading them again. Call it only after
+    ``selected_files``: that reads which files are checked out."""
+    if not (workdir / ".git").is_dir():
+        return
+    sparse_file = workdir / ".git" / "info" / "sparse-checkout"
+    sparse_file.parent.mkdir(parents=True, exist_ok=True)
+    sparse_file.write_text(EMPTY_SPARSE_PATTERN + "\n", encoding="utf-8")
+    _git(["sparse-checkout", "reapply"], cwd=workdir)
+
+
 def prune_clone(settings: Settings, name: str) -> None:
     """Drop objects of commits no longer checked out from a source's clone
-    (each import fetches a new commit; the old one's blobs stay until now)."""
+    (each import fetches a new commit; the old one's blobs stay until now),
+    and empty its working tree."""
     workdir = settings.data_dir / "git" / name
     if (workdir / ".git").is_dir():
+        empty_checkout(workdir)
         _git(["reflog", "expire", "--expire=now", "--all"], cwd=workdir)
         _git(["gc", "-q", "--prune=now"], cwd=workdir)
 
