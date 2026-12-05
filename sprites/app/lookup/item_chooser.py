@@ -6,8 +6,8 @@ first candidate with a file wins; among several files, the one indexed under
 the fewest keys (the generic TM disc stands for every TM), then the first
 by path. An old name (``leek``) answers like the item it names (``stick``).
 
-``DomainChooser`` is shared with misc (#423), whose rule target is the
-key's category instead of ``sprite``.
+``DomainChooser`` is shared with misc (``MiscChooser``, #418/#423), whose
+rule target is the key's category instead of ``sprite``.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 
 from app.lookup.chooser import _ASSET_COLUMNS, Asset, Choice, _asset, _same
-from app.lookup.prefs import ITEM, SPRITE, Candidate, DomainPrefs, Preferences
+from app.lookup.prefs import ITEM, MISC, SPRITE, Candidate, DomainPrefs, Preferences
 
 
 class DomainChooser:
@@ -88,3 +88,21 @@ class ItemChooser(DomainChooser):
 
     def is_key(self, key: str) -> bool:
         return self.conn.execute("SELECT 1 FROM item_key WHERE key = ?", (key,)).fetchone() is not None
+
+
+class MiscChooser(DomainChooser):
+    """A misc entry (``ribbon/champion-ribbon``): its pin, its own rule,
+    then its category's rule."""
+
+    domain = MISC
+    kind = "misc"
+
+    def is_key(self, key: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM misc_key WHERE key = ?", (key,)).fetchone() is not None
+
+    def target(self, key: str) -> str:
+        row = self.conn.execute("SELECT category FROM misc_key WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else key.split("/", 1)[0]
+
+
+CHOOSERS: dict[str, type[DomainChooser]] = {ITEM: ItemChooser, MISC: MiscChooser}

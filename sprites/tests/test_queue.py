@@ -50,7 +50,7 @@ def test_assign_takes_effect_at_once_and_can_be_removed(signed_in, queue, flushe
     assert flushes == [[422, 487, 10007]]  # both keys' Pokémon and their species' defaults
     assert _status(signed_in, "todo")["count"] == 0
     assert _status(signed_in, "assigned")["files"] == [{
-        "source": "koenig", "path": "Mystery.png", "reason": "no PokéAPI name", "guess": "giratina-origin",
+        "source": "koenig", "path": "Mystery.png", "domain": "pokemon", "reason": "no PokéAPI name", "guess": "giratina-origin",
         "keys": ["giratina-origin", "shellos-east"]}]
     # The Pokémon page lists it now, without a rebuild.
     assert "koenig/cccccccccccc/Mystery.png" in signed_in.get("/admin/pokemon/shellos-east").text

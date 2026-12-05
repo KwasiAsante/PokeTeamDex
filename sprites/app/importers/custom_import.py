@@ -11,6 +11,8 @@ Pokémon or form it's for, and named for its kind and variant::
       pikachu/battle_front-gen5.gif      a gen's battle sprite (gen only here)
       meowstic/icon-female-shiny.webp
       unown/artwork--fanart.png          "--<label>": a style, to tell two apart
+      items/leftovers/sprite.png         an item's sprite (#416, uploads #418)
+      misc/ribbon/champion-ribbon/sprite--fan.png   a misc entry's
       credits.yaml                       who made each file
 
 ``credits.yaml`` maps a file to its credit: ``artist`` (required for an
@@ -179,6 +181,46 @@ def write_upload(settings: Settings, *, key: str, kind: str, shiny: bool, female
     tmp.write_bytes(content)
     tmp.replace(target_dir / name)
     path = f"{key}/{name}"
+    credits = credits_for(settings)
+    credits[path] = credit
+    _write_credits(settings, credits)
+    return path
+
+
+def write_domain_upload(settings: Settings, *, domain: str, key: str, content: bytes, suffix: str,
+                        credit: dict, style: str = "") -> str:
+    """Save an uploaded item or misc file (#418) as
+    ``items/<key>/sprite[--style].<ext>`` or
+    ``misc/<category>/<name>/sprite[--style].<ext>``, replacing the same
+    style whatever its extension, and record its credit. ``key`` is the item
+    name or ``<category>/<name>``. The caller imports the source."""
+    credit = _clean_credit(credit)
+    suffix = suffix.lower()
+    parts = key.split("/")
+    if domain == "item":
+        if len(parts) != 1 or not _KEY.match(key):
+            raise ValueError(f"{key!r} is not an item name")
+        target_dir = folder(settings) / "items" / key
+    elif domain == "misc":
+        if len(parts) != 2 or not all(_KEY.match(p) for p in parts):
+            raise ValueError(f"{key!r} is not a misc key (<category>/<name>)")
+        target_dir = folder(settings) / "misc" / parts[0] / parts[1]
+    else:
+        raise ValueError(f"domain must be item or misc, not {domain!r}")
+    if suffix not in EXTENSIONS:
+        raise ValueError(f"upload a {', '.join(e[1:] for e in EXTENSIONS)} file")
+    if style and not re.fullmatch(r"[a-z0-9-]+", style):
+        raise ValueError("a label is lower-case letters, digits and hyphens")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    stem = f"sprite{'--' + style if style else ''}"
+    for ext in EXTENSIONS:  # one file per style
+        other = target_dir / f"{stem}{ext}"
+        if ext != suffix and other.exists():
+            other.unlink()
+    tmp = target_dir / f".{stem}{suffix}.tmp"
+    tmp.write_bytes(content)
+    tmp.replace(target_dir / f"{stem}{suffix}")
+    path = target_dir.joinpath(f"{stem}{suffix}").relative_to(folder(settings)).as_posix()
     credits = credits_for(settings)
     credits[path] = credit
     _write_credits(settings, credits)
