@@ -142,7 +142,7 @@
 - [x] Integration tests — full CRUD flow: create folder → team → add slots → verify Drift DB
 - [x] Integration tests — conflict resolution (local newer, remote newer, remote deleted)
 - [ ] Integration tests — offline → online sync (write offline, come online, verify push + pull) *(requires HTTP mock layer; deferred post-release)*
-- [ ] CI: run the backend tests (`backend/tests`) on PRs *(#477)*
+- [x] CI: run the backend tests (`backend/tests`) on PRs *(#477)*
 
 ---
 
