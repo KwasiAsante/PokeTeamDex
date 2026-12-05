@@ -384,7 +384,7 @@
 - [ ] **Item and misc sprites in the sprite service** — item art (PokeSprite first, PokéAPI fallback) and PokeSprite misc art (ribbons, marks, origin marks, sigils, type icons), keys/preferences/admin UI, backend overlays `/items` sprites and a new `/misc` controller; see `docs/investigation/411-item-sprites.md` *(#411)*
   - [x] Sprite service: item and misc keys and sources (index schema 6) *(#416)*
   - [x] Sprite service: item lookup and preferences *(#417)*
-  - [ ] Sprite service: item and misc admin API *(#418)*
+  - [x] Sprite service: item and misc admin API *(#418)*
   - [ ] Sprite service: item and misc admin UI *(#419)*
   - [ ] Backend: overlay item sprites from the sprite service *(#420)*
   - [ ] App: item detail header uses the catalog sprite *(#421)*
