@@ -28,7 +28,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
@@ -43,6 +43,8 @@ from app.openapi import MISC_CATEGORY_SCHEMA, gen_schema
 from app.schemas import AssetsResponse
 
 router = APIRouter(prefix="/v1", tags=["lookup"])
+
+_C = TypeVar("_C", Chooser, ItemChooser, MiscChooser)
 
 MAX_BATCH = 500
 
@@ -122,19 +124,30 @@ def _settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def get_chooser(request: Request) -> Iterator[Chooser]:
-    settings = _settings(request)
-    path = index_path(settings.data_dir)
+def _open_index(request: Request, chooser_class: type[_C]) -> Iterator[_C]:
+    """A lookup request's chooser, on one read transaction. Every SELECT outside
+    a transaction rechecks the WAL index, and where the index sits on a bind
+    mount (Docker on Windows) that costs ~1 ms a statement: a 500-key batch
+    took 1.3 s instead of 0.03 s and hit the backend's timeout. One snapshot
+    per request is also what a request should see."""
+    path = index_path(_settings(request).data_dir)
     if not path.is_file():
         raise HTTPException(503, "no sprite index yet: import sources and build it (python -m app.index build)")
     conn = connect(path)
     try:
-        prefs_mod.ensure_seeded(conn)
-        yield Chooser(conn, prefs_mod.load(conn))
+        prefs_mod.ensure_seeded(conn)  # may write: before the read transaction
+        conn.execute("BEGIN")
+        yield chooser_class(conn, prefs_mod.load(conn))
     except sqlite3.Error as exc:
         raise HTTPException(503, f"sprite index unavailable: {exc}") from None
     finally:
+        if conn.in_transaction:
+            conn.rollback()
         conn.close()
+
+
+def get_chooser(request: Request) -> Iterator[Chooser]:
+    yield from _open_index(request, Chooser)
 
 
 def _resolve(chooser: Chooser, settings: Settings, key: str, gen: int | None, explain: bool) -> Resolved:
@@ -249,17 +262,7 @@ _UNKNOWN_ITEM = {404: {"description": "Not an item name."}}
 
 
 def get_item_chooser(request: Request) -> Iterator[ItemChooser]:
-    path = index_path(_settings(request).data_dir)
-    if not path.is_file():
-        raise HTTPException(503, "no sprite index yet: import sources and build it (python -m app.index build)")
-    conn = connect(path)
-    try:
-        prefs_mod.ensure_seeded(conn)
-        yield ItemChooser(conn, prefs_mod.load(conn))
-    except sqlite3.Error as exc:
-        raise HTTPException(503, f"sprite index unavailable: {exc}") from None
-    finally:
-        conn.close()
+    yield from _open_index(request, ItemChooser)
 
 
 def _known_item(chooser: ItemChooser, key: str) -> None:
@@ -381,17 +384,7 @@ _UNKNOWN_MISC = {404: {"description": "Not a misc category, or no such entry in 
 
 
 def get_misc_chooser(request: Request) -> Iterator[MiscChooser]:
-    path = index_path(_settings(request).data_dir)
-    if not path.is_file():
-        raise HTTPException(503, "no sprite index yet: import sources and build it (python -m app.index build)")
-    conn = connect(path)
-    try:
-        prefs_mod.ensure_seeded(conn)
-        yield MiscChooser(conn, prefs_mod.load(conn))
-    except sqlite3.Error as exc:
-        raise HTTPException(503, f"sprite index unavailable: {exc}") from None
-    finally:
-        conn.close()
+    yield from _open_index(request, MiscChooser)
 
 
 def _variant(a: Asset) -> str:
