@@ -2,9 +2,10 @@
 
 Needs a real PostgreSQL (tags use INTEGER[] and a partial unique index), so the
 module is skipped unless TEST_DATABASE_URL is set. The database's tables are
-dropped and recreated, so point it at a throwaway database, e.g.:
+dropped and recreated, so only use a database whose data can be lost, such as
+the local compose one (never production):
 
-    TEST_DATABASE_URL=postgresql+asyncpg://dev:dev@localhost:5432/poketeamdex_test \
+    TEST_DATABASE_URL=postgresql+asyncpg://dev:dev@localhost:5432/poketeamdex \
         python -m pytest tests/test_sync_tags.py
 """
 

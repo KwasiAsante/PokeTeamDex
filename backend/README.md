@@ -132,12 +132,13 @@ alembic revision --autogenerate -m "description"  # Generate new migration
 python -m pytest tests
 ```
 
-`tests/test_sync_tags.py` (tag sync, #462) needs a real PostgreSQL and is skipped unless `TEST_DATABASE_URL` is set. It drops and recreates every table, so point it at a throwaway database, e.g. one created in the local compose Postgres:
+`tests/test_sync_tags.py` (tag sync, #462) needs a real PostgreSQL and is skipped unless `TEST_DATABASE_URL` is set. It drops and recreates every table, so only point it at a database whose data can be lost. The local compose Postgres (`poketeamdex`) is for testing, so use that:
 
 ```bash
-docker exec poketeamdex_db psql -U dev -d poketeamdex -c "CREATE DATABASE poketeamdex_test"
-TEST_DATABASE_URL=postgresql+asyncpg://dev:dev@localhost:5432/poketeamdex_test python -m pytest tests/test_sync_tags.py
+TEST_DATABASE_URL=postgresql+asyncpg://dev:dev@localhost:5432/poketeamdex python -m pytest tests/test_sync_tags.py
 ```
+
+This wipes everything the local app has synced, and the test rows stay afterwards: sign up again in the app before testing sync against the local API. Never point it at production (Neon).
 
 ## Key Endpoints
 
