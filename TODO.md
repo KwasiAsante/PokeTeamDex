@@ -402,6 +402,10 @@
 
 - [ ] **Team list and team slot fetching** — each slot calls `/pokemon/{id}/resolved` (+ `/varieties`/`/forms` for forms) on every app start, about 500 requests for 44 teams, very slow on Windows; stale-while-revalidate cache, lazy folder teams, base URL in memory + concurrency limit, gated team detail fetches, batch prefetch as a follow-up; see `docs/investigation/451-team-slot-fetching.md` *(#451)*
 
+- [ ] **Client-built G-Max and HOME artwork URLs** — the team detail card fetches the `-gmax` variety from PokéAPI and builds its HOME artwork URL with `pokemonHomeUrl()` (Mega uses the backend `spriteUrls`), bypassing sprite admin pins (#360 rule); `pokemonHomeUrl`/`pokemonHomeShinyUrl` are also used in slot config, instance picker and move copy *(#493)*
+
+- [ ] **Broken links in `/pokemon/{id}/resolved`** — `moves_url`, `smogon_url`, `varieties_url`, `forms_url` and `flavor_text_url` point at `/pokemon/{id}/<x>` routes that don't exist (the real ones are `/pokemon/<x>/{id}`); fix, alias or drop them *(#494)*
+
 - [ ] **Investigate TMs, HMs and TRs** — machine data (one machine per version group: its move and type), per-type disc sprites, whether the backend item catalog needs a refactor (every TM/HM is `gen: 1` today, no move or machine data), and how to make better use of PokéAPI's `/machine` data (today only the app calls it, once per row) *(#467)*
 
 ---
