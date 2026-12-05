@@ -221,3 +221,28 @@ def test_cli_resolve_item(data, capsys):  # noqa: F811
     out = capsys.readouterr().out
     assert "items/hold-item/leftovers.png" in out and "[sprite.any[0]]" in out
     assert lookup_main(["resolve", "--item", "pikachu"], data) == 1
+
+
+def test_a_lookup_request_reads_one_snapshot(client, monkeypatch):
+    """Every query of a request runs in one read transaction, then the
+    connection is closed. Outside a transaction each SELECT rechecks the WAL
+    index: on a Docker bind mount a 500-key batch took 1.3 s, not 0.03 s, and
+    timed out in the backend."""
+    import sqlite3
+
+    from app.lookup import api
+
+    seen: list[tuple[sqlite3.Connection, bool]] = []
+
+    class Spy(ItemChooser):
+        def choose(self, key, assets=None):
+            seen.append((self.conn, self.conn.in_transaction))
+            return super().choose(key, assets)
+
+    monkeypatch.setattr(api, "ItemChooser", Spy)
+    r = client.post("/v1/items/resolve", json={"keys": ["leftovers", "leek", "normalium-z"]})
+    assert r.status_code == 200 and r.json()["results"]["leftovers"]["sprite"]
+    assert len(seen) == 3 and all(in_tx for _, in_tx in seen)
+    assert len({id(c) for c, _ in seen}) == 1
+    with pytest.raises(sqlite3.ProgrammingError):  # closed after the request
+        seen[0][0].execute("SELECT 1")
