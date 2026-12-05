@@ -842,7 +842,7 @@ The `start.sh` entrypoint runs `alembic upgrade head` automatically before start
 ### 3. Populate PS data (one-time)
 
 ```bash
-pip install requests json5
+pip install -r scripts/requirements.txt
 python scripts/sync_ps_data.py
 ```
 

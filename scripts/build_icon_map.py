@@ -30,7 +30,7 @@ Names with no icon in either source are printed (and omitted); callers fall
 back to the PokéAPI icon chain for those.
 
 Usage:
-    pip install requests
+    pip install -r scripts/requirements.txt
     python scripts/build_icon_map.py            # write the map
     python scripts/build_icon_map.py --check    # exit 1 if the committed map is stale
 
@@ -45,7 +45,7 @@ import sys
 try:
     import requests
 except ImportError:
-    sys.exit("Install dependencies first:  pip install requests")
+    sys.exit("Install dependencies first:  pip install -r scripts/requirements.txt")
 
 # ---------------------------------------------------------------------------
 # Config

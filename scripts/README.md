@@ -1,6 +1,17 @@
 # scripts/
 
-Maintenance scripts. Run locally by the developer — not part of the Flutter build or CI pipeline.
+Maintenance scripts. Run locally by the developer — not part of the Flutter build. Their tests run in CI (`scripts-check.yml`).
+
+## Setup and tests
+
+```bash
+pip install -r scripts/requirements.txt   # requests, json5, pytest
+cd scripts && python -m pytest -q
+```
+
+| File | What it covers |
+|------|----------------|
+| `tests/test_sync_transforms.py` | `sync_ps_data.py`'s data transforms (no network): numeric key quoting, PS id normalisation, prevo chains, learnset source parsing, per-gen learnsets, pokedex/formats/moves/items/abilities transforms |
 
 ---
 
@@ -35,7 +46,7 @@ Downloads, trims, and bundles Pokémon Showdown data for both the Flutter app an
 
 ```bash
 # Install dependencies (one-time)
-pip install requests json5
+pip install -r scripts/requirements.txt
 
 # Run
 python scripts/sync_ps_data.py
@@ -79,7 +90,7 @@ Generates `shared/pokesprite_icons.json`: PokéAPI Pokémon/form name → 68×56
 ### Usage
 
 ```bash
-pip install requests
+pip install -r scripts/requirements.txt
 python scripts/build_icon_map.py           # regenerate shared/pokesprite_icons.json
 python scripts/build_icon_map.py --check   # exit 1 if the committed map is stale
 ```
