@@ -7,6 +7,7 @@
     python -m app.lookup prefs export [FILE]         # database → YAML (stdout by default)
     python -m app.lookup prefs load [FILE]           # YAML → database (default: the repo's preferences.yaml)
     python -m app.lookup snapshot [-v]               # compare with the backend's URLs before #358
+    python -m app.lookup snapshot --items [-v]       # what the item sprites change to (#422)
 
 On the server: docker compose exec sprites python -m app.lookup ...
 """
@@ -24,6 +25,7 @@ from app.index.db import connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser
 from app.lookup.item_chooser import DomainChooser, ItemChooser, MiscChooser
+from app.lookup.item_snapshot import ItemReport, compare_items, item_summary
 from app.lookup.snapshot import compare, summary
 
 
@@ -42,6 +44,8 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     p_prefs.add_argument("action", choices=("export", "load"))
     p_prefs.add_argument("file", nargs="?", type=Path)
     p_snap = sub.add_parser("snapshot", help="compare with the backend's sprite URLs")
+    p_snap.add_argument("--items", action="store_true",
+                        help="the catalog's item sprites before #420 instead (tests/fixtures/item_snapshot.json)")
     p_snap.add_argument("-v", "--verbose", action="store_true", help="list every field, not just differences")
     args = parser.parse_args(argv)
     settings = settings or Settings()
@@ -82,6 +86,16 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         target = settings.file_url(choice.asset.file) if choice else "-"
         print(f"{'sprite':26} {target}" + (f"  [{choice.why}]" if args.explain and choice else ""))
         return 0
+
+    if args.command == "snapshot" and args.items:
+        conn.execute("BEGIN")  # one read snapshot: ~2,000 items' queries
+        items = compare_items(ItemChooser(conn, prefs_mod.load(conn)))
+        conn.rollback()
+        for row in items.rows:
+            if args.verbose or row.outcome in ItemReport.LISTED:
+                print(row.line())
+        print(item_summary(items))
+        return 0 if items.ok else 1
 
     chooser = Chooser(conn, prefs_mod.load(conn))
 

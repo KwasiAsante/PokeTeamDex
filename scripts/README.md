@@ -11,6 +11,7 @@ cd scripts && python -m pytest -q
 
 | File | What it covers |
 |------|----------------|
+| `tests/test_capture_item_sprite_snapshot.py` | `capture_item_sprite_snapshot.py` (no network): paging through `/items`, and refusing a capture taken with the sprite service overlay on |
 | `tests/test_sync_transforms.py` | `sync_ps_data.py`'s data transforms (no network): numeric key quoting, PS id normalisation, prevo chains, learnset source parsing, per-gen learnsets, pokedex/formats/moves/items/abilities transforms |
 
 ---
@@ -141,3 +142,29 @@ cd sprites && DATA_DIR=<data dir> python -m app.lookup snapshot      # compare
 ### When to run
 
 Only on purpose: the file is the baseline the preferences were seeded from. Re-capture when the backend's sprite builders change before #358 ships, then rerun `snapshot` and update the preferences or the listed deliberate differences.
+
+---
+
+## capture_item_sprite_snapshot.py
+
+Records the sprite of every backend catalog item as it was before the backend took item icons from the sprite service (#420), so `python -m app.lookup snapshot --items` can report what the switch changes (#422). Writes `sprites/tests/fixtures/item_snapshot.json`.
+
+### What it does
+
+1. Pages through `GET /items` (500 a page) and keeps each item's name and `sprite` (empty → `null`)
+2. Refuses to save if any sprite isn't a PokéAPI URL: that means the backend's sprite service overlay was on
+
+### Usage
+
+Run against a local backend with the overlay off (an empty `SPRITE_SERVICE_URL`):
+
+```bash
+cd backend && SPRITE_SERVICE_URL= docker compose up -d api      # overlay off
+cd .. && python scripts/capture_item_sprite_snapshot.py           # default: http://localhost:8009
+cd backend && docker compose up -d api                            # overlay back on
+docker exec poketeamdex_sprites python -m app.lookup snapshot --items   # compare
+```
+
+### When to run
+
+Only on purpose: the file is the baseline of the #422 report. Re-capture only if the catalog's own item sprites change (`CatalogService._merge_item`).

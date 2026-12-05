@@ -37,7 +37,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/lookup/item_chooser.py` | `ItemChooser` (#417): an item's pin, own rule, then the global `sprite` rule → its one file; `MiscChooser` (#418): the same with the category's rule; both on `DomainChooser` |
 | `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve`, the same three for items under `/v1/items` (#417), and misc categories and entries under `/v1/misc` (#423) |
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
-| `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
+| `app/lookup/item_snapshot.py` | The item change report (#422): the catalog's item sprites before #420 against the item chooser |
+| `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot [--items]` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
 | `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits and preview for Pokémon, items and misc (#418), YAML export/import, imports, the unmatched queue (assign, ignore), custom art |
 | `app/admin/jobs.py` | One background import at a time, with its log and result |
@@ -58,7 +59,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/ui/session.py` | UI sign-in through the backend's `/auth/login` + `ADMIN_EMAILS`, and the signed session cookie |
 | `app/ui/templates/` | Jinja2 pages and the htmx fragments they reload |
 | `app/ui/static/` | `admin.js` (calls the admin API), `admin.css`, and a vendored `htmx.min.js` (2.0.11; no CDN) |
-| `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing, a trimmed copy of PokéAPI's CSVs and `resolved_snapshot.json` (the backend's sprite URLs, from `scripts/capture_sprite_snapshot.py`) |
+| `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing, a trimmed copy of PokéAPI's CSVs `resolved_snapshot.json` (the backend's sprite URLs, from `scripts/capture_sprite_snapshot.py`) and `item_snapshot.json` (the catalog's item sprites before #420, from `scripts/capture_item_sprite_snapshot.py`) |
 | `Dockerfile` | Image `ghcr.io/kwasiasante/poketeamdex-sprites`; build context is the repo root |
 
 ## Endpoints
@@ -373,6 +374,7 @@ python -m app.lookup resolve --misc ribbon/champion-ribbon --explain  # a misc e
 python -m app.lookup prefs export [FILE]                 # database → YAML
 python -m app.lookup prefs load [FILE]                   # YAML → database (default: preferences.yaml)
 python -m app.lookup snapshot [-v]                       # compare with the backend's URLs; exits 1 on a difference
+python -m app.lookup snapshot --items [-v]               # what the item sprites change to (#422); exits 1 if any is lost
 ```
 
 ### Snapshot check (#357 acceptance)
@@ -388,11 +390,27 @@ python -m app.lookup snapshot [-v]                       # compare with the back
 | filled | 405 | The backend had nothing; the chooser has a file under this exact key (Unown and Vivillon forms' shiny artwork, Pikachu caps' Showdown HOME renders) |
 | fallback | 20 | Ogerpon's female fields: the backend copied the regular file there; the chooser leaves them empty and the app falls back to the same regular file |
 | deliberate | 19 | Listed in `snapshot.py`: Gen 9 shiny sprites of forms from Scarlet/Violet instead of Showdown, and a koenig icon instead of a battle sprite for Legends Z-A Megas |
-
-Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and shiny icon at gen 9 (none falls back to a battle sprite or nothing): box icons first, then PokéAPI's icon folders, koenig's menu icons (the only shiny icons for forms like Mimikyu-Busted and Urshifu-Rapid-Strike, and the only icons for the Legends Z-A Megas), then the species' box icon.
 | differ | 0 | |
 
+Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and shiny icon at gen 9 (none falls back to a battle sprite or nothing): box icons first, then PokéAPI's icon folders, koenig's menu icons (the only shiny icons for forms like Mimikyu-Busted and Urshifu-Rapid-Strike, and the only icons for the Legends Z-A Megas), then the species' box icon.
+
 `test_real_snapshot` runs the same check in pytest when `SPRITES_SNAPSHOT_DATA_DIR` points at a data folder with a built index.
+
+### Item change report (#422)
+
+`tests/fixtures/item_snapshot.json` holds the sprite of every backend catalog item before #420 (2,150 items, 2,135 with a sprite, all PokéAPI files), captured with `scripts/capture_item_sprite_snapshot.py`. `snapshot --items` maps each URL to the indexed file it names and compares it with the item chooser. Measured 2026-12-04 against the local index with the seed preferences:
+
+| Outcome | Items | Meaning |
+|---|---|---|
+| same | 1,225 | Same PokéAPI file. Items PokeSprite has no plain icon for: 883 (mostly Scarlet/Violet and Legends Z-A items), the 338 TMs, HMs and TRs (PokéAPI's `tm-normal`/`hm-normal` and `trNN`), 3 Legends Z-A Mega Stones (Absolite Z, Garchompite Z, Lucarionite Z) and Ilima's Normalium Z |
+| pokesprite | 910 | Now PokeSprite's icon, the intended default: key items 199, hold items 103, Berries 73, medicine 53, Mega Stones 47, evolution items 39, Poké Balls 38, mail 36, Z-Crystals 35 and smaller groups |
+| changed | 0 | Another file than the two above: a pin or custom art. `-v` lists each |
+| filled | 12 | No catalog sprite before; now the icon of the item they're an old name of: the 10 Gen 2 Berries (Berry → Oran…), `leek` → Stick, `pretty-feather` → Pretty Wing |
+| lost | 0 | Must be 0: the command exits 1 otherwise |
+| none | 3 | `mail`, `pink-bow`, `polkadot-bow`: no file from any source |
+| unknown | 0 | Every catalog name is an item key |
+
+With an index's own preferences (`snapshot --items` uses them), pins show up as `changed`. `-v` lists every item with its file before and after. `test_real_item_snapshot` checks the seed preferences (no `lost`, no `unknown`) when `SPRITES_SNAPSHOT_DATA_DIR` is set.
 
 ## Configuration
 
