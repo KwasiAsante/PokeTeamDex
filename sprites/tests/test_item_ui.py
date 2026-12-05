@@ -248,3 +248,15 @@ def test_unmatched_domain_filter(ui):
     assert "sprites/items/xyz-thing.png" in items and "sprites/items/xyz-thing.png" in everything
     assert 'list="keys-item"' in items and '<datalist id="keys-item">' in items
     assert "sprites/items/xyz-thing.png" not in ui.get("/admin/unmatched", params={"domain": "misc"}).text
+
+
+def test_pages_have_every_pin_dialog_element_the_script_needs(ui):
+    # The script reads these without a guard; one missing stops the click
+    # on a file from opening the pin dialog.
+    from app.ui.routes import UI_DIR
+    script = (UI_DIR / "static" / "admin.js").read_text(encoding="utf-8")
+    needed = set(re.findall(r'getElementById\("(pin-[a-z-]+)"\)\.', script))
+    assert {"pin-dialog", "pin-img", "pin-file", "pin-error"} <= needed
+    for path in ("/admin/items/leftovers", "/admin/misc/ribbon/champion-ribbon"):
+        html = ui.get(path).text
+        assert not [i for i in needed if f'id="{i}"' not in html], path

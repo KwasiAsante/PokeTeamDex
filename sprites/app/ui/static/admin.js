@@ -229,7 +229,9 @@
       document.getElementById("pin-img").src = thumb.dataset.url;
       document.getElementById("pin-img").className = thumb.classList.contains("pixel") ? "pixel" : "";
       document.getElementById("pin-file").textContent = pending.source + "/" + pending.path;
-      document.getElementById("pin-field").textContent = pending.field;
+      // An item's or misc entry's dialog (#419) has no field to name: its one field is sprite.
+      const fieldName = document.getElementById("pin-field");
+      if (fieldName) fieldName.textContent = pending.field;
       document.getElementById("pin-error").hidden = true;
       const form = document.getElementById("pin-form");
       form.elements.note.value = "";
