@@ -159,7 +159,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 | `imports/<source>/<revision>.json` | Manifest: path → sha256, size (used for diffs and hard-linking) |
 | `imports/<source>/derived/<revision>.json` | Animated PNGs converted to WebP in that revision: PNG path → WebP path, sha256, size. The WebP sits next to its PNG in `files/`; pruned with the revision |
 | `imports/last-run.json` | The last import run (command line or admin API): sources, trigger, times, outcome; for the Imports page |
-| `git/<source>/` | The source's sparse clone, kept so later imports download only changes |
+| `git/<source>/` | The source's sparse clone (`.git` only: the checkout is emptied after each import), kept so later imports download only changes |
 | `mirror/showdown/` | Showdown files as last downloaded, plus `.mirror-state.json` (listed size and date, ETag, Last-Modified per file). Makes imports incremental and resumable. |
 | `index.sqlite` | The index (below), rebuilt after imports, and the preferences (never touched by a rebuild); WAL mode |
 | `sources.toml` | Optional overrides (below) |
@@ -200,8 +200,9 @@ How a git import works:
 - **Publish:** files are copied into `files/<source>/.staging-<revision>/`, then renamed to the final name when complete. Files unchanged since the current revision are hard-linked to it instead of copied.
 - **Animated PNG → WebP:** after publishing, every `.png` under an `animated/` folder that is an APNG (has `acTL`; PokéAPI's Emerald and HeartGold/SoulSilver sprites) gets a lossless animated `.webp` beside it with the same loop and frame timings. Flutter web only animates GIF and WebP off Chromium (its type sniffer calls every PNG static), so these never moved on Firefox. Each WebP is checked against its PNG frame by frame (libwebp merges identical consecutive frames, so the timeline is compared, not the frame count). The PNG is untouched. A WebP whose PNG is unchanged is hard-linked from the previous revision; a PNG that fails to convert is served as before, with a warning. The index serves the WebP in the PNG's place, with the PNG's match, so rules need no change; pins, manual matches and ignored files on the PNG path move to the WebP. Revisions imported before this run `convert-webp` once.
 - **Report:** the old current revision becomes previous, and the import prints added/removed/changed counts with sample paths.
-- **Prune:** after an import that changed something, revisions other than current and previous are deleted, and `git gc` drops the old commits' objects from the clone. `prune` runs the same cleanup by hand; it refuses while an import of the source is running.
-- **Failure:** a failed import leaves the current revision untouched. Only one import per source runs at a time (`flock`).
+- **Empty the checkout:** the clone's working tree is emptied (a sparse pattern that matches nothing, then `git sparse-checkout reapply`) and `.git` is kept. Nothing reads the checked-out files after publish, and they were a third copy beside the pack and `files/` (≈5.3 GB for `pokeapi`). The next import checks them out again from the clone's own objects, so only changed blobs are downloaded. An up-to-date import and `prune` also empty it, which shrinks clones from before #485.
+- **Prune:** after an import that changed something, revisions other than current and previous are deleted, and `git gc` drops the old commits' objects from the clone (HEAD's blobs stay). `prune` runs the same cleanup by hand; it refuses while an import of the source is running.
+- **Failure:** a failed import leaves the current revision untouched. Its clone may keep a full checkout until the next import, which works either way. Only one import per source runs at a time (`flock`).
 - **Windows data folder:** antivirus or a file watcher can lock new files for a while, which blocks the final folder rename. The importer retries for up to 5 minutes and says so; Linux never waits.
 
 How the Showdown import works:
