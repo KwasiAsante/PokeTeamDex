@@ -385,7 +385,7 @@
   - [x] Sprite service: item and misc keys and sources (index schema 6) *(#416)*
   - [x] Sprite service: item lookup and preferences *(#417)*
   - [x] Sprite service: item and misc admin API *(#418)*
-  - [ ] Sprite service: item and misc admin UI *(#419)*
+  - [x] Sprite service: item and misc admin UI *(#419)*
   - [ ] Backend: overlay item sprites from the sprite service *(#420)*
   - [ ] App: item detail header uses the catalog sprite *(#421)*
   - [ ] Item sprite change report and cut-over *(#422)*
