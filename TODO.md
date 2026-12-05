@@ -394,7 +394,7 @@
   - [x] App: item detail header uses the catalog sprite *(#421)*
   - [x] Item sprite change report and cut-over *(#422)*
   - [x] Sprite service: misc lookup *(#423)*
-  - [ ] Backend: misc controller (/misc) *(#424)*
+  - [x] Backend: misc controller (/misc) *(#424)*
   - [ ] App: ribbons use /misc/ribbon *(#425)*
 
 - [ ] **Investigate TMs, HMs and TRs** — machine data (one machine per version group: its move and type), per-type disc sprites, whether the backend item catalog needs a refactor (every TM/HM is `gen: 1` today, no move or machine data), and how to make better use of PokéAPI's `/machine` data (today only the app calls it, once per row) *(#467)*
