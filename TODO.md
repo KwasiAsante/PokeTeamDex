@@ -325,7 +325,7 @@
   - [x] **Task 1** — Search, filter and sort *(#460)*
   - [x] **Task 2** — "Remember team list view" setting *(#461)*
   - [x] **Task 3** — Tags backend *(#462)*
-  - [ ] **Task 4** — Tags Flutter data layer and sync *(#463)*
+  - [x] **Task 4** — Tags Flutter data layer and sync *(#463)*
   - [ ] **Task 5** — Tags UI *(#464)*
 
 - [x] **GMax moves shown under wrong base moves** — `resolveMaxMove()` returns the G-Max move for any non-status base move instead of only moves matching the G-Max move's type *(#248)*
