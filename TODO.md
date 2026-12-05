@@ -385,7 +385,7 @@
   - [x] **Sub-issue G** — Frontend: integrate backend catalog endpoints for moves, items, and abilities *(#296)*
   - [x] **Sub-issue H** — Frontend: `withBackendFallback<T>` utility; migrate item/move/ability pickers + list/detail screens *(#297)*
 
-- [ ] **Item and misc sprites in the sprite service** — item art (PokeSprite first, PokéAPI fallback) and PokeSprite misc art (ribbons, marks, origin marks, sigils, type icons), keys/preferences/admin UI, backend overlays `/items` sprites and a new `/misc` controller; see `docs/investigation/411-item-sprites.md` *(#411)*
+- [x] **Item and misc sprites in the sprite service** — item art (PokeSprite first, PokéAPI fallback) and PokeSprite misc art (ribbons, marks, origin marks, sigils, type icons), keys/preferences/admin UI, backend overlays `/items` sprites and a new `/misc` controller; see `docs/investigation/411-item-sprites.md` *(#411)*
   - [x] Sprite service: item and misc keys and sources (index schema 6) *(#416)*
   - [x] Sprite service: item lookup and preferences *(#417)*
   - [x] Sprite service: item and misc admin API *(#418)*
@@ -395,7 +395,7 @@
   - [x] Item sprite change report and cut-over *(#422)*
   - [x] Sprite service: misc lookup *(#423)*
   - [x] Backend: misc controller (/misc) *(#424)*
-  - [ ] App: ribbons use /misc/ribbon *(#425)*
+  - [x] App: ribbons use /misc/ribbon *(#425)*
 
 - [ ] **Ribbon catalog from PokeSprite's misc.json** — replace the hand-written `ribbon_catalog.dart` (made-up Battle Tower Normal–Master, Battle Tree (Super), Once in a Day and Count ribbons) with `/misc/ribbon`'s names and gens, after checking `misc.json` is right; Twinkling Star needs custom art and a key *(#490)*
   - [ ] Clean up ribbon IDs stored on team slots and instances: old → new ID map, drop the fake ribbons, migrate app (Drift) and backend (Alembic) together so sync doesn't bring old IDs back *(#491)*
