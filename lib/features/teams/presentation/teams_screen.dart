@@ -2102,20 +2102,11 @@ class TeamSlotSprite extends ConsumerWidget {
         (isFemale ? resolved?.spriteUrls.gameFrontFemale : null) ??
             resolved?.spriteUrls.gameFront;
 
-    final placeholder = SizedBox(
-      width: width,
-      height: height,
-      child: Center(
-        child: SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.5,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-          ),
-        ),
-      ),
-    );
+    // Static, icon-sized placeholder — same as _SlotSpriteFormAware's. Not a
+    // spinner (#504): a team list loads ~100+ slots at once, and a spinner per
+    // slot rebuilt every frame (plus its semantics node on Windows) took
+    // ~40% of the UI isolate in profiling (#495).
+    final placeholder = SizedBox(width: width, height: height);
 
     // Don't start any image request until the backend data is in (#453).
     if (resolvedAsync.isLoading && resolved == null) {
