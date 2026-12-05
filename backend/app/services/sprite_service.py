@@ -17,6 +17,10 @@ Items (#420): ``POST /v1/items/resolve`` takes the catalog's item names and
 returns each one's chosen icon; ``CatalogService`` overlays it on ``/items``
 the same way. One client (``sprite_client``) serves both, so they share the
 down state: if one route is down, both are skipped.
+
+Misc (#424): ``GET /v1/misc`` and ``GET /v1/misc/{category}`` (ribbons,
+marks, type icons…), read by ``MiscService``, which keeps the last answer.
+Same client, same down state; a 404 (no such category) isn't an outage.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from typing import Any, Callable
 import httpx
 
 from app.core.config import settings
+from app.schemas.misc import MiscCategoriesResponse, MiscCategoryResponse
 from app.schemas.pokemon_resolved import SpriteUrlsFull
 
 logger = logging.getLogger(__name__)
@@ -35,6 +40,10 @@ logger = logging.getLogger(__name__)
 _UNKNOWN = object()  # an item name the sprite service doesn't know
 MAX_BATCH = 500  # the sprite service's limit per request
 RETRY_AFTER = 30.0  # seconds to skip the service after a failure
+
+
+class SpriteNotFound(Exception):
+    """The sprite service answered 404: it's up, the thing doesn't exist."""
 
 
 class SpriteServiceClient:
@@ -72,6 +81,32 @@ class SpriteServiceClient:
                                        lambda item: _UNKNOWN if item is None else item["sprite"])
         return None if got is None else {k: v for k, v in got.items() if v is not _UNKNOWN}
 
+    async def misc_categories(self) -> MiscCategoriesResponse | None:
+        """The misc categories and their counts, or None when the service is
+        off, cooling down or fails now."""
+        return await self._get("/v1/misc", MiscCategoriesResponse.model_validate)
+
+    async def misc(self, category: str) -> MiscCategoryResponse | None:
+        """Every entry of a misc category, or None as above. Raises
+        ``SpriteNotFound`` for a category the service doesn't have."""
+        return await self._get(f"/v1/misc/{category}", MiscCategoryResponse.model_validate)
+
+    async def _get(self, route: str, parse: Callable[[Any], Any]) -> Any | None:
+        if not self.enabled or self._clock() < self._down_until:
+            return None
+        try:
+            resp = await self._client.get(f"{self.base_url}{route}")
+            if resp.status_code == 404:
+                self._up()
+                raise SpriteNotFound(route)
+            resp.raise_for_status()
+            parsed = parse(resp.json())
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:  # pydantic errors are ValueErrors
+            self._failed(exc)
+            return None
+        self._up()
+        return parsed
+
     async def _post_batches(self, route: str, keys: list[str], extra: dict,
                             parse: Callable[[Any], Any]) -> dict | None:
         """POST ``{"keys": [...], **extra}`` in batches of ``MAX_BATCH``; key →
@@ -89,19 +124,25 @@ class SpriteServiceClient:
                 for key, got in resp.json()["results"].items():
                     results[key] = parse(got)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-            # 503 (no index yet), connection refused (container stopped),
-            # timeout, or a response we can't read.
-            self._down_until = self._clock() + RETRY_AFTER
-            if not self._down:
-                logger.warning(
-                    "sprite service %s unavailable (%s: %s); using upstream sprite URLs, "
-                    "retrying in %.0fs", self.base_url, type(exc).__name__, exc, RETRY_AFTER)
-            self._down = True
+            self._failed(exc)
             return None
+        self._up()
+        return results
+
+    def _failed(self, exc: Exception) -> None:
+        """503 (no index yet), connection refused (container stopped),
+        timeout, or a response we can't read: skip the service for a while."""
+        self._down_until = self._clock() + RETRY_AFTER
+        if not self._down:
+            logger.warning(
+                "sprite service %s unavailable (%s: %s); using upstream sprite URLs, "
+                "retrying in %.0fs", self.base_url, type(exc).__name__, exc, RETRY_AFTER)
+        self._down = True
+
+    def _up(self) -> None:
         if self._down:
             logger.info("sprite service %s is back; using self-hosted sprite URLs", self.base_url)
             self._down = False
-        return results
 
 
 # The one client every overlay uses (#420): Pokémon and items share its down state.
