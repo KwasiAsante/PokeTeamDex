@@ -164,6 +164,16 @@ class PokemonBackendRepository {
         Map<String, dynamic>.from(response.data as Map));
   }
 
+  /// Every entry of a misc category (`ribbon`, `mark`, `type`…) (#424).
+  Future<BackendMiscCategory> fetchMiscCategory(String category) async {
+    final response = await _apiClient.dio.get<dynamic>('/misc/$category');
+    if (response.statusCode != 200) {
+      throw Exception('fetchMiscCategory failed for $category: ${response.statusCode}');
+    }
+    return BackendMiscCategory.fromJson(
+        Map<String, dynamic>.from(response.data as Map));
+  }
+
   Future<PaginatedCatalogResponse<BackendAbilityEntry>> fetchCatalogAbilities({
     int page = 1,
     int pageSize = 200,

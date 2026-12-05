@@ -38,6 +38,7 @@ import 'package:poke_team_dex/features/teams/data/dynamax_data.dart';
 import 'package:poke_team_dex/features/teams/data/form_filter.dart';
 import 'package:poke_team_dex/features/teams/data/z_moves_data.dart';
 import 'package:poke_team_dex/features/teams/data/ribbon_catalog.dart';
+import 'package:poke_team_dex/features/teams/presentation/ribbon_avatar.dart';
 import 'package:poke_team_dex/features/teams/logic/hidden_power.dart';
 import 'package:poke_team_dex/features/teams/presentation/instance_chain_view.dart';
 import 'package:poke_team_dex/features/teams/presentation/instance_picker_sheet.dart';
@@ -2943,18 +2944,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
                   .where((r) => r.id == id)
                   .firstOrNull;
               return Chip(
-                avatar: ribbon?.spriteUrl != null
-                    ? CachedNetworkImage(
-                        imageUrl: ribbon!.spriteUrl!,
-                        width: 16,
-                        height: 16,
-                        fit: BoxFit.contain,
-                        errorWidget: (_, _, _) => const Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 14,
-                        ),
-                      )
-                    : const Icon(Icons.workspace_premium_rounded, size: 14),
+                avatar: RibbonAvatar(ribbon: ribbon, size: 16, iconSize: 14),
                 label: Text(ribbon?.name ?? id),
                 visualDensity: VisualDensity.compact,
                 labelStyle: textTheme.labelSmall?.copyWith(
@@ -2998,18 +2988,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
             children: category.ribbons.map((r) {
               final selected = _ribbons.contains(r.id);
               return FilterChip(
-                avatar: r.spriteUrl != null
-                    ? CachedNetworkImage(
-                        imageUrl: r.spriteUrl!,
-                        width: 20,
-                        height: 20,
-                        fit: BoxFit.contain,
-                        errorWidget: (_, _, _) => const Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 16,
-                        ),
-                      )
-                    : const Icon(Icons.workspace_premium_rounded, size: 16),
+                avatar: RibbonAvatar(ribbon: r, size: 20, iconSize: 16),
                 label: Text(r.name),
                 selected: selected,
                 visualDensity: VisualDensity.compact,
