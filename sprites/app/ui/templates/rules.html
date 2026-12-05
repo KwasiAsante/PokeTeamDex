@@ -21,6 +21,23 @@
   {% endfor %}
   </tbody>
 </table>
+{% for d in domains %}
+<h2 class="domain-head" id="rules-{{ d.domain }}">{{ d.title }}</h2>
+<p class="muted small">{% if d.domain == 'item' %}One rule for every item's icon.{% else %}One rule per category.{% endif %} An entry's pin, then its own rule, then this.</p>
+<table class="rules">
+  <thead><tr><th>{{ 'Target' if d.domain == 'item' else 'Category' }}</th><th>Candidates, in order</th><th></th></tr></thead>
+  <tbody>
+  {% for t in d.tables %}
+    <tr>
+      <td><code>{{ t.target }}</code></td>
+      <td>{% if t.exists %}<ol>{% for c in t.cands %}<li>{{ c }}</li>{% endfor %}</ol>{% else %}<span class="muted">no rule</span>{% endif %}</td>
+      <td>{% if t.changed %}<span class="badge pick">changed</span> {% endif %}<a href="{{ t.editor }}">Edit</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if d.own %}<p class="muted">{{ 'Items' if d.domain == 'item' else 'Entries' }} with their own rule: {% for k, page in d.own %}<a href="{{ page }}#rules">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% endfor %}
 {% if per_pokemon %}
 <p class="muted">Pokémon with their own rules (edit them from the Pokémon’s page): {% for k in per_pokemon %}<a href="/admin/pokemon/{{ k }}#rules">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
 {% endif %}

@@ -1,5 +1,5 @@
 <section id="panel" data-reload="/admin/preferences/overrides">
-{% if not cards %}<p class="muted">No Pokémon has its own pins or rules yet.</p>{% endif %}
+{% if not cards and not domains %}<p class="muted">Nothing has its own pins or rules yet.</p>{% elif not cards %}<p class="muted">No Pokémon has its own pins or rules.</p>{% endif %}
 {% for c in cards %}
 <article class="card override" id="o-{{ c.key }}">
   <header>
@@ -44,5 +44,26 @@
   {% endfor %}
   {% endif %}
 </article>
+{% endfor %}
+{% for d in domains %}
+<h2 class="domain-head" id="o-{{ d.domain }}">{{ d.title }}</h2>
+<div class="ogrid">
+  {% for c in d.cards %}
+  <figure class="ocell card override">
+    <div class="frame small {{ 'pixel' if d.pixel }}">{% if c.url %}<img src="{{ c.url }}" alt="{{ c.label }}" loading="lazy">{% else %}<span class="none">none</span>{% endif %}</div>
+    <figcaption>
+      <a href="{{ c.page }}">{{ c.label }}</a>
+      {% if not c.known %}<span class="badge warn" title="Not a known name: these settings do nothing">unknown name</span>{% endif %}
+      {% if c.pin %}<div class="small"><span class="badge pin">pinned</span> <span class="muted" title="{{ c.pin.source }}/{{ c.pin.path }}">{{ c.pin.source }} · {{ c.pin.path.split('/')[-1] }}</span>{% if c.pin.note %}<div class="muted small">{{ c.pin.note }}</div>{% endif %}</div>{% endif %}
+      {% if c.own is not none %}<div class="small">Own rule: {{ c.own|join(', then ') or 'empty' }}</div>{% endif %}
+      <div class="acts">
+        <a class="small" href="{{ c.page }}">Change</a>
+        {% if c.own is not none %}<a class="small" href="{{ c.editor }}">Edit rule</a>{% endif %}
+        {% if c.pin %}<button class="danger unpin small" data-api="{{ c.pin_api }}" data-label="{{ c.label }}">Unpin</button>{% endif %}
+      </div>
+    </figcaption>
+  </figure>
+  {% endfor %}
+</div>
 {% endfor %}
 </section>

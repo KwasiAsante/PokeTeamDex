@@ -1,0 +1,31 @@
+<section id="panel" data-reload="/admin/defaults/{{ tab }}{{ ('?sample=' ~ sample) if domain == 'item' }}">
+  {% include "_defaults_tabs.html" %}
+  {% if domain == 'item' %}
+  <form class="sample" method="get" action="/admin/defaults/items">
+    <label>Preview with <input type="text" name="sample" value="{{ sample }}" size="22"></label>
+    <button type="submit">Preview</button>
+    {% if not sample_known %}<span class="error">“{{ sample }}” isn't an item name.</span>{% endif %}
+  </form>
+  {% endif %}
+  <section class="slot">
+    {% if not rows %}<p class="muted">No misc entries yet: import PokeSprite.</p>{% endif %}
+    {% for r in rows %}
+    <div class="drow" id="d-{{ r.target }}">
+      <div class="field">{{ r.label }} <code>{{ r.target }}</code></div>
+      <div class="frame small {{ 'pixel' if pixel }}" title="{{ r.sample_label }}">
+        {% if r.url %}<img src="{{ r.url }}" alt="{{ r.sample_label }}" loading="lazy">{% else %}<span class="none">none</span>{% endif %}
+      </div>
+      <div class="uses">
+        {% if r.picked %}<span class="badge pick">your pick</span>{% endif %}
+        {% if r.first %}<strong>{{ r.first }}</strong>{% else %}<span class="muted">no rule</span>{% endif %}
+        <div class="muted small"><a href="{{ r.editor }}">rule</a>{% if r.count > 1 %}, then {{ r.count - 1 }} fallback{{ '' if r.count == 2 else 's' }}{% endif %}{% if r.sample %} · {{ r.sample_label }} gets <code>{{ r.why or 'nothing' }}</code>{% endif %}</div>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary small" hx-get="/admin/defaults/domain-options?domain={{ domain }}&target={{ r.target }}" hx-target="#o-{{ r.target }}">Change</button>
+        {% if r.picked %}<button type="button" class="small reset-pick" data-api="{{ r.api }}" data-rule='{{ r.rule|tojson }}' data-what="{{ r.label }}"{% if r.reset is not none %} data-body='{{ r.reset|tojson }}'{% endif %}>Reset</button>{% endif %}
+      </div>
+      <div class="options" id="o-{{ r.target }}"></div>
+    </div>
+    {% endfor %}
+  </section>
+</section>

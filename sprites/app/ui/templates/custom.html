@@ -3,13 +3,19 @@
 {% block main %}
 <h1>Preferences</h1>
 {% set pref_tab = "custom" %}{% include "_pref_tabs.html" %}
-<p class="muted">Images no source has, added by hand, with who made them. Custom art is only used where a pin or a rule asks for it (it's never a default). The quickest way: <strong>Upload your own…</strong> on a Pokémon's field.</p>
+<p class="muted">Images no source has, added by hand, with who made them: for Pokémon, items and misc entries. Custom art is only used where a pin or a rule asks for it (it's never a default). The quickest way: <strong>Upload your own…</strong> on a Pokémon's field or an item's or misc entry's page.</p>
 
 <details class="card" id="upload-card">
   <summary><strong>Upload a custom image</strong></summary>
   <form class="stack custom-upload" id="custom-upload-form">
     <div class="row-fields">
-      <label>Pokémon or form <input type="text" name="key" required placeholder="unown" autocomplete="off"></label>
+      <label>For <select name="domain" class="upload-domain">
+        <option value="pokemon">a Pokémon or form</option><option value="item">an item</option><option value="misc">a misc entry</option>
+      </select></label>
+      <label><span class="key-label">Pokémon or form</span> <input type="text" name="key" required placeholder="unown" autocomplete="off"></label>
+      <label class="domain-only" hidden>Label (optional) <input type="text" name="style" maxlength="40" pattern="[a-z0-9-]*" placeholder="e.g. fanart" disabled></label>
+    </div>
+    <div class="row-fields pokemon-only">
       <label>Kind <select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ {"artwork": "official artwork", "home": "HOME render", "battle_front": "battle sprite", "icon": "box icon"}[k] }}</option>{% endfor %}</select></label>
       <label>Gen (battle sprites) <select name="gen"><option value="">every gen</option>{% for g in range(1, 10) %}<option>{{ g }}</option>{% endfor %}</select></label>
       <label class="check"><input type="checkbox" name="shiny"> Shiny</label>
@@ -19,11 +25,11 @@
     <label>Artist (who made it) <input type="text" name="artist" required maxlength="120"></label>
     <label>Link (where it's from, optional) <input type="url" name="link" maxlength="500" placeholder="https://"></label>
     <label>Note (optional, e.g. licence or permission) <input type="text" name="note" maxlength="300"></label>
-    <label class="check"><input type="checkbox" name="pin" checked> Pin it to that Pokémon's field now (every gen)</label>
+    <label class="check"><input type="checkbox" name="pin" checked> Pin it now (a Pokémon's field: every gen; an item or misc entry: its image)</label>
     <p class="error" data-role="error" hidden></p>
     <div class="actions left"><button type="submit" class="primary">Upload</button></div>
   </form>
-  <p class="muted small">Adding many? Put files in <code>{{ folder }}</code> as <code>&lt;pokémon&gt;/&lt;kind&gt;[-shiny][-female][-genN].png</code> (e.g. <code>unown/artwork.png</code>, <code>pikachu/battle_front-gen5.gif</code>), credits in <code>credits.yaml</code>, then <a href="/admin/imports">Imports</a> → custom.</p>
+  <p class="muted small">Adding many? Put files in <code>{{ folder }}</code> as <code>&lt;pokémon&gt;/&lt;kind&gt;[-shiny][-female][-genN].png</code> (e.g. <code>unown/artwork.png</code>, <code>pikachu/battle_front-gen5.gif</code>), <code>items/&lt;item&gt;/sprite[--label].png</code> or <code>misc/&lt;category&gt;/&lt;name&gt;/sprite[--label].png</code>, credits in <code>credits.yaml</code>, then <a href="/admin/imports">Imports</a> → custom.</p>
 </details>
 
 {% include "_custom.html" %}

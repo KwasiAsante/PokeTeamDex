@@ -1,0 +1,7 @@
+{# The Defaults tabs: where Pokémon defaults apply, then items and misc (#419).
+   Set tab (and sample for the Pokémon tabs) before including. #}
+<nav class="tabs" aria-label="Where the defaults apply">
+  {% for s, label in tabs %}<a href="/admin/defaults?tab={{ s }}{{ ('&sample=' ~ sample) if sample and tab not in ('items', 'misc') }}" {% if tab == s %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  <a href="/admin/defaults/items" {% if tab == 'items' %}aria-current="page"{% endif %}>Items</a>
+  <a href="/admin/defaults/misc" {% if tab == 'misc' %}aria-current="page"{% endif %}>Misc</a>
+</nav>

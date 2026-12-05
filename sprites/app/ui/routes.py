@@ -13,7 +13,9 @@ anything the API can't.
     GET  /admin/pokemon/{key}?gen=&species=
                                          every file per SpriteUrlsFull field; click one to pin it
     GET  /admin/pokemon/{key}/icon       redirect to the key's icon (the list loads them lazily)
-    GET  /admin/pins                     every pin, by Pokémon
+    GET  /admin/pins                     every pin, by Pokémon; then item and misc pins (#419)
+
+Items and misc have their own pages: app/ui/domain_pages.py.
 """
 
 from __future__ import annotations
@@ -228,10 +230,12 @@ def pins_page(request: Request) -> Response:
                 rows.append({"pin": p, "url": settings.file_url(asset.file) if asset else None,
                              "pixel": FIELDS[p.field][0] in PIXEL_SLOTS})
             groups.append({"key": key, "label": labels.get(key, key), "pins": rows})
+        from app.ui.domain_pages import domain_pin_groups  # it imports this module
+        domains = domain_pin_groups(conn, settings, chooser.prefs)
     finally:
         conn.close()
     name = "_pins.html" if request.headers.get("HX-Request") else "pins.html"
-    return render(request, name, groups=groups, total=sum(len(g["pins"]) for g in groups))
+    return render(request, name, groups=groups, total=sum(len(g["pins"]) for g in groups), domains=domains)
 
 
 @dataclass

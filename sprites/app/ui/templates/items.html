@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Items{% endblock %}
+{% block main %}
+<section>
+  <h1>Items</h1>
+  <p class="muted">Every item the backend's catalog names, with the icon the app gets. Click one to see every file and pin another.</p>
+  <form class="filters" action="/admin/items" method="get" id="filters">
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Search by name, e.g. leftovers or scarf"
+           aria-label="Search items" autocomplete="off"
+           hx-get="/admin/items" hx-trigger="input changed delay:250ms, search" hx-target="#results"
+           hx-include="#filters" hx-push-url="true">
+    <label>Category
+      <select name="category" data-autosubmit>
+        <option value="">All</option>
+        {% for c in categories %}<option {% if f.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Pocket
+      <select name="pocket" data-autosubmit>
+        <option value="">All</option>
+        {% for p in pockets %}<option {% if f.pocket == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+        <option value="{{ no_pocket }}" {% if f.pocket == no_pocket %}selected{% endif %}>none (Showdown only)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="missing" value="true" data-autosubmit {% if f.missing %}checked{% endif %}> No image ({{ total_missing }})</label>
+    {% if not is_default %}<a href="/admin/items" class="clear">Clear</a>{% endif %}
+    <noscript><button type="submit">Apply</button></noscript>
+  </form>
+  <p class="muted small">The rule every item uses: <a href="/admin/rules/items/sprite/any">Item icons</a> (or Preferences → Defaults → Items).</p>
+  <div id="results">{% include "_item_results.html" %}</div>
+</section>
+{% endblock %}

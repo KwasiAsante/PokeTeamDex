@@ -1,0 +1,14 @@
+<p class="muted count">{{ entries|length }} of {{ total }} items{% if f.q %} matching “{{ f.q }}”{% endif %}</p>
+{% if entries %}
+<ul class="dexlist itemlist">
+  {% for e in entries %}
+  <li><a href="/admin/items/{{ e.key }}">
+    {% if e.url %}<img src="{{ e.url }}" alt="" loading="lazy" class="pixel" width="32" height="32">{% else %}<img src="/admin/static/no-icon.svg" alt="no image" width="32" height="32">{% endif %}
+    <span class="name">{{ e.label }}<br><span class="muted small">{{ e.key }}</span>{% if e.why == 'pin' %} <span class="badge pin">pinned</span>{% endif %}</span>
+    <span class="types"><span class="tag">{{ e.tag }}</span></span>
+  </a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">Nothing matches these filters.</p>
+{% endif %}

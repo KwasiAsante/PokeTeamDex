@@ -2,7 +2,9 @@
 every UI page they only read; assigning, ignoring and importing are the
 page's script calling the admin API.
 
-    GET /admin/unmatched?status=&source=   files with no PokéAPI name: to do, expected, ignored, assigned
+    GET /admin/unmatched?status=&source=&domain=
+                                           files with no name: to do, expected, ignored, assigned;
+                                           Pokémon, item or misc files (#419)
     GET /admin/imports                     per source: revisions, size, index counts; the last run
     GET /admin/imports/job                 the running or last import (htmx; polls while running)
     GET /admin/imports/{source}/diff       what the current revision changed from the previous one (htmx)
@@ -21,12 +23,14 @@ from app.importers import history
 from app.importers.revisions import Diff, RevisionInfo, RevisionStore, diff_manifests
 from app.importers.sources import CustomSource, GitSource, load_sources
 from app.index.build import QUEUE_STATUSES, queue
+from app.index.db import DOMAINS
 from app.ui.defaults import cached
 from app.ui.routes import PIXEL_SLOTS, _login_redirect, _no_index, _NoIndex, _open, _settings, render
 from app.ui.session import current_admin
 
 router = APIRouter(prefix="/admin", include_in_schema=False)
 
+DOMAIN_LABELS = {"pokemon": "Pokémon", "item": "Items", "misc": "Misc"}
 STATUS_LABELS = {"todo": "To do", "expected": "Expected extras", "ignored": "Ignored", "assigned": "Assigned by hand"}
 DIFF_SAMPLE = 200  # paths listed per change type; the rest are counted
 
@@ -35,7 +39,7 @@ DIFF_SAMPLE = 200  # paths listed per change type; the rest are counted
 
 
 @router.get("/unmatched")
-def unmatched_page(request: Request, status: str = "todo", source: str = "") -> Response:
+def unmatched_page(request: Request, status: str = "todo", source: str = "", domain: str = "") -> Response:
     if not current_admin(request):
         return _login_redirect(request)
     status = status if status in QUEUE_STATUSES else "todo"
@@ -47,26 +51,32 @@ def unmatched_page(request: Request, status: str = "todo", source: str = "") -> 
     try:
         revisions = dict(conn.execute("SELECT id, revision FROM source ORDER BY id").fetchall())
         source = source if source in revisions else ""
-        everything = queue(conn)
+        domain = domain if domain in DOMAINS else ""
+        everything = queue(conn, domain=domain or None)
         counts = {s: len(rows) for s, rows in everything.items()}
         rows = [{
             "source": r["source_id"], "path": r["path"], "reason": r["reason"], "guess": r["guess"] or "",
             "note": r["note"] or "", "keys": sorted(r["keys"].split(",")) if r["keys"] else [],
             "url": settings.file_url(f"{r['source_id']}/{revisions[r['source_id']]}/{r['path']}"),
-            "pixel": r["kind"] in PIXEL_SLOTS,
+            "pixel": r["kind"] in PIXEL_SLOTS or r["domain"] == "item", "domain": r["domain"],
         } for r in everything[status] if not source or r["source_id"] == source]
-        keys = cached(conn, "keys", compute=lambda: [r[0] for r in conn.execute(
-            "SELECT key FROM pokemon_key ORDER BY key")])
+        keys = cached(conn, "keys", compute=lambda: {
+            "pokemon": [r[0] for r in conn.execute("SELECT key FROM pokemon_key ORDER BY key")],
+            "item": [r[0] for r in conn.execute("SELECT key FROM item_key ORDER BY key")],
+            "misc": [r[0] for r in conn.execute("SELECT key FROM misc_key ORDER BY key")]})
+        # Key datalists only for the domains on the page.
+        keys = {d: ks for d, ks in keys.items() if any(r["domain"] == d for r in rows)}
     finally:
         conn.close()
     # Expected extras come in a few big groups (CAP, eggs, …): one section per reason.
     groups = ([(reason, list(items)) for reason, items in groupby(
         sorted(rows, key=lambda r: (r["reason"], r["source"], r["path"])), key=lambda r: r["reason"])]
         if status == "expected" else [])
-    query = f"?status={status}" + (f"&source={source}" if source else "")
+    query = f"?status={status}" + (f"&source={source}" if source else "") + (f"&domain={domain}" if domain else "")
     name = "_unmatched.html" if request.headers.get("HX-Request") else "unmatched.html"
     return render(request, name, state=status, source=source, sources=list(revisions), counts=counts,
-                  labels=STATUS_LABELS, rows=rows, groups=groups, keys=keys, reload=f"/admin/unmatched{query}")
+                  labels=STATUS_LABELS, rows=rows, groups=groups, keys=keys, reload=f"/admin/unmatched{query}",
+                  domain=domain, domain_labels=DOMAIN_LABELS)
 
 
 # ── imports ──────────────────────────────────────────────────────────────────

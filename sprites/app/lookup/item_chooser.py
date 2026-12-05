@@ -47,6 +47,22 @@ class DomainChooser:
             " ORDER BY a.source_id, a.kind, a.path", (key, self.domain)).fetchall()
         return [_asset(r, keys=r["nkeys"], match=r["match"]) for r in rows]
 
+    def all_assets(self, prefix: str = "") -> dict[str, list[Asset]]:
+        """``assets`` for every key of the domain (or those starting with
+        ``prefix``) in one query, by key: the admin lists (#419)."""
+        sql = (f"SELECT ak.pokemon_key AS key, {_ASSET_COLUMNS}, ak.match,"
+               " (SELECT COUNT(*) FROM asset_key x WHERE x.asset_id = a.id) AS nkeys"
+               " FROM asset_key ak JOIN asset a ON a.id = ak.asset_id JOIN source s ON s.id = a.source_id"
+               " WHERE ak.domain = ?")
+        args: list = [self.domain]
+        if prefix:
+            sql += " AND substr(ak.pokemon_key, 1, ?) = ?"
+            args += [len(prefix), prefix]
+        out: dict[str, list[Asset]] = {}
+        for r in self.conn.execute(sql + " ORDER BY a.source_id, a.kind, a.path", args):
+            out.setdefault(r["key"], []).append(_asset(r, keys=r["nkeys"], match=r["match"]))
+        return out
+
     def file(self, source: str, path: str) -> Asset | None:
         row = self.conn.execute(
             f"SELECT {_ASSET_COLUMNS} FROM asset a JOIN source s ON s.id = a.source_id"
@@ -122,16 +138,7 @@ class MiscChooser(DomainChooser):
     def category_assets(self, category: str) -> dict[str, list[Asset]]:
         """Every file of a category's entries, by key: ``assets`` for a whole
         category in one query (``GET /v1/misc/{category}``)."""
-        rows = self.conn.execute(
-            f"SELECT ak.pokemon_key AS key, {_ASSET_COLUMNS}, ak.match,"
-            " (SELECT COUNT(*) FROM asset_key x WHERE x.asset_id = a.id) AS nkeys"
-            " FROM misc_key m JOIN asset_key ak ON ak.pokemon_key = m.key AND ak.domain = 'misc'"
-            " JOIN asset a ON a.id = ak.asset_id JOIN source s ON s.id = a.source_id"
-            " WHERE m.category = ? ORDER BY a.source_id, a.kind, a.path", (category,)).fetchall()
-        out: dict[str, list[Asset]] = {}
-        for r in rows:
-            out.setdefault(r["key"], []).append(_asset(r, keys=r["nkeys"], match=r["match"]))
-        return out
+        return self.all_assets(prefix=f"{category}/")
 
 
 CHOOSERS: dict[str, type[DomainChooser]] = {ITEM: ItemChooser, MISC: MiscChooser}
