@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:poke_team_dex/features/teams/data/ribbon_catalog.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/meta_repository.dart';
 import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
@@ -869,7 +870,9 @@ class SyncService {
 
       final pokemonId = ri['pokemon_id'] as int;
       final nicknameAliases = ri['nickname_aliases'] as String?;
-      final inheritedRibbons = ri['inherited_ribbons'] as String?;
+      // An older server may still send pre-#490 ribbon IDs (#491).
+      final inheritedRibbons =
+          RibbonCatalog.normalizeStored(ri['inherited_ribbons'] as String?);
 
       int? localParentId;
       final remoteParentId = ri['parent_instance_id'];
@@ -996,7 +999,7 @@ class SyncService {
         ivSpa:            Value(rs['iv_spa'] as int?),
         ivSpd:            Value(rs['iv_spd'] as int?),
         ivSpe:            Value(rs['iv_spe'] as int?),
-        ribbons:          Value(rs['ribbons'] as String?),
+        ribbons:          Value(RibbonCatalog.normalizeStored(rs['ribbons'] as String?)),
         isMegaEvolved:    Value(rs['is_mega_evolved'] as bool? ?? false),
         hasGigantamax:    Value(rs['has_gigantamax'] as bool? ?? false),
         gigantamaxEnabled: Value(rs['gigantamax_enabled'] as bool? ?? false),

@@ -8,7 +8,8 @@ Local persistence layer built on [Drift](https://drift.simonbinder.eu/) — a ty
 
 | File | Purpose |
 |------|---------|
-| `app_database.dart` | `AppDatabase` class — registers all tables, defines v1–v13 migrations |
+| `app_database.dart` | `AppDatabase` class — registers all tables, defines v1–v14 migrations |
+| `ribbon_id_migration.dart` | Schema 14 (#491): frozen copy of `shared/ribbons.json`'s old → new ribbon ID map and retired IDs; `normalizeRibbonIds` / `normalizeRibbonJson` (also used by `RibbonCatalog`) and the step that rewrites stored ribbon lists |
 | `database_providers.dart` | Riverpod providers: `appDatabaseProvider`, repository providers |
 | `tables/` | One Dart file per Drift table definition; `int_list_converter.dart` stores `List<int>` columns (`tagIds`) as JSON text |
 | `repositories/` | Data access objects — typed query + mutation methods |
@@ -61,6 +62,7 @@ v10 gigantamax_enabled column on TeamSlots
 v11 is_box boolean on Teams
 v12 tera_type on TeamSlots
 v13 Tags table + tag_ids on Teams and TeamFolders (#463)
+v14 Ribbon IDs rewritten: pre-#490 IDs → today's, retired ones dropped (#491; data only)
 ```
 
 ---

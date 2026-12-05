@@ -254,15 +254,14 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     _isAlpha = slot.isAlpha;
     _teraType = slot.teraType;
 
-    // Ribbons. IDs stored before #490 are mapped to today's, so they show
-    // as selected and are saved under the new ID; retired ones are kept.
+    // Ribbons. IDs stored before #490 are mapped to today's and retired
+    // ones dropped (#491; schema 14 already rewrote stored ones).
     _ribbons.clear();
     final ribbonJson = slot.ribbons;
     if (ribbonJson != null && ribbonJson.isNotEmpty) {
       try {
-        _ribbons.addAll((jsonDecode(ribbonJson) as List)
-            .cast<String>()
-            .map(RibbonCatalog.instance.canonicalId));
+        _ribbons.addAll(RibbonCatalog.instance
+            .normalize((jsonDecode(ribbonJson) as List).cast<String>()));
       } catch (_) {}
     }
     _contestCtrls[0].text = (slot.contestCool      ?? 0).toString();
@@ -319,9 +318,8 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
           inst.inheritedRibbons != null &&
           inst.inheritedRibbons!.isNotEmpty) {
         try {
-          ribbons.addAll((jsonDecode(inst.inheritedRibbons!) as List)
-              .cast<String>()
-              .map(RibbonCatalog.instance.canonicalId));
+          ribbons.addAll(RibbonCatalog.instance.normalize(
+              (jsonDecode(inst.inheritedRibbons!) as List).cast<String>()));
         } catch (_) {}
       }
     }
@@ -2903,8 +2901,8 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     // should not appear again as selectable options. When a format is set,
     // also hide ribbons introduced in a later generation.
     final catalog = RibbonCatalog.instance;
-    // Awarded IDs that name no ribbon (retired by #490, or unknown): shown
-    // on their own so they can be removed; #491 cleans the stored ones up.
+    // Awarded IDs that name no ribbon (one a newer app version added, or
+    // unknown): shown on their own so they can be removed.
     final unlisted = _ribbons.where((id) => catalog.lookup(id) == null).toList()
       ..sort();
     final selectableCatalog = catalog.categories

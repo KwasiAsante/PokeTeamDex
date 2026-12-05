@@ -8,6 +8,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:poke_team_dex/database/ribbon_id_migration.dart';
 
 class RibbonInfo {
   final String id;
@@ -42,7 +43,7 @@ class RibbonCatalog {
   final Map<String, String> legacyIds;
 
   /// Stored IDs of ribbons that don't exist (`bt-normal`), with the name they
-  /// were shown under. Kept on a slot until #491 cleans them up.
+  /// were shown under. Dropped wherever a ribbon list is read (#491).
   final Map<String, String> retiredIds;
 
   RibbonCatalog._(this.categories, this.legacyIds, this.retiredIds)
@@ -72,6 +73,20 @@ class RibbonCatalog {
   /// Today's id for a stored one: a legacy id is mapped, anything else
   /// (a current id, a retired or unknown one) is returned as it is.
   String canonicalId(String id) => legacyIds[id] ?? id;
+
+  /// A stored ribbon list with today's IDs: legacy IDs mapped, retired ones
+  /// and duplicates dropped, other IDs kept (#491).
+  List<String> normalize(Iterable<String> ids) =>
+      normalizeRibbonIds(ids, legacy: legacyIds, retired: retiredIds.keys.toSet());
+
+  /// [normalize] for a stored JSON list, as sync pulls it. Unchanged when the
+  /// catalog isn't loaded (some tests) or the text isn't a list of IDs.
+  static String? normalizeStored(String? json) {
+    final c = _instance;
+    if (c == null) return json;
+    return normalizeRibbonJson(json,
+        legacy: c.legacyIds, retired: c.retiredIds.keys.toSet());
+  }
 
   /// The ribbon a stored id names, legacy ids included; null for a retired
   /// or unknown one.

@@ -79,7 +79,7 @@ Flutter widget tests pumped via `pumpTestApp()`. Each test:
 |------|-------|---------------|
 | `teams_screen_test.dart` | 23 | Empty state, FAB, folder name, team name, multiple teams, team under folder, offline indicator, folder reorder buttons; search/filter/sort (#460): no search bar when empty, search by team and folder name, reordering hidden outside the default view, "No teams match" + Clear filters, kind and "No folder" filters, team-name sort with folder captions; opens with the saved view when remembering is on (#461); tags (#464): chips on tile and folder header, Tags filter via folder tags, Tags sort headers, "Tags…" creates and assigns a tag inline, Manage tags button |
 | `ribbon_avatar_test.dart` | 13 | The ribbon catalog (`shared/ribbons.json`, #490) against `test/fixtures/misc_ribbon.json` (the real `/misc/ribbon`) and `sprites/app/index/misc_extra.json`: every ribbon's name matches, only the 5 extra ribbons lack art, 106 unique ribbons in 7 categories, no never-distributed ribbons, PKHeX gens, every pre-#490 ID is mapped or retired (never both), old IDs resolve. Ribbon images (#425): the category JSON round-trips; `RibbonAvatar` shows the image, and the fallback icon for a ribbon without art, a retired one, while loading and when `/misc/ribbon` fails |
-| `slot_config_ribbons_test.dart` | 3 | Slot config ribbons with the #490 catalog: pre-#490 IDs show as their ribbon (Hoenn contest, not Sinnoh); a retired ID is listed apart; Save writes the new IDs and keeps a retired one; a retired ID can be removed |
+| `slot_config_ribbons_test.dart` | 3 | Slot config ribbons with the #490 catalog: pre-#490 IDs show as their ribbon (Hoenn contest, not Sinnoh) and retired ones are dropped (#491); Save writes the new IDs; an unknown ID is listed apart and can be removed |
 | `manage_tags_screen_test.dart` | 4 | `ManageTagsScreen` (#464): empty state + create from the FAB, rename clash refused with a snackbar, recolour, delete confirmation with usage count strips the tag |
 | `team_detail_screen_test.dart` | 4 | Team name in AppBar, empty team, format label, AppBar action icons |
 | `pokemon_detail_screen_test.dart` | 4 | Renders without crash, Pokémon name, tab bar, stats section |
@@ -106,6 +106,7 @@ Tests that exercise multiple layers together against a real in-memory SQLite dat
 | `sync_conflict_test.dart` | ~12 | Last-write-wins (local newer wins, remote newer wins), remote delete propagation, folder cascade, instance chain updates |
 | `tag_sync_test.dart` | 19 | Tags (#463): `TagRepository` (name reuse/validation/clash, reorder, assignment, delete strip, folder rename keeps tags); push (tag created and assigned in one batch, remote vs client ids, heal of an unsynced tag, deleted tag dropped, update flags, duplicate folded in); pull (tags first + id translation, last-write-wins, remote delete strip, adopting a pending tag, server without tags) |
 | `migration_v13_test.dart` | 2 | v12 → v13 upgrade on a file DB: adds `tags` and `tag_ids`, keeps rows, tolerates a dev build that already has them |
+| `migration_v14_test.dart` | 4 | v13 → v14 upgrade on a file DB (#491): slot and instance ribbon IDs rewritten (old → new, retired dropped, duplicates merged, today's and unreadable text untouched); a fresh v14 DB; the frozen maps match `shared/ribbons.json`; `normalizeRibbonJson` keeps order and unknown IDs |
 
 ---
 

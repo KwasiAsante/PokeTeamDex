@@ -1,7 +1,13 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+from app.services.ribbon_ids import normalize_ribbons
+
+# An incoming ribbon list (JSON text): IDs stored before #490 are mapped to
+# today's and retired ones dropped (#491), so old app versions can't push them back.
+RibbonIds = Annotated[str | None, AfterValidator(normalize_ribbons)]
 
 
 # ── Folder ────────────────────────────────────────────────────────────────────
@@ -132,7 +138,7 @@ class SlotUpsert(BaseModel):
     iv_spa: int | None = Field(None, description="Special Attack IV (0–31).")
     iv_spd: int | None = Field(None, description="Special Defense IV (0–31).")
     iv_spe: int | None = Field(None, description="Speed IV (0–31).")
-    ribbons: str | None = Field(None, description="JSON-encoded list of ribbon IDs this Pokémon holds.")
+    ribbons: RibbonIds = Field(None, description="JSON-encoded list of ribbon IDs this Pokémon holds.")
     is_mega_evolved: bool = Field(False, description="True if the Pokémon is currently Mega Evolved in this slot.")
     has_gigantamax: bool = Field(False, description="True if this Pokémon has the Gigantamax factor.")
     gigantamax_enabled: bool = Field(False, description="True if Gigantamax is selected for battle.")
@@ -328,14 +334,14 @@ class InstanceCreateOp(BaseModel):
     parent_instance_remote_id: int | None = Field(None, description="Server-assigned ID of the parent instance (pre-evolution). Use when the parent is already synced.")
     parent_instance_client_local_id: int | None = Field(None, description="Temporary ID of a parent instance_create op in the same batch.")
     nickname_aliases: str | None = Field(None, description="JSON-encoded list of nicknames this Pokémon has had.")
-    inherited_ribbons: str | None = Field(None, description="JSON-encoded list of ribbon IDs inherited from ancestors.")
+    inherited_ribbons: RibbonIds = Field(None, description="JSON-encoded list of ribbon IDs inherited from ancestors.")
 
 
 class InstanceUpdate(BaseModel):
     """Body of `PATCH /instances/{instance_id}`."""
 
     nickname_aliases: str | None = Field(None, description="Updated nickname list (JSON-encoded). Null means no change.")
-    inherited_ribbons: str | None = Field(None, description="Updated inherited ribbon list (JSON-encoded). Null means no change.")
+    inherited_ribbons: RibbonIds = Field(None, description="Updated inherited ribbon list (JSON-encoded). Null means no change.")
 
 
 class InstanceUpdateOp(BaseModel):
@@ -344,7 +350,7 @@ class InstanceUpdateOp(BaseModel):
     type: Literal["instance_update"] = Field(description="Op type: always 'instance_update'.")
     remote_id: int = Field(..., description="Server-assigned ID of the instance to update.")
     nickname_aliases: str | None = Field(None, description="Updated nickname list (JSON-encoded). Null means no change.")
-    inherited_ribbons: str | None = Field(None, description="Updated inherited ribbon list (JSON-encoded). Null means no change.")
+    inherited_ribbons: RibbonIds = Field(None, description="Updated inherited ribbon list (JSON-encoded). Null means no change.")
     update_parent_instance: bool = Field(False, description="Set to true to change the parent instance link. When false, parent_instance_remote_id is ignored.")
     parent_instance_remote_id: int | None = Field(None, description="Server-assigned ID of the new parent instance. Null clears the parent link.")
 
@@ -387,7 +393,7 @@ class SlotUpsertOp(BaseModel):
     iv_spa: int | None = Field(None, description="Special Attack IV (0–31).")
     iv_spd: int | None = Field(None, description="Special Defense IV (0–31).")
     iv_spe: int | None = Field(None, description="Speed IV (0–31).")
-    ribbons: str | None = Field(None, description="JSON-encoded list of ribbon IDs.")
+    ribbons: RibbonIds = Field(None, description="JSON-encoded list of ribbon IDs.")
     is_mega_evolved: bool = Field(False, description="True if Mega Evolved.")
     has_gigantamax: bool = Field(False, description="True if this Pokémon has the Gigantamax factor.")
     gigantamax_enabled: bool = Field(False, description="True if Gigantamax is selected for battle.")
