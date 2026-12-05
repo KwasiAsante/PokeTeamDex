@@ -9,7 +9,8 @@ calling PUT/DELETE /v1/admin/preferences/rules/{target}/{scope}.
     GET /admin/pokemon/{key}/rules/{target}/{scope}
                                                the same editor for one Pokémon's own list (#391)
     GET /admin/preferences                     the Preferences hub (#391): its Defaults tab
-    GET /admin/preferences/overrides           every Pokémon's own pins and rules, as images
+    GET /admin/preferences/overrides           every Pokémon's (then item's and misc entry's, #419) own
+                                               pins and rules, as images
     GET /admin/preferences/yaml                every preference as YAML: edit, save, download,
                                                restore the repo's preferences.yaml
 """
@@ -28,6 +29,7 @@ from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser, IndexOutdated
 from app.lookup.prefs import FIELDS, SCOPES, SLOTS, TARGETS
 from app.ui import defaults as d
+from app.ui.domain_pages import domain_override_cards, domain_rule_tables, page_url
 from app.ui.routes import (PIXEL_SLOTS, SCOPE_LABELS, SLOT_LABELS, _login_redirect, _no_index, _NoIndex, _open,
                            _settings, render)
 from app.ui.session import current_admin
@@ -142,7 +144,7 @@ def rules_page(request: Request) -> Response:
                            "changed": cands != d.seed().rules.get(target, {}).get(scope)})
     per_pokemon = sorted(prefs.pokemon_rules)
     return render(request, "rules.html", tables=tables, targets=TARGETS, scopes=SCOPES,
-                  scope_labels=SCOPE_LABELS, per_pokemon=per_pokemon)
+                  scope_labels=SCOPE_LABELS, per_pokemon=per_pokemon, domains=domain_rule_tables(prefs))
 
 
 @router.get("/rules/_new")
@@ -262,17 +264,18 @@ def overrides_page(request: Request) -> Response:
                     rules.append({"target": target, "scope": scope, "scope_label": SCOPE_LABELS[scope],
                                   "cands": [d.describe(c) for c in own[target][scope]], "results": results})
             cards.append({"key": key, "label": labels.get(key, key), "known": known, "pins": pins, "rules": rules})
+        domains = domain_override_cards(conn, settings, prefs)
     finally:
         conn.close()
     name = "_overrides.html" if request.headers.get("HX-Request") else "overrides.html"
-    return render(request, name, cards=cards)
+    return render(request, name, cards=cards, domains=domains)
 
 
 @router.get("/preferences/custom")
 def custom_page(request: Request) -> Response:
     """Custom art (#392): every hand-picked file with its credit and where
     it's used; upload, edit a credit, delete. Changes go through
-    /v1/admin/custom."""
+    /v1/admin/custom. Pokémon, then item and misc art (#419)."""
     if not current_admin(request):
         return _login_redirect(request)
     settings = _settings(request)
@@ -281,13 +284,23 @@ def custom_page(request: Request) -> Response:
     except _NoIndex:
         return _no_index(request)
     try:
-        files = custom_files(conn, settings)
+        files = custom_files(conn, settings, ("pokemon", "item", "misc"))
         labels = alias_labels(conn)
+        misc_names = dict(conn.execute("SELECT key, name FROM misc_key").fetchall())
     finally:
         conn.close()
     for f in files:
-        f["label"] = labels.get(f["key"], f["key"])
-        f["pixel"] = f["kind"] in ("battle_front", "icon")
+        domain = f["domain"]
+        if domain == "pokemon":
+            f["label"] = labels.get(f["key"], f["key"])
+            f["page"] = f"/admin/pokemon/{quote(f['key'])}"
+            f["pixel"] = f["kind"] in ("battle_front", "icon")
+        else:
+            f["label"] = misc_names.get(f["key"], f["key"]) if domain == "misc" else f["key"]
+            f["page"] = page_url(domain, f["key"])
+            f["pixel"] = domain == "item"
+        for u in f["used_by"]:
+            u["page"] = page_url(domain, u["key"]) if domain != "pokemon" else f"/admin/pokemon/{quote(u['key'])}"
     name = "_custom.html" if request.headers.get("HX-Request") else "custom.html"
     return render(request, name, files=files, folder=str(custom_import.folder(settings)),
                   kinds=custom_import.KINDS)

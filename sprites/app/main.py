@@ -29,6 +29,7 @@ from app.lookup.api import router as lookup_router
 from app.openapi import DESCRIPTION, TAGS, install_body_schemas
 from app.schemas import BODY_MODELS, HealthResponse
 from app.ui.client_logs import router as client_logs_router
+from app.ui.domain_pages import router as domain_pages_router
 from app.ui.routes import UI_DIR
 from app.ui.routes import router as ui_router
 from app.ui.maintenance import router as maintenance_router
@@ -120,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router)
     app.mount("/admin/static", AdminStatic(directory=UI_DIR / "static"), name="admin-static")
     app.include_router(ui_router)
+    app.include_router(domain_pages_router)
     app.include_router(rule_pages_router)
     app.include_router(maintenance_router)
     app.include_router(client_logs_router)

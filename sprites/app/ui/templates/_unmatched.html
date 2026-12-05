@@ -1,14 +1,14 @@
 {% macro file_row(r) %}
 <tr data-source="{{ r.source }}" data-path="{{ r.path }}">
   <td class="pin-thumb{{ ' pixel' if r.pixel }}"><a href="{{ r.url }}" target="_blank" rel="noopener"><img src="{{ r.url }}" alt="" loading="lazy"></a></td>
-  <td><code>{{ r.source }}/{{ r.path }}</code>
+  <td>{% if r.domain != 'pokemon' %}<span class="tag">{{ r.domain }}</span> {% endif %}<code>{{ r.source }}/{{ r.path }}</code>
     <div class="muted small">{{ r.reason }}{% if r.note %} · ignored: {{ r.note }}{% endif %}</div></td>
   <td class="file-actions">
     {% if state == 'ignored' %}
       <button class="small unignore">Put back</button>
     {% else %}
       <form class="assign-form">
-        <input type="text" name="keys" list="all-keys" value="{{ r['keys']|join(', ') if r['keys'] else r.guess }}" placeholder="pokemon-or-form, …" aria-label="Pokémon or forms for {{ r.path }}" autocomplete="off">
+        <input type="text" name="keys" list="keys-{{ r.domain }}" value="{{ r['keys']|join(', ') if r['keys'] else r.guess }}" placeholder="{{ {'pokemon': 'pokemon-or-form', 'item': 'item-name', 'misc': 'category/name'}[r.domain] }}, …" aria-label="{{ {'pokemon': 'Pokémon or forms', 'item': 'Items', 'misc': 'Misc entries'}[r.domain] }} for {{ r.path }}" autocomplete="off">
         <button type="submit" class="small primary">{{ 'Save' if state == 'assigned' else 'Assign' }}</button>
         {% if state == 'assigned' %}
           <button type="button" class="small danger unassign">Remove</button>
@@ -16,7 +16,7 @@
           <button type="button" class="small ignore">Ignore</button>
         {% endif %}
       </form>
-      {% if r['keys'] %}<div class="small">{% for k in r['keys'] %}<a href="/admin/pokemon/{{ k }}">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+      {% if r['keys'] %}<div class="small">{% for k in r['keys'] %}<a href="/admin/{{ {'pokemon': 'pokemon', 'item': 'items', 'misc': 'misc'}[r.domain] }}/{{ k }}">{{ k }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
     {% endif %}
   </td>
 </tr>
@@ -24,11 +24,17 @@
 <section id="panel" data-reload="{{ reload }}">
   <nav class="tabs" aria-label="State">
     {% for s, label in labels.items() %}
-    <a href="/admin/unmatched?status={{ s }}{{ '&source=' ~ source if source }}"{% if s == state %} aria-current="page"{% endif %}>{{ label }} ({{ counts[s] }})</a>
+    <a href="/admin/unmatched?status={{ s }}{{ '&source=' ~ source if source }}{{ '&domain=' ~ domain if domain }}"{% if s == state %} aria-current="page"{% endif %}>{{ label }} ({{ counts[s] }})</a>
     {% endfor %}
   </nav>
   <form class="filters" method="get" action="/admin/unmatched">
     <input type="hidden" name="status" value="{{ state }}">
+    <label>Domain
+      <select name="domain" data-autosubmit>
+        <option value="">All</option>
+        {% for d, text in domain_labels.items() %}<option value="{{ d }}"{% if d == domain %} selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select>
+    </label>
     <label>Source
       <select name="source" data-autosubmit>
         <option value="">All</option>
@@ -37,7 +43,7 @@
     </label>
     <noscript><button type="submit">Apply</button></noscript>
   </form>
-  <p class="count muted">{{ rows|length }} file{{ '' if rows|length == 1 else 's' }}{{ ' from ' ~ source if source }}</p>
+  <p class="count muted">{{ rows|length }} file{{ '' if rows|length == 1 else 's' }}{{ ' from ' ~ source if source }}{{ (' (' ~ domain_labels[domain] ~ ')') if domain }}</p>
   {% if not rows %}
     <p>{% if state == 'todo' %}Nothing to do: every file is matched, expected, assigned or ignored.{% elif state == 'assigned' %}No files are assigned by hand.{% elif state == 'ignored' %}No files are ignored.{% else %}No expected extras.{% endif %}</p>
   {% elif state == 'expected' %}

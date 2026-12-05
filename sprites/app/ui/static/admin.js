@@ -106,6 +106,9 @@
   }
 
   function pinsPath(field, gen, key) {
+    // An item's or misc entry's page (#419) names its pins' API path.
+    const pinsApi = !key && panel() && panel().dataset.pinsApi;
+    if (pinsApi) return pinsApi + "/" + encodeURIComponent(field);
     key = encodeURIComponent(key || panel().dataset.key);
     return "/v1/admin/pokemon/" + key + "/pins/" + encodeURIComponent(field) + (gen ? "?gen=" + gen : "");
   }
@@ -130,9 +133,16 @@
       url ? el("img", { src: url, alt, loading: "lazy" }) : el("span", { class: "none", text: "none" }));
   }
 
-  function previewItem(item, pixel) {
+  // The admin page of a Pokémon/form, item or misc entry (#419).
+  function pageOf(domain, key) {
+    if (domain === "item") return "/admin/items/" + encodeURIComponent(key);
+    if (domain === "misc") return "/admin/misc/" + key.split("/").map(encodeURIComponent).join("/");
+    return "/admin/pokemon/" + encodeURIComponent(key);
+  }
+
+  function previewItem(item, pixel, domain) {
     return el("div", { class: "pitem" },
-      el("div", { class: "pname" }, el("a", { href: "/admin/pokemon/" + encodeURIComponent(item.key), text: item.label,
+      el("div", { class: "pname" }, el("a", { href: pageOf(domain, item.key), text: item.label,
         target: "_blank", rel: "noopener" }), el("span", { class: "muted small", text: " " + item.gens })),
       el("div", { class: "pimgs" }, frame(item.before, item.label + " before", pixel),
         el("span", { class: "arrow", "aria-hidden": "true", text: "→" }), frame(item.after, item.label + " after", pixel)));
@@ -143,15 +153,17 @@
     result.fields.forEach((group, i) => {
       const grid = el("div", { class: "pgrid" });
       const n = group.items.length;
-      const pixel = /^(game_front|icon)/.test(group.field);  // battle sprites and box icons
-      group.items.slice(0, PREVIEW_SHOWN).forEach((item) => grid.append(previewItem(item, pixel)));
+      // Battle sprites, box icons and item icons are pixel art.
+      const domain = group.domain || "pokemon";
+      const pixel = domain === "item" || (domain === "pokemon" && /^(game_front|icon)/.test(group.field));
+      group.items.slice(0, PREVIEW_SHOWN).forEach((item) => grid.append(previewItem(item, pixel, domain)));
       const details = el("details", i < 3 ? { open: "" } : {},
-        el("summary", {}, el("code", { text: group.field }),
+        el("summary", {}, el("code", { text: domain === "pokemon" ? group.field : domain + " " + group.field }),
           el("span", { class: "muted", text: " — " + n + (n === 1 ? " image changes" : " images change") })), grid);
       if (n > PREVIEW_SHOWN) {
         const more = el("button", { type: "button", class: "small", text: "Show all " + n });
         more.addEventListener("click", () => {
-          group.items.slice(PREVIEW_SHOWN).forEach((item) => grid.append(previewItem(item, pixel)));
+          group.items.slice(PREVIEW_SHOWN).forEach((item) => grid.append(previewItem(item, pixel, domain)));
           more.remove();
         });
         details.append(more);
@@ -190,9 +202,13 @@
       dialog.addEventListener("close", onCancel);
       api("POST", "/v1/admin/preferences/preview", change).then((result) => {
         if (done) return;
+        const domains = new Set(result.fields.map((g) => g.domain || "pokemon"));
+        const one = domains.size === 1 ? [...domains][0] : "";
+        const noun = { pokemon: ["Pokémon or form", "Pokémon and forms"], item: ["item", "items"],
+                       misc: ["misc entry", "misc entries"] }[one] || ["entry", "entries"];
         summary.textContent = result.total
-          ? result.total + (result.total === 1 ? " image" : " images") + " change, for " + result.keys +
-            (result.keys === 1 ? " Pokémon or form." : " Pokémon and forms.") + " Nothing is saved until you click Save."
+          ? result.total + (result.total === 1 ? " image" : " images") + " change, for " + result.keys + " " +
+            (result.keys === 1 ? noun[0] : noun[1]) + ". Nothing is saved until you click Save."
           : "No image changes: the app shows the same files either way.";
         renderPreview(body, result);
         apply.disabled = false;
@@ -217,7 +233,8 @@
       document.getElementById("pin-error").hidden = true;
       const form = document.getElementById("pin-form");
       form.elements.note.value = "";
-      form.querySelector('input[name="gen"][value="0"]').checked = true;
+      const everyGen = form.querySelector('input[name="gen"][value="0"]');
+      if (everyGen) everyGen.checked = true;  // item and misc pins have no gen
       dialog.showModal();
       return;
     }
@@ -226,8 +243,12 @@
       unpin.disabled = true;
       try {
         const gen = Number(unpin.dataset.gen) || 0;
-        const data = await api("DELETE", pinsPath(unpin.dataset.field, gen, unpin.dataset.key));
-        toast("Unpinned " + (unpin.dataset.key ? unpin.dataset.key + " " : "") + unpin.dataset.field + "." + flushNote(data));
+        // An item or misc pin carries its API path (#419).
+        const path = unpin.dataset.api || pinsPath(unpin.dataset.field, gen, unpin.dataset.key);
+        const data = await api("DELETE", path);
+        const what = unpin.dataset.api ? unpin.dataset.label || "it"
+          : (unpin.dataset.key ? unpin.dataset.key + " " : "") + unpin.dataset.field;
+        toast("Unpinned " + what + "." + flushNote(data));
         await reloadPanel();
       } catch (err) {
         toast("Couldn't unpin: " + err.message, true);
@@ -249,13 +270,13 @@
     if (!pending) return;
     const save = document.getElementById("pin-save");
     const error = document.getElementById("pin-error");
-    const gen = Number(form.elements.gen.value) || 0;
+    const gen = form.elements.gen ? Number(form.elements.gen.value) || 0 : 0;
     save.disabled = true;
     try {
       const data = await api("PUT", pinsPath(pending.field, gen),
         { source: pending.source, path: pending.path, note: form.elements.note.value.trim() });
       document.getElementById("pin-dialog").close();
-      toast("Pinned " + pending.field + (gen ? " for gen " + gen : "") + "." + flushNote(data));
+      toast("Pinned " + (panel().dataset.pinsApi ? "it" : pending.field) + (gen ? " for gen " + gen : "") + "." + flushNote(data));
       await reloadPanel();
     } catch (err) {
       error.textContent = err.message;
@@ -284,18 +305,20 @@
     if (!button) return;
     const { field, tab } = button.dataset;
     const cands = button.dataset.body ? JSON.parse(button.dataset.body) : null;
+    // An item or misc row (#419) names its API path and preview rule.
+    const path = button.dataset.api || rulePath(field, tab);
+    const rule = button.dataset.rule ? JSON.parse(button.dataset.rule) : { target: field, scope: tab };
+    const what = button.dataset.what || field;
     try {
-      if (!(await confirmWithPreview({ rule: { target: field, scope: tab, cands } }))) return;
+      if (!(await confirmWithPreview({ rule: { ...rule, cands } }))) return;
     } catch (err) {
       toast("Can't preview this change: " + err.message, true);
       return;
     }
     button.disabled = true;
     try {
-      const data = button.dataset.body
-        ? await api("PUT", rulePath(field, tab), JSON.parse(button.dataset.body))
-        : await api("DELETE", rulePath(field, tab));
-      toast((pick ? "Picked " : "Reset ") + field + "." + flushNote(data));
+      const data = cands ? await api("PUT", path, cands) : await api("DELETE", path);
+      toast((pick ? "Picked " : "Reset ") + what + "." + flushNote(data));
       await reloadPanel();
     } catch (err) {
       toast((pick ? "Couldn't pick: " : "Couldn't reset: ") + err.message, true);
@@ -313,14 +336,18 @@
   const template = document.getElementById("cand-template");
   const errorBox = document.getElementById("rule-error");
   const data = JSON.parse(document.getElementById("rule-data").textContent);
-  // A Pokémon's own list (#391) or a global one.
-  const path = (root.dataset.key
+  // An item or misc list (#419) names its path; else a Pokémon's own list
+  // (#391) or a global one.
+  const path = root.dataset.api || ((root.dataset.key
     ? "/v1/admin/pokemon/" + encodeURIComponent(root.dataset.key) + "/rules/"
     : "/v1/admin/preferences/rules/") +
-    encodeURIComponent(root.dataset.target) + "/" + encodeURIComponent(root.dataset.scope);
+    encodeURIComponent(root.dataset.target) + "/" + encodeURIComponent(root.dataset.scope));
   const NONE = "(none)";
+  // Item and misc candidates have fewer settings: a missing input reads as
+  // empty, and a value it can't show (a kind or game from YAML) is kept.
+  const BLANK = { value: "", checked: false };
 
-  function field(li, k) { return li.querySelector('[data-k="' + k + '"]'); }
+  function field(li, k) { return li.querySelector('[data-k="' + k + '"]') || { ...BLANK }; }
 
   function showMode(li) {
     const mode = field(li, "mode").value;
@@ -344,6 +371,10 @@
     field(li, "of").value = c.of || "";
     field(li, "distinct").checked = !!c.distinct;
     field(li, "authoritative").checked = !!c.authoritative;
+    li._kept = {};
+    for (const k of ["kind", "game"]) {
+      if (c[k] !== undefined && !li.querySelector('[data-k="' + k + '"]')) li._kept[k] = c[k];
+    }
     list.appendChild(li);
     showMode(li);
     number();
@@ -357,7 +388,7 @@
     const mode = field(li, "mode").value;
     if (mode === "use") return { use: field(li, "use").value };
     if (mode === "same_as") return { same_as: "non-totem" };
-    const out = { source: field(li, "source").value };
+    const out = { source: field(li, "source").value, ...(li._kept || {}) };
     const kind = field(li, "kind").value;
     if (kind) out.kind = kind;
     const gen = field(li, "gen").value;
@@ -402,13 +433,14 @@
     errorBox.hidden = true;
     const change = { rule: { key: root.dataset.key || null, target: root.dataset.target, scope: root.dataset.scope,
                              cands: method === "DELETE" ? null : body } };
+    if (root.dataset.domain) change.rule.domain = root.dataset.domain;
     try {
       if (!(await window.spriteAdmin.confirmWithPreview(change))) return;
       const result = await api(method, path, body);
       toast(done + "." + window.spriteAdmin.flushNote(result));
-      // A deleted Pokémon rule goes back to the Pokémon's page.
-      const back = method === "DELETE" && root.dataset.key
-        ? "/admin/pokemon/" + encodeURIComponent(root.dataset.key) + "#rules" : null;
+      // A deleted own rule goes back to its page.
+      const back = method !== "DELETE" ? null : root.dataset.back ||
+        (root.dataset.key ? "/admin/pokemon/" + encodeURIComponent(root.dataset.key) + "#rules" : null);
       setTimeout(() => { if (back) location.href = back; else location.reload(); }, 600);
     } catch (err) {
       errorBox.textContent = err.message;
@@ -467,7 +499,7 @@
     event.preventDefault();
     const row = form.closest("tr[data-path]");
     const keys = keysOf(form.elements.keys.value);
-    if (!keys.length) { toast("Type a Pokémon or form name first.", true); return; }
+    if (!keys.length) { toast("Type a name first.", true); return; }
     act(row, event.submitter || form.querySelector("button[type=submit]"),
       () => api("PUT", "/v1/admin/files/keys" + fileQuery(row), { keys }),
       "Assigned " + row.dataset.path + " to " + keys.join(", ") + ".");
@@ -485,7 +517,7 @@
         "Put " + row.dataset.path + " back in the queue.");
     } else {
       act(row, button, () => api("PUT", "/v1/admin/files/keys" + fileQuery(row), { keys: [] }),
-        "Removed " + row.dataset.path + "'s Pokémon.");
+        "Removed " + row.dataset.path + "'s keys.");
     }
   });
 })();
@@ -613,7 +645,7 @@
     if (open && dialog) {
       const form = dialog.querySelector("form");
       form.reset();
-      form.elements.kind.value = open.dataset.kind;
+      form.elements.kind.value = open.dataset.kind || "";
       form.elements.shiny.value = open.dataset.shiny === "1" ? "true" : "false";
       form.elements.female.value = open.dataset.female === "1" ? "true" : "false";
       form.elements.pin_field.value = open.dataset.field;
@@ -639,7 +671,12 @@
     }
     const pin = form.elements.pin && form.elements.pin.checked;
     data.delete("pin");
-    if (!form.elements.pin_field) {
+    const domain = data.get("domain") || "pokemon";
+    if (domain !== "pokemon") {
+      // An item or misc file (#419): one field, sprite; no kind or gen.
+      for (const name of ["kind", "gen", "pin_gen", "shiny", "female"]) data.delete(name);
+      if (pin) data.set("pin_field", "sprite"); else data.delete("pin_field");
+    } else if (!form.elements.pin_field) {
       // The Custom art tab: the field follows from the kind and variant.
       const prefix = { artwork: "official_artwork", home: "home", battle_front: "game_front", icon: "icon" }[data.get("kind")];
       if (pin) data.set("pin_field", prefix + (data.get("female") === "true" ? "_female" : "") +
@@ -665,6 +702,25 @@
       button.disabled = false;
       button.textContent = "Upload";
     }
+  });
+
+  // The Custom art tab's form (#419): a Pokémon's art has a kind, variant
+  // and gen; an item's or misc entry's has an optional label instead.
+  const KEY_HINTS = { pokemon: ["Pokémon or form", "unown"], item: ["Item", "leftovers"],
+                      misc: ["Misc entry (category/name)", "ribbon/champion-ribbon"] };
+  document.addEventListener("change", (event) => {
+    const select = event.target.closest("select.upload-domain");
+    if (!select) return;
+    const form = select.form;
+    const pokemon = select.value === "pokemon";
+    form.querySelectorAll(".pokemon-only").forEach((el) => { el.hidden = !pokemon; });
+    form.querySelectorAll(".domain-only").forEach((el) => {
+      el.hidden = pokemon;
+      el.querySelectorAll("input").forEach((input) => { input.disabled = pokemon; });
+    });
+    const [label, example] = KEY_HINTS[select.value];
+    form.querySelector(".key-label").textContent = label;
+    form.elements.key.placeholder = example;
   });
 
   document.addEventListener("submit", async (event) => {

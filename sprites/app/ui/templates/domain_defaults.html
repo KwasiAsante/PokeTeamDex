@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Defaults: {{ 'Items' if domain == 'item' else 'Misc' }}{% endblock %}
+{% block main %}
+<h1>Preferences</h1>
+{% set pref_tab = "defaults" %}{% include "_pref_tabs.html" %}
+<p class="muted">{% if domain == 'item' %}Pick the source and style item icons use. A pick goes first; items it has no file for keep their current icon (the rest of the list stays as fallbacks).{% else %}Pick the source and variant each misc category uses. A pick goes first; entries it has no file for keep their current image.{% endif %} Pins and own rules still beat it. Before anything is saved you see every image the change affects.</p>
+{% include "_domain_defaults.html" %}
+{% endblock %}

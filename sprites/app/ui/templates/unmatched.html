@@ -2,7 +2,7 @@
 {% block title %}Unmatched{% endblock %}
 {% block main %}
 <h1>Unmatched files</h1>
-<p class="muted">Files the index found no PokéAPI Pokémon or form for. Assign one to the Pokémon it shows and the chooser can use it at once; ignore one you don't need. Both survive every rebuild. Expected extras (eggs, CAP, Pokéstar props…) aren't Pokémon in PokéAPI, so they're left out unless you assign them.</p>
-<datalist id="all-keys">{% for k in keys %}<option value="{{ k }}">{% endfor %}</datalist>
+<p class="muted">Files the index found no name for: no PokéAPI Pokémon or form, item or misc entry. Assign one to what it shows (a Pokémon or form, an item name, or a misc <code>category/name</code>, as its domain says) and the chooser can use it at once; ignore one you don't need. Both survive every rebuild. Expected extras (eggs, CAP, Pokéstar props, TM discs per type…) are left out unless you assign them.</p>
+{% for d, ks in keys.items() %}<datalist id="keys-{{ d }}">{% for k in ks %}<option value="{{ k }}">{% endfor %}</datalist>{% endfor %}
 {% include "_unmatched.html" %}
 {% endblock %}

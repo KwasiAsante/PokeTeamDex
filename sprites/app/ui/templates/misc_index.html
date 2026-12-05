@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Misc{% endblock %}
+{% block main %}
+<h1>Misc</h1>
+<p class="muted">Ribbons, marks, type icons and the rest of PokeSprite's misc art, with the image the app gets. Click one to see every file and pin another.</p>
+{% if not tabs %}
+<p class="notice">No misc entries yet: import PokeSprite (<a href="/admin/imports">Imports</a> → pokesprite); its <code>data/misc.json</code> names them.</p>
+{% else %}
+<nav class="tabs" aria-label="Category">
+  {% for c, text, n in tabs %}<a href="/admin/misc?category={{ c }}{{ '&missing=true' if missing }}" {% if c == category %}aria-current="page"{% endif %}>{{ text }} ({{ n }})</a>{% endfor %}
+</nav>
+<form class="filters" action="/admin/misc" method="get">
+  <input type="hidden" name="category" value="{{ category }}">
+  <label class="check"><input type="checkbox" name="missing" value="true" data-autosubmit {% if missing %}checked{% endif %}> No image only</label>
+  <noscript><button type="submit">Apply</button></noscript>
+  <span class="muted small">The rule they use: <a href="/admin/rules/misc/{{ category }}/any">{{ label }}</a></span>
+</form>
+<p class="muted count">{{ entries|length }} entr{{ 'y' if entries|length == 1 else 'ies' }}</p>
+<div class="ogrid misc-grid">
+  {% for e in entries %}
+  <a class="ocell" href="/admin/misc/{{ e.key }}">
+    <div class="frame small">{% if e.url %}<img src="{{ e.url }}" alt="" loading="lazy">{% else %}<span class="none">none</span>{% endif %}</div>
+    <span class="small">{{ e.label }}{% if e.why == 'pin' %} <span class="badge pin">pinned</span>{% endif %}</span>
+  </a>
+  {% endfor %}
+</div>
+{% if not entries %}<p class="muted">Every entry here has an image.</p>{% endif %}
+{% endif %}
+{% endblock %}

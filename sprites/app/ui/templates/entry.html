@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ label }}{% endblock %}
+{% block main %}
+<p class="crumbs"><a href="{{ list_url }}">{{ list_label }}</a> / {{ label }}</p>
+{% include "_entry_panel.html" %}
+<dialog id="pin-dialog">
+  <form method="dialog" class="stack" id="pin-form">
+    <h2>Pin this file</h2>
+    <div class="pin-preview"><img id="pin-img" alt=""></div>
+    <p><code id="pin-file"></code></p>
+    <p>For <strong>{{ label }}</strong>. A pin beats every rule.</p>
+    <label>Note (optional) <input type="text" name="note" maxlength="200" placeholder="Why this file"></label>
+    <p class="error" id="pin-error" hidden></p>
+    <div class="actions">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button type="submit" class="primary" id="pin-save">Pin</button>
+    </div>
+  </form>
+</dialog>
+{% include "_upload_dialog.html" %}
+{% endblock %}

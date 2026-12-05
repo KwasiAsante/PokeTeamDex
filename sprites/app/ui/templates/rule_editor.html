@@ -1,7 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{% if key %}{{ key }}: {% endif %}{{ target }}.{{ scope }}{% endblock %}
+{% block title %}{% if domain %}{{ heading }}{% else %}{% if key %}{{ key }}: {% endif %}{{ target }}.{{ scope }}{% endif %}{% endblock %}
 {% block main %}
-{% if key %}
+{% if domain %}
+{% if not key %}{% set pref_tab = "rules" %}{% include "_pref_tabs.html" %}{% endif %}
+<p class="crumbs">{% for href, text in crumbs %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{{ ' / ' if not loop.last }}{% endfor %}</p>
+<h1>{{ heading }}</h1>
+<p class="muted">{{ intro }}{% if global_rule %} <a href="{{ global_rule }}">See the default rule.</a>{% endif %}</p>
+{% elif key %}
 <p class="crumbs"><a href="/admin/pokemon">Pokémon</a> / <a href="/admin/pokemon/{{ key }}">{{ key }}</a> / <a href="/admin/pokemon/{{ key }}#rules">Own rules</a> / {{ target }}.{{ scope }}</p>
 <h1><code>{{ key }}</code>: <code>{{ target }}</code> · {{ scope_label }}</h1>
 <p class="muted">{{ key }}’s own list: it replaces the global <a href="/admin/rules/{{ target }}/{{ scope }}"><code>{{ target }}.{{ scope }}</code></a> for this Pokémon only. Pins still beat it.</p>
@@ -13,7 +18,7 @@
 <p class="muted">{% if exists %}Candidates are tried in order; the first with a file wins.{% else %}This rule doesn't exist yet: add candidates and save to create it.{% endif %}
 Drag the handle or use ↑ ↓ to reorder.</p>
 
-<div id="rule-editor" data-key="{{ key or '' }}" data-target="{{ target }}" data-scope="{{ scope }}" data-exists="{{ 'true' if exists else 'false' }}">
+<div id="rule-editor" data-key="{{ key or '' }}" data-target="{{ target }}" data-scope="{{ scope }}" data-exists="{{ 'true' if exists else 'false' }}"{% if domain %} data-domain="{{ domain }}" data-api="{{ api }}" data-back="{{ back }}"{% endif %}>
   <ol class="cand-list" id="cand-list"></ol>
   <div class="actions left">
     <button type="button" id="add-cand">Add candidate</button>
@@ -33,8 +38,8 @@ Drag the handle or use ↑ ↓ to reorder.</p>
       <strong class="cand-no"></strong>
       <label>Uses <select data-k="mode">
         <option value="source">files from a source</option>
-        <option value="use">another field's file</option>
-        <option value="same_as">the non-Totem form's file</option>
+        {% if not domain %}<option value="use">another field's file</option>
+        <option value="same_as">the non-Totem form's file</option>{% endif %}
       </select></label>
       <span class="spacer"></span>
       <button type="button" class="small move-up" aria-label="Move up">↑</button>
@@ -43,20 +48,21 @@ Drag the handle or use ↑ ↓ to reorder.</p>
     </div>
     <div class="cand-body">
       <label class="m-source">Source <select data-k="source">{% for s in sources %}<option>{{ s }}</option>{% endfor %}</select></label>
-      <label class="m-source">Kind <select data-k="kind"><option value="">the slot’s</option>{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select></label>
-      <label class="m-source">Gen <select data-k="gen"><option value="">any</option>{% for g in range(1, 10) %}<option>{{ g }}</option>{% endfor %}</select></label>
-      <label class="m-source">Game <input data-k="game" list="games" placeholder="any"></label>
+      {% if not domain %}<label class="m-source">Kind <select data-k="kind"><option value="">the slot’s</option>{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select></label>
+      {% endif %}<label class="m-source">Gen <select data-k="gen"><option value="">any</option>{% for g in range(1, 10) %}<option>{{ g }}</option>{% endfor %}</select></label>
+      {% if not domain %}<label class="m-source">Game <input data-k="game" list="games" placeholder="any"></label>{% endif %}
       <label class="m-source">Style <input data-k="style" list="styles" placeholder="any"></label>
-      <label class="m-use">Field <select data-k="use">{% for f in fields %}<option>{{ f }}</option>{% endfor %}</select></label>
+      {% if not domain %}<label class="m-use">Field <select data-k="use">{% for f in fields %}<option>{{ f }}</option>{% endfor %}</select></label>
       <label class="m-source">For <select data-k="for"><option value="">every key</option><option value="pokemon">Pokémon only</option><option value="forms">form entries only</option></select></label>
       <label class="m-source">Files of <select data-k="of"><option value="">the key itself</option><option value="species">its species’ default Pokémon</option></select></label>
       <label class="m-source check"><input type="checkbox" data-k="distinct"> Skip copies of the species’ files</label>
-      <label class="m-source check"><input type="checkbox" data-k="authoritative"> Authoritative (stop if the source has this Pokémon but not this variant)</label>
+      <label class="m-source check"><input type="checkbox" data-k="authoritative"> Authoritative (stop if the source has this Pokémon but not this variant)</label>{% endif %}
     </div>
   </li>
 </template>
 <datalist id="games"><option value="(none)">{% for g in games %}<option value="{{ g }}">{% endfor %}</datalist>
 <datalist id="styles"><option value="(none)">{% for s in styles %}<option value="{{ s }}">{% endfor %}</datalist>
-<p class="muted small">Game and style: empty = any; <code>(none)</code> = files with no game (or no style).</p>
+{% if domain %}<p class="muted small">Style: empty = any; <code>(none)</code> = the plain file (no style). {% if domain == 'misc' %}A misc file's style is its variant: <code>gen-8</code>, <code>home</code>, <code>legends-arceus</code>…; a shadow copy is <code>&lt;variant&gt;/shadow</code>.{% else %}Item styles: <code>bag</code>, <code>outline</code>, <code>generic</code> (the TM/HM disc), a gen…{% endif %}</p>
+{% else %}<p class="muted small">Game and style: empty = any; <code>(none)</code> = files with no game (or no style).</p>{% endif %}
 <script type="application/json" id="rule-data">{{ {"cands": cands, "seeded": seeded}|tojson }}</script>
 {% endblock %}

@@ -1,14 +1,16 @@
 {# Upload a custom file (#392): opened by "Upload your own…" on a field row,
-   prefilled with that Pokémon and field. #}
+   prefilled with that Pokémon and field, or that item or misc entry (#419). #}
 <dialog id="upload-dialog">
   <form class="stack custom-upload" id="upload-form" data-reload-panel="1">
     <h2>Upload your own image</h2>
     <p class="muted small">For <strong id="upload-for"></strong> of <strong>{{ label }}</strong>. It becomes custom art: used only where it's pinned or a rule asks for it.</p>
     <input type="hidden" name="key" value="{{ key }}">
+    <input type="hidden" name="domain" value="{{ domain or 'pokemon' }}">
     <input type="hidden" name="kind">
     <input type="hidden" name="shiny">
     <input type="hidden" name="female">
     <input type="hidden" name="pin_field">
+    {% if domain %}<label>Label (optional, e.g. fanart; keeps several uploads apart) <input type="text" name="style" maxlength="40" pattern="[a-z0-9-]*" placeholder="lowercase letters, digits, -"></label>{% endif %}
     <label>Image (PNG, GIF or WebP) <input type="file" name="file" accept=".png,.gif,.webp,image/png,image/gif,image/webp" required></label>
     <label>Artist (who made it) <input type="text" name="artist" required maxlength="120"></label>
     <label>Link (where it's from, optional) <input type="url" name="link" maxlength="500" placeholder="https://"></label>

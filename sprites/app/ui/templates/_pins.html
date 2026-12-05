@@ -1,6 +1,6 @@
 <section id="panel" data-reload="/admin/pins">
   <p class="count muted">{{ total }} pin{{ '' if total == 1 else 's' }} on {{ groups|length }} Pokémon</p>
-  {% if not groups %}<p>No pins yet. Open a Pokémon and click a file to pin it.</p>{% endif %}
+  {% if not groups and not domains %}<p>No pins yet. Open a Pokémon, item or misc entry and click a file to pin it.</p>{% endif %}
   {% for g in groups %}
   <section class="card pins">
     <h2><a href="/admin/pokemon/{{ g.key }}">{{ g.label }}</a></h2>
@@ -15,6 +15,25 @@
           <td><code>{{ r.pin.source }}/{{ r.pin.path }}</code></td>
           <td>{{ r.pin.note }}</td>
           <td><button class="danger unpin small" data-key="{{ g.key }}" data-field="{{ r.pin.field }}" data-gen="{{ r.pin.gen }}">Unpin</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+  {% for d in domains %}
+  <section class="card pins" id="pins-{{ d.domain }}">
+    <h2>{{ d.title }} <span class="muted small">({{ d.rows|length }} pin{{ '' if d.rows|length == 1 else 's' }})</span></h2>
+    <table>
+      <thead><tr><th></th><th>{{ 'Item' if d.domain == 'item' else 'Entry' }}</th><th>File</th><th>Note</th><th></th></tr></thead>
+      <tbody>
+      {% for r in d.rows %}
+        <tr>
+          <td class="pin-thumb{{ ' pixel' if d.pixel }}">{% if r.url %}<img src="{{ r.url }}" alt="" loading="lazy">{% else %}<span class="error" title="Not in the index any more: the pin is ignored">missing</span>{% endif %}</td>
+          <td><a href="{{ r.page }}">{{ r.label }}</a></td>
+          <td><code>{{ r.pin.source }}/{{ r.pin.path }}</code></td>
+          <td>{{ r.pin.note }}</td>
+          <td><button class="danger unpin small" data-api="{{ r.api }}" data-label="{{ r.label }}">Unpin</button></td>
         </tr>
       {% endfor %}
       </tbody>

@@ -1,7 +1,5 @@
 <section id="panel" data-reload="/admin/defaults?tab={{ tab }}&sample={{ sample }}">
-  <nav class="tabs" aria-label="Where the defaults apply">
-    {% for s, label in tabs %}<a href="/admin/defaults?tab={{ s }}&sample={{ sample }}" {% if tab == s %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-  </nav>
+  {% include "_defaults_tabs.html" %}
   <p class="muted">
     {% if tab == 'any' %}Picks here apply on every tab (Pokédex and each gen) that has no pick of its own.
     {% elif tab == 'none' %}What the app shows with no gen: the Pokédex and detail screens.

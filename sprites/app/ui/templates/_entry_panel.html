@@ -1,0 +1,70 @@
+{# An item's or misc entry's page (#419): its one field, sprite. #}
+<section id="panel" data-key="{{ key }}" data-pins-api="{{ api }}/pins" data-reload="{{ page }}">
+  <header class="panel-head">
+    <h1>{{ label }}{% if label != key %} <span class="muted small">({{ key }})</span>{% endif %}</h1>
+    <p class="muted">Click any file to pin it. Pins beat every rule.</p>
+  </header>
+
+  <div class="row" id="f-sprite">
+    <div class="current">
+      <div class="field">the app's image <code>sprite</code></div>
+      <div class="frame {{ 'pixel' if pixel }}">
+        {% if url %}<img src="{{ url }}" alt="Chosen image of {{ label }}" loading="lazy">{% else %}<span class="none">none</span>{% endif %}
+      </div>
+      {% if choice %}
+        <div class="why">{% if choice.why == 'pin' %}<span class="badge pin">pinned</span>{% else %}<span title="The rule that chose it">{{ choice.why }}</span>{% endif %}</div>
+        <div class="src">{{ choice.asset.source }}</div>
+      {% else %}
+        <div class="why muted">no rule matched</div>
+      {% endif %}
+      {% if pin %}<button class="danger unpin small" data-api="{{ api }}/pins/sprite" data-label="{{ label }}">Unpin</button>{% endif %}
+      <button type="button" class="small upload-custom" data-field="sprite" data-domain="{{ domain }}" title="Upload your own image (custom art)">Upload your own…</button>
+    </div>
+    <div class="candidates">
+      {% if not groups %}<p class="muted">No files indexed for {{ key }}.</p>{% endif %}
+      {% for g in groups %}
+      <details {% if g.has_chosen or (loop.first and not choice) %}open{% endif %}>
+        <summary>{{ g.source }} <span class="muted">({{ g.thumbs|length }})</span></summary>
+        <div class="grid">
+          {% for t in g.thumbs %}
+          <button type="button" class="thumb{{ ' chosen' if t.chosen }}{{ ' pinned' if t.pinned }}{{ ' pixel' if pixel }}"
+                  data-field="sprite" data-source="{{ t.asset.source }}" data-path="{{ t.asset.path }}"
+                  data-url="{{ t.url }}" title="{{ t.asset.source }}/{{ t.asset.path }}{{ (' — by ' ~ t.credit) if t.credit }}">
+            <img src="{{ t.url }}" alt="" loading="lazy">
+            <span>{{ t.label }}{% if t.credit %}<br>by {{ t.credit }}{% endif %}</span>
+          </button>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if pin %}
+  <section class="card pins" id="pins">
+    <h2>Pin</h2>
+    <table>
+      <thead><tr><th>File</th><th>Note</th><th></th></tr></thead>
+      <tbody><tr><td><code>{{ pin.source }}/{{ pin.path }}</code></td><td>{{ pin.note }}</td>
+        <td><button class="danger unpin" data-api="{{ api }}/pins/sprite" data-label="{{ label }}">Unpin</button></td></tr></tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <section class="card own-rules" id="rules">
+    <h2>Own rule</h2>
+    <p class="muted small">A list here replaces <a href="{{ global_rule }}">the default rule</a> for {{ label }} only. A pin still beats it.</p>
+    {% if own is not none %}
+    <ol>{% for c in own %}<li>{{ c }}</li>{% endfor %}</ol>
+    {% endif %}
+    <p><a href="{{ page }}/rules/sprite/any">{{ 'Edit its rule' if own is not none else 'Add a rule' }}</a></p>
+  </section>
+
+  <section class="card" id="about">
+    <h2>About</h2>
+    <table class="info">
+      {% for k, v in info %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+    </table>
+    {% if extra %}<details><summary class="small">More from <code>data/misc.json</code></summary><pre class="log">{{ extra }}</pre></details>{% endif %}
+  </section>
+</section>
