@@ -400,6 +400,8 @@
 - [ ] **Ribbon catalog from PokeSprite's misc.json** — replace the hand-written `ribbon_catalog.dart` (made-up Battle Tower Normal–Master, Battle Tree (Super), Once in a Day and Count ribbons) with `/misc/ribbon`'s names and gens, after checking `misc.json` is right; Twinkling Star needs custom art and a key *(#490)*
   - [ ] Clean up ribbon IDs stored on team slots and instances: old → new ID map, drop the fake ribbons, migrate app (Drift) and backend (Alembic) together so sync doesn't bring old IDs back *(#491)*
 
+- [ ] **Team list and team slot fetching** — each slot calls `/pokemon/{id}/resolved` (+ `/varieties`/`/forms` for forms) on every app start, about 500 requests for 44 teams, very slow on Windows; stale-while-revalidate cache, lazy folder teams, base URL in memory + concurrency limit, gated team detail fetches, batch prefetch as a follow-up; see `docs/investigation/451-team-slot-fetching.md` *(#451)*
+
 - [ ] **Investigate TMs, HMs and TRs** — machine data (one machine per version group: its move and type), per-type disc sprites, whether the backend item catalog needs a refactor (every TM/HM is `gen: 1` today, no move or machine data), and how to make better use of PokéAPI's `/machine` data (today only the app calls it, once per row) *(#467)*
 
 ---
