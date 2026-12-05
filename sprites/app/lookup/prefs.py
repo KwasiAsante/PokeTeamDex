@@ -443,6 +443,14 @@ def item_aliases(conn: sqlite3.Connection) -> dict[str, str]:
     return dict(conn.execute("SELECT key, alias_of FROM item_key WHERE alias_of IS NOT NULL").fetchall())
 
 
+def canonicalize_all(conn: sqlite3.Connection, prefs: Preferences) -> Preferences:
+    """``canonicalize`` for the Pokémon, and old item names to their items
+    (what ``save`` stores; for a preview of a document, #418)."""
+    if prefs.items is not None:
+        _canonicalize_domain(prefs.items, item_aliases(conn))
+    return canonicalize(prefs, aliases(conn))
+
+
 def _canonicalize_domain(section: DomainPrefs, aliases: dict[str, str]) -> DomainPrefs:
     """Move an alias's own rules and pin to its item; the item's own win."""
     for alias, base in aliases.items():

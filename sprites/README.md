@@ -34,12 +34,12 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/index/__main__.py` | CLI: `build`, `unmatched`, `coverage`, `show` |
 | `app/lookup/prefs.py` | Preferences: rules per slot/field and gen, per-Pokémon rules and pins, and the items and misc sections (#417); YAML and database load/save |
 | `app/lookup/chooser.py` | `Chooser`: pins, then rules, applied to one key's indexed files → one file per `SpriteUrlsFull` field |
-| `app/lookup/item_chooser.py` | `ItemChooser` (#417): an item's pin, own rule, then the global `sprite` rule → its one file; `DomainChooser`, shared with misc (#423) |
+| `app/lookup/item_chooser.py` | `ItemChooser` (#417): an item's pin, own rule, then the global `sprite` rule → its one file; `MiscChooser` (#418): the same with the category's rule; both on `DomainChooser` |
 | `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve`, and the same three for items under `/v1/items` (#417) |
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
 | `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
-| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits and preview, YAML export/import, imports, the unmatched queue (assign, ignore), custom art |
+| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits and preview for Pokémon, items and misc (#418), YAML export/import, imports, the unmatched queue (assign, ignore), custom art |
 | `app/admin/jobs.py` | One background import at a time, with its log and result |
 | `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
 | `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
@@ -109,23 +109,31 @@ Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flu
 | Route | Description |
 |-------|-------------|
 | `GET /v1/admin/preferences` | The stored preferences, in the YAML document's structure |
-| `GET /v1/admin/custom` | Every custom file (#392): path, Pokémon, kind and variant, the field it fills, indexed or why not, URL, credit, the pins that use it |
-| `POST /v1/admin/custom` | Upload (multipart: `file`, `key`, `kind`, `shiny`, `female`, `gen`, `style`, `artist` (required), `link`, `note`, optional `pin_field`/`pin_gen`): saves it under its name (replacing the same kind and variant), imports `custom`, rebuilds the index, and pins it when asked. 422 for a missing artist, an unknown kind, a gen on a non-battle sprite, or a file that isn't a PNG/GIF/WebP; 404 for an unknown Pokémon; 413 over 20 MB |
+| `GET /v1/admin/custom?domain=` | Every custom file (#392): path, `domain`, Pokémon/item/misc key, kind and variant, the field it fills, indexed or why not, URL, credit, the pins that use it. `domain` (`pokemon`, `item`, `misc`) narrows it (#418) |
+| `POST /v1/admin/custom` | Upload (multipart: `file`, `key`, `kind`, `shiny`, `female`, `gen`, `style`, `artist` (required), `link`, `note`, optional `pin_field`/`pin_gen`): saves it under its name (replacing the same kind and variant), imports `custom`, rebuilds the index, and pins it when asked. 422 for a missing artist, an unknown kind, a gen on a non-battle sprite, or a file that isn't a PNG/GIF/WebP; 404 for an unknown Pokémon; 413 over 20 MB. With `domain: item` or `misc` (#418), `key` is an item name or `<category>/<name>`, the file is saved as `sprite[--style]` in its folder, `kind` and `gen` aren't used, and `pin_field` can only be `sprite` |
 | `PUT /v1/admin/custom/credit?path=` | Replace a file's credit (`{"artist", "link", "note"}`, artist required) |
 | `DELETE /v1/admin/custom?path=` | Delete a custom file and the pins that use it; re-imports |
-| `POST /v1/admin/preferences/preview` | What a change would do, saving nothing (#391). Body `{"rule": {"key": <Pokémon or null>, "target", "scope", "cands": [...] or null to delete}}`, `{"yaml": "..."}` or `{"reset": true}`. Returns, per field, every Pokémon/form whose file changes (before/after URL, why, and the gens: `everywhere` or a list). Only runs the chooser where a key's pins or candidate lists differ, so an unchanged document takes under a second and a broad rule change a few seconds |
+| `POST /v1/admin/preferences/preview` | What a change would do, saving nothing (#391). Body `{"rule": {"domain", "key": <Pokémon, item, misc key or null>, "target", "scope", "cands": [...] or null to delete}}` (`domain`: `pokemon` by default, `item` or `misc`, #418), `{"yaml": "..."}` or `{"reset": true}`. Returns, per field (with its `domain`), every Pokémon/form, item or misc entry whose file changes (before/after URL, why, and the gens: `everywhere` or a list). Only runs the chooser where a key's pins or candidate lists differ, so an unchanged document takes under a second and a broad rule change a few seconds |
 | `GET` / `PUT /v1/admin/preferences/export` | The preferences as YAML / replace them all with a YAML body (422 and no change if it doesn't parse). The reply's `warnings` lists names that aren't Pokémon or forms and pins to files not in the index: saved, but they do nothing (#391) |
 | `POST /v1/admin/preferences/reset` | Replace them with the image's `preferences.yaml` |
 | `PUT` / `DELETE /v1/admin/preferences/rules/{target}/{scope}` | A global candidate list (JSON list body), e.g. `.../rules/icon_shiny/any` |
 | `PUT` / `DELETE /v1/admin/pokemon/{key}/rules/{target}/{scope}` | One Pokémon's own list |
 | `PUT` / `DELETE /v1/admin/pokemon/{key}/pins/{field}?gen=` | Pin a file (`{"source", "path", "note"}`; it must be in the index), for every gen or one |
-| `GET /v1/admin/unmatched?source=&known=&status=` | Files with no PokéAPI name: `status` = `todo` (default), `expected` (also `known=true`), `ignored` (with `note`) or `assigned` (with `keys`) |
-| `PUT /v1/admin/files/keys?source=&path=` | Give a file Pokémon/forms by hand (`{"keys": [...]}`; `[]` removes them). Applies to the live index at once and survives rebuilds; flushes those Pokémon. Keys the matcher found stay |
-| `PUT` / `DELETE /v1/admin/files/ignored?source=&path=` | Leave an unmatched file out of the queue (`{"note"}`), or put it back. 409 for a file a Pokémon uses |
+| `PUT` / `DELETE /v1/admin/preferences/item-rules/sprite/any` | The global item list (#418). Item candidates take `source`, `kind`, `gen`, `game`, `style` |
+| `PUT` / `DELETE /v1/admin/preferences/misc-rules/{category}/any` | A misc category's list, e.g. `.../misc-rules/ribbon/any` |
+| `PUT` / `DELETE /v1/admin/items/{key}/rules/sprite/any` | One item's own list; an old name (`leek`) is stored on its item |
+| `PUT` / `DELETE /v1/admin/items/{key}/pins/sprite` | Pin a file for an item (`{"source", "path", "note"}`, no gen; it must be in the index) |
+| `PUT` / `DELETE /v1/admin/misc/{category}/{name}/rules/sprite/any` | One misc entry's own list |
+| `PUT` / `DELETE /v1/admin/misc/{category}/{name}/pins/sprite` | Pin a file for a misc entry |
+| `GET /v1/admin/unmatched?source=&known=&status=&domain=` | Files with no name: `status` = `todo` (default), `expected` (also `known=true`), `ignored` (with `note`) or `assigned` (with `keys`). Each has its `domain`; `domain` = `pokemon`, `item` or `misc` narrows it (#418) |
+| `PUT /v1/admin/files/keys?source=&path=` | Give a file keys by hand (`{"keys": [...]}`; `[]` removes them): Pokémon/forms, item names or misc keys, as the file's kind says (#418; 404 for a key of another domain). Applies to the live index at once and survives rebuilds; flushes those Pokémon (or the misc copy). Keys the matcher found stay |
+| `PUT` / `DELETE /v1/admin/files/ignored?source=&path=` | Leave an unmatched file out of the queue (`{"note"}`), or put it back. 409 for a file that has keys |
 | `POST /v1/admin/import/{source}?force=` | Start an import of one source or `all` in the background (202; 409 while one runs) |
 | `GET /v1/admin/import` | The running or last import: status, result, log (last 500 lines) |
 
 Each change flushes the backend's `/resolved` cache (`DELETE /admin/cache/pokemon` with `BACKEND_ADMIN_SECRET`): the key's Pokémon and its species' default Pokémon for a per-Pokémon change, everything for a global change, a YAML import, a reset or an import that changed files. The response's `cache_flush` reports it (`ok (…)`, `skipped: …`, `failed: …`); a failed flush doesn't undo the change.
+
+Items and misc (#418): the backend reads item sprites live, so an item-only change reports `cache_flush: skipped: items are not cached`. A misc change calls the backend's `DELETE /admin/cache/misc` (#424) and reports that; a YAML import with a `misc:` section and an import that changed files add `misc_cache_flush`.
 
 File paths include the source revision (`files/<source>/<revision>/…`, from #354), so a URL never changes meaning and can be cached forever.
 
@@ -204,7 +212,7 @@ The `custom` source is art no other source has (a fan-made Unown A in the offici
 | `meowstic/icon-female-shiny.webp` | `icon_female_shiny` |
 | `unown/artwork--fanart.png` | `--<label>` sets the file's style, to keep two versions apart (`style: fanart` in a rule) |
 
-Item and misc art (#416) goes in `items/<item key>/sprite.png` and `misc/<category>/<name>/sprite.png` (e.g. `items/leftovers/sprite--fanart.png`, `misc/ribbon/champion-ribbon/sprite.png`): one name, `sprite`, with the same `--<label>` for a style. The admin UI doesn't list or upload these yet (#418, #419).
+Item and misc art (#416) goes in `items/<item key>/sprite.png` and `misc/<category>/<name>/sprite.png` (e.g. `items/leftovers/sprite--fanart.png`, `misc/ribbon/champion-ribbon/sprite.png`): one name, `sprite`, with the same `--<label>` for a style. The admin API lists, uploads and pins them (`domain` on `/v1/admin/custom`, #418); the admin UI doesn't yet (#419).
 
 PNG, GIF or WebP; lower case. `credits.yaml` maps a file to `artist` (required for an upload), `link` and `note` (e.g. the licence or permission); the admin UI shows them next to the file. A name it can't read, or a folder that isn't a Pokémon, lands in the Unmatched queue with the reason.
 

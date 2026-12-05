@@ -39,6 +39,7 @@ class Job:
     result: RunResult | None = None
     error: str | None = None
     cache_flush: str | None = None
+    misc_cache_flush: str | None = None  # #418
 
     def add(self, line: str) -> None:
         # The job's lines also go to the service log (#406), which outlives a restart.
@@ -53,14 +54,16 @@ class Job:
             "started_at": self.started_at, "finished_at": self.finished_at,
             "result": None if r is None else {
                 "imported": r.imported, "up_to_date": r.up_to_date, "failed": r.failed, "index": r.index},
-            "error": self.error, "cache_flush": self.cache_flush, "log": self.log,
+            "error": self.error, "cache_flush": self.cache_flush, "misc_cache_flush": self.misc_cache_flush,
+            "log": self.log,
         }
 
 
 class ImportJobs:
-    def __init__(self, settings: Settings, flush: Callable[[], str]):
+    def __init__(self, settings: Settings, flush: Callable[[], str], flush_misc: Callable[[], str] | None = None):
         self.settings = settings
         self.flush = flush
+        self.flush_misc = flush_misc
         self._lock = threading.Lock()
         self.current: Job | None = None
 
@@ -83,6 +86,8 @@ class ImportJobs:
             if job.result.changed:
                 # New files mean new URLs for every Pokémon they touch.
                 job.cache_flush = self.flush()
+                if self.flush_misc is not None:  # misc choices can change too (#418)
+                    job.misc_cache_flush = self.flush_misc()
             job.status = "failed" if job.result.failed else "done"
         except Exception as exc:  # an importer bug must still end the job
             logger.exception("import crashed: %s", ", ".join(job.sources))

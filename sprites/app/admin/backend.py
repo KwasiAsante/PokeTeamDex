@@ -36,6 +36,19 @@ def pokemon_ids(conn: sqlite3.Connection, key: str) -> list[int]:
     return sorted(ids)
 
 
+ITEMS_NOT_CACHED = "skipped: items are not cached"
+
+
+def flush_misc(settings: Settings, *, transport: httpx.BaseTransport | None = None) -> str:
+    """Drop the backend's misc copy (#418, design doc §4.6): ``DELETE
+    /admin/cache/misc``. The backend reads item sprites live, so item
+    changes need no flush (``ITEMS_NOT_CACHED``)."""
+    result = _delete(settings, "/admin/cache/misc", [], transport=transport)
+    level = logging.WARNING if result.startswith("failed") else logging.INFO
+    logger.log(level, "backend misc cache flush: %s", result)
+    return result
+
+
 def flush(settings: Settings, ids: list[int] | None = None, *, transport: httpx.BaseTransport | None = None) -> str:
     """Evict ``ids`` from the backend cache, or everything when ``ids`` is None."""
     result = _flush(settings, ids, transport=transport)
@@ -46,18 +59,27 @@ def flush(settings: Settings, ids: list[int] | None = None, *, transport: httpx.
 
 
 def _flush(settings: Settings, ids: list[int] | None, *, transport: httpx.BaseTransport | None) -> str:
-    if not settings.backend_url or not settings.backend_admin_secret:
-        return "skipped: BACKEND_URL or BACKEND_ADMIN_SECRET not set"
     if ids is not None and not ids:
         return "skipped: nothing to evict"
     params: list[tuple[str, str | int]] = [("all", "true")] if ids is None else [("ids", i) for i in ids]
+    return _delete(settings, "/admin/cache/pokemon", params, transport=transport)
+
+
+def _delete(settings: Settings, route: str, params: list, *, transport: httpx.BaseTransport | None) -> str:
+    if not settings.backend_url or not settings.backend_admin_secret:
+        return "skipped: BACKEND_URL or BACKEND_ADMIN_SECRET not set"
     try:
         with httpx.Client(timeout=TIMEOUT, transport=transport) as client:
-            resp = client.delete(f"{settings.backend_url.rstrip('/')}/admin/cache/pokemon",
+            resp = client.delete(f"{settings.backend_url.rstrip('/')}{route}",
                                  params=params, headers={"X-Admin-Secret": settings.backend_admin_secret})
     except httpx.HTTPError as exc:
         return f"failed: {exc.__class__.__name__}: {exc}"
     if resp.status_code != 200:
         return f"failed: HTTP {resp.status_code}"
-    deleted = resp.json().get("deleted")
+    try:
+        deleted = resp.json().get("deleted")
+    except (ValueError, AttributeError):
+        deleted = None
+    if deleted is None:
+        return "ok"
     return f"ok ({deleted} cached row{'' if deleted == 1 else 's'} evicted)"

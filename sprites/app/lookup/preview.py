@@ -12,6 +12,11 @@ those of the fields it ``use``s, and a Totem's counterpart), so:
   gen is skipped;
 - a gen whose lists and pins equal the Pokédex's (no gen) for both is the
   Pokédex's answer, reported once as "everywhere" (or with its gens).
+
+Items and misc (#418) have one field, ``sprite``, and no gens: a key runs
+when its list or pin differs. A section ``new`` doesn't have (None) is
+unchanged, as saving it would leave it. Each field group says its
+``domain``.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ from dataclasses import dataclass, field
 from app.config import Settings
 from app.index.db import alias_labels
 from app.lookup.chooser import Chooser, non_totem
-from app.lookup.prefs import FIELDS, Preferences
+from app.lookup.item_chooser import CHOOSERS
+from app.lookup.prefs import FIELDS, ITEM, MISC, SPRITE, DomainPrefs, Preferences
 
 GENS: tuple[int | None, ...] = (None, *range(1, 10))
 
@@ -96,9 +102,44 @@ def preview(conn: sqlite3.Connection, old: Preferences, new: Preferences, settin
             "before_why": item.before.why if item.before else None,
             "after_why": item.after.why if item.after else None,
         })
+    fields = [{"domain": "pokemon", "field": f, "items": v} for f, v in by_field.items()]
+    for domain in (ITEM, MISC):
+        changed = _domain_items(conn, domain, old, new, url)
+        if changed:
+            fields.append({"domain": domain, "field": SPRITE, "items": changed})
     return {
-        "total": sum(len(v) for v in by_field.values()),
-        "keys": len({i["key"] for v in by_field.values() for i in v}),
-        "fields": [{"field": f, "items": v} for f, v in by_field.items()],
+        "total": sum(len(f["items"]) for f in fields),
+        "keys": len({(f["domain"], i["key"]) for f in fields for i in f["items"]}),
+        "fields": fields,
         "seconds": round(time.monotonic() - started, 2),
     }
+
+
+def _domain_items(conn: sqlite3.Connection, domain: str, old: Preferences, new: Preferences, url) -> list[dict]:
+    """Every item or misc entry whose sprite changes (#418)."""
+    old_section = old.domain(domain) or DomainPrefs()
+    new_section = new.domain(domain)
+    if new_section is None or new_section == old_section:
+        return []
+    old_p, new_p = Preferences(), Preferences()
+    setattr(old_p, "items" if domain == ITEM else "misc", old_section)
+    setattr(new_p, "items" if domain == ITEM else "misc", new_section)
+    before, after = CHOOSERS[domain](conn, old_p), CHOOSERS[domain](conn, new_p)
+    if domain == ITEM:
+        rows = conn.execute("SELECT key, key FROM item_key WHERE alias_of IS NULL ORDER BY key").fetchall()
+    else:
+        rows = conn.execute("SELECT key, name FROM misc_key ORDER BY key").fetchall()
+    out = []
+    for key, label in rows:
+        target = before.target(key)
+        if (old_section.candidates(key, target)[1] == new_section.candidates(key, target)[1]
+                and old_section.pin(key) == new_section.pin(key)):
+            continue
+        assets = before.assets(key)
+        was, now = before.choose(key, assets=assets), after.choose(key, assets=assets)
+        if (was.asset.id if was else None) == (now.asset.id if now else None):
+            continue
+        out.append({"key": key, "label": label, "gens": gens_label(list(GENS)),
+                    "before": url(was), "after": url(now),
+                    "before_why": was.why if was else None, "after_why": now.why if now else None})
+    return out

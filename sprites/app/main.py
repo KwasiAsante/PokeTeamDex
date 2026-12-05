@@ -104,7 +104,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     # Flush the backend's /resolved cache: a list of Pokémon IDs, or None for all.
     app.state.flush_cache = lambda ids: backend_cache.flush(settings, ids)
-    app.state.import_jobs = ImportJobs(settings, flush=lambda: app.state.flush_cache(None))
+    # The backend's misc copy (#418); item sprites aren't cached there.
+    app.state.flush_misc = lambda: backend_cache.flush_misc(settings)
+    app.state.import_jobs = ImportJobs(settings, flush=lambda: app.state.flush_cache(None),
+                                       flush_misc=lambda: app.state.flush_misc())
     app.state.sessions = Sessions(settings)
 
     @app.get("/health", summary="Health check", tags=["health"], response_model=HealthResponse)

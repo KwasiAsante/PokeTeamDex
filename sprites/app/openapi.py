@@ -11,7 +11,7 @@ from pydantic import WithJsonSchema
 
 from app.importers.custom_import import KINDS
 from app.index.build import QUEUE_STATUSES
-from app.lookup.prefs import FIELDS, SCOPES, TARGETS
+from app.lookup.prefs import DOMAIN_TARGETS, FIELDS, MISC, SCOPES, SPRITE, TARGETS
 
 GENS = list(range(1, 10))
 
@@ -53,8 +53,12 @@ TAGS = [
                     "cache (`cache_flush` in the response says how that went; a failed flush doesn't undo "
                     "the change)."},
     {"name": "admin: files",
-     "description": "Files no Pokémon name was found for, and assigning or ignoring them by hand."},
+     "description": "Files no Pokémon, item or misc name was found for, and assigning or ignoring them by hand."},
     {"name": "admin: imports", "description": "Download the image sources and rebuild the index."},
+    {"name": "admin: items and misc",
+     "description": "Rules and pins for item sprites and misc images (ribbons, marks, type icons, #418). "
+                    "One field, `sprite`, and one scope, `any`. Item changes report `cache_flush: "
+                    "skipped: items are not cached`; misc changes flush the backend's misc copy."},
     {"name": "admin: custom art", "description": "Upload, credit and delete hand-picked art (the `custom` source)."},
     {"name": "health", "description": "Liveness probe."},
 ]
@@ -82,6 +86,11 @@ TARGET_SCHEMA = enum_schema(TARGETS)
 SCOPE_SCHEMA = enum_schema(SCOPES)
 FIELD_SCHEMA = enum_schema(FIELDS)
 KIND_SCHEMA = enum_schema(KINDS)
+# Items and misc (#418): one field, one scope; misc global rules are per category.
+SPRITE_SCHEMA = enum_schema((SPRITE,))
+ANY_SCHEMA = enum_schema(("any",))
+MISC_CATEGORY_SCHEMA = enum_schema(DOMAIN_TARGETS[MISC])
+DOMAIN_SCHEMA = enum_schema(("pokemon", "item", "misc"))
 STATUS_SCHEMA = enum_schema(QUEUE_STATUSES)
 
 

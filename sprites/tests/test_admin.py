@@ -279,7 +279,8 @@ def test_unmatched(client, settings):
     conn.close()
     r = client.get("/v1/admin/unmatched", headers=AUTH).json()
     assert r == {"count": 1, "files": [
-        {"source": "koenig", "path": "Mystery.png", "reason": "no PokéAPI name", "guess": "mew"}]}
+        {"source": "koenig", "path": "Mystery.png", "domain": "pokemon", "reason": "no PokéAPI name",
+         "guess": "mew"}]}
     assert client.get("/v1/admin/unmatched?known=true", headers=AUTH).json()["count"] == 1
 
 

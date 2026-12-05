@@ -171,14 +171,18 @@ class ImportPreferencesResult(OkFlushed):
 
     warnings: list[str] = Field(
         description="What was saved but does nothing yet: unknown names, pins to files not in the index.")
+    misc_cache_flush: str | None = Field(
+        default=None, description="Only when the document has a misc section: how dropping the backend's misc "
+                                  "copy went (#418).")
 
 
 class PreviewItem(_Open):
-    """One Pokémon/form whose file would change."""
+    """One Pokémon/form, item or misc entry whose file would change."""
 
     key: str
     label: str = Field(description="Name shown in the admin UI (an alias's name where it has one).")
-    gens: str = Field(description="Where it changes: 'everywhere', or e.g. 'Pokédex, gen 5'.")
+    gens: str = Field(description="Where it changes: 'everywhere' (always, for items and misc), or e.g. "
+                                  "'Pokédex, gen 5'.")
     before: str | None = Field(description="URL of the file now; null for none.")
     after: str | None = Field(description="URL of the file after the change; null for none.")
     before_why: str | None = Field(description="The rule that chooses it now.")
@@ -186,7 +190,8 @@ class PreviewItem(_Open):
 
 
 class PreviewField(_Open):
-    field: str = Field(description="The SpriteUrlsFull field.")
+    domain: str = Field(description="pokemon, item or misc (#418).")
+    field: str = Field(description="The SpriteUrlsFull field; 'sprite' for items and misc.")
     items: list[PreviewItem]
 
 
@@ -194,7 +199,7 @@ class PreviewResult(_Open):
     """What a change would do to the app's images. Nothing is saved."""
 
     total: int = Field(description="Changed images, across fields.")
-    keys: int = Field(description="Pokémon/forms with at least one changed image.")
+    keys: int = Field(description="Pokémon/forms, items and misc entries with at least one changed image.")
     fields: list[PreviewField]
     seconds: float = Field(description="How long the preview took.")
 
@@ -203,10 +208,11 @@ class PreviewResult(_Open):
 
 
 class UnmatchedFile(_Open):
-    """A file no PokéAPI name was found for."""
+    """A file no Pokémon, item or misc name was found for."""
 
     source: str
     path: str
+    domain: str = Field(description="pokemon, item or misc: what its keys name (#418).")
     reason: str = Field(description="Why the matcher gave up.")
     guess: str | None = Field(description="Its best guess of the Pokémon, if any.")
     note: str | None = Field(default=None, description="Only for ignored files: why.")
@@ -247,6 +253,7 @@ class ImportJob(_Open):
     result: ImportRunResult | None = Field(description="null while running.")
     error: str | None
     cache_flush: str | None = Field(description=_FLUSH)
+    misc_cache_flush: str | None = Field(default=None, description="How dropping the backend's misc copy went.")
     log: list[str] = Field(description="Progress lines.")
 
 
@@ -264,15 +271,18 @@ class CustomPin(_Open):
 class CustomFile(_Open):
     """A file in the custom folder."""
 
-    path: str = Field(description="<key>/<name>, e.g. 'unown/artwork.png'.")
-    key: str = Field(description="The Pokémon it's filed under.")
-    name: str = Field(description="File name: <kind>[-shiny][-female][-genN][--style].<ext>.")
+    path: str = Field(description="<key>/<name>, e.g. 'unown/artwork.png'; items/<key>/<name> and "
+                                  "misc/<category>/<name>/<file> for item and misc art.")
+    domain: str = Field(description="pokemon, item or misc (#418).")
+    key: str = Field(description="The Pokémon, item or misc entry it's filed under.")
+    name: str = Field(description="File name: <kind>[-shiny][-female][-genN][--style].<ext>; "
+                                  "sprite[--style].<ext> for item and misc art.")
     kind: str | None = Field(description="What its name says; null when the name doesn't parse.")
     shiny: bool
     female: bool
     gen: int | None
     style: str
-    field: str | None = Field(description="The SpriteUrlsFull field it fills.")
+    field: str | None = Field(description="The SpriteUrlsFull field it fills; 'sprite' for item and misc art.")
     indexed: bool = Field(description="True when the index has it under a key.")
     keys: list[str]
     problem: str | None = Field(description="Why it isn't indexed, if it isn't.")
@@ -313,7 +323,8 @@ class PinBody(BaseModel):
 
 
 class FileKeysBody(BaseModel):
-    keys: list[str] = Field(description="PokéAPI Pokémon or form names; [] removes the hand-made keys.")
+    keys: list[str] = Field(description="What the file is, by its kind: PokéAPI Pokémon or form names, item "
+                                        "names or misc keys (<category>/<name>); [] removes the hand-made keys.")
 
 
 class NoteBody(BaseModel):
@@ -327,7 +338,9 @@ class CreditBody(BaseModel):
 
 
 class PreviewRule(BaseModel):
-    key: str | None = Field(default=None, description="A Pokémon's own rule; null for a global rule.")
+    domain: str | None = Field(default="pokemon", description="pokemon, item or misc (#418).")
+    key: str | None = Field(default=None, description="A Pokémon's, item's or misc entry's own rule; null for a "
+                                                      "global rule.")
     target: str
     scope: str
     cands: list[Candidate] | None = Field(description="The new candidate list; null to delete the rule.")
