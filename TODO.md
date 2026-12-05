@@ -319,6 +319,7 @@
 - [ ] **Master-detail side panel** — on wide layouts (> 840dp) show Pokédex list + detail and Teams list + team detail as side-by-side panels rather than full navigations; primarily a desktop UX polish item, irrelevant on mobile
 - [x] **API docs for the sprite service and backend** — docstrings, field descriptions and examples on every endpoint; gen and other fixed-value parameters as dropdowns; Authorize button for the admin secrets *(#405)*
 - [x] **Logging for the sprite service** — the backend's sinks (JSON stdout, rotating file, Loki) and request log, admin events (sign-ins, imports, cache flushes, who changed what), and the admin UI's browser errors via `POST /admin/logs` *(#406)*
+- [ ] **Empty sprite git clones' checkout after publish** — the working tree in `git/<source>/` is a third copy of the files (≈5.3 GB for `pokeapi`, alongside the pack and `files/`); empty it after each import and keep `.git`, so later imports still fetch only changes *(#485)*
 
 ---
 
