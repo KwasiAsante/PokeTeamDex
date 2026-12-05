@@ -7,6 +7,7 @@ import 'package:poke_team_dex/database/repositories/favorites_repository.dart';
 import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
 import 'package:poke_team_dex/database/repositories/meta_repository.dart';
 import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_folder_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
@@ -27,6 +28,13 @@ final teamRepositoryProvider = Provider<TeamRepository>((ref) {
 
 final teamSlotRepositoryProvider = Provider<TeamSlotRepository>((ref) {
   return TeamSlotRepository(
+    ref.read(appDatabaseProvider),
+    ref.read(syncQueueRepositoryProvider),
+  );
+});
+
+final tagRepositoryProvider = Provider<TagRepository>((ref) {
+  return TagRepository(
     ref.read(appDatabaseProvider),
     ref.read(syncQueueRepositoryProvider),
   );

@@ -99,6 +99,8 @@ Tests that exercise multiple layers together against a real in-memory SQLite dat
 |------|-------|---------------|
 | `crud_flow_test.dart` | ~15 | Create folder → team → slot; rename; soft-delete; cascade delete |
 | `sync_conflict_test.dart` | ~12 | Last-write-wins (local newer wins, remote newer wins), remote delete propagation, folder cascade, instance chain updates |
+| `tag_sync_test.dart` | 19 | Tags (#463): `TagRepository` (name reuse/validation/clash, reorder, assignment, delete strip, folder rename keeps tags); push (tag created and assigned in one batch, remote vs client ids, heal of an unsynced tag, deleted tag dropped, update flags, duplicate folded in); pull (tags first + id translation, last-write-wins, remote delete strip, adopting a pending tag, server without tags) |
+| `migration_v13_test.dart` | 2 | v12 → v13 upgrade on a file DB: adds `tags` and `tag_ids`, keeps rows, tolerates a dev build that already has them |
 
 ---
 

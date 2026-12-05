@@ -28,8 +28,11 @@ class TeamFolderRepository {
   Future<int> insert(TeamFoldersCompanion entry) =>
       _db.into(_db.teamFolders).insert(entry);
 
-  Future<bool> update(TeamFoldersCompanion entry) =>
-      _db.update(_db.teamFolders).replace(entry);
+  /// Writes only the fields present in [entry]. (`replace()` would reset
+  /// absent columns such as `sortOrder` and `tagIds` to their defaults.)
+  Future<int> update(TeamFoldersCompanion entry) =>
+      (_db.update(_db.teamFolders)..where((f) => f.id.equals(entry.id.value)))
+          .write(entry);
 
   Future<int> delete(int id) =>
       (_db.delete(_db.teamFolders)..where((f) => f.id.equals(id))).go();

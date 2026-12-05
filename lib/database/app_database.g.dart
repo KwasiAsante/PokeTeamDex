@@ -54,6 +54,16 @@ class $TeamFoldersTable extends TeamFolders
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<int>, String> tagIds =
+      GeneratedColumn<String>(
+        'tag_ids',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<int>>($TeamFoldersTable.$convertertagIds);
   static const VerificationMeta _isDeletedMeta = const VerificationMeta(
     'isDeleted',
   );
@@ -111,6 +121,7 @@ class $TeamFoldersTable extends TeamFolders
     name,
     remoteId,
     sortOrder,
+    tagIds,
     isDeleted,
     syncStatus,
     createdAt,
@@ -200,6 +211,12 @@ class $TeamFoldersTable extends TeamFolders
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      tagIds: $TeamFoldersTable.$convertertagIds.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}tag_ids'],
+        )!,
+      ),
       isDeleted: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_deleted'],
@@ -223,6 +240,9 @@ class $TeamFoldersTable extends TeamFolders
   $TeamFoldersTable createAlias(String alias) {
     return $TeamFoldersTable(attachedDatabase, alias);
   }
+
+  static TypeConverter<List<int>, String> $convertertagIds =
+      const IntListConverter();
 }
 
 class TeamFolder extends DataClass implements Insertable<TeamFolder> {
@@ -230,6 +250,9 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
   final String name;
   final String? remoteId;
   final int sortOrder;
+
+  /// Local tag ids (#433), JSON list. Translated to/from remote ids by sync.
+  final List<int> tagIds;
   final bool isDeleted;
   final String syncStatus;
   final DateTime createdAt;
@@ -239,6 +262,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
     required this.name,
     this.remoteId,
     required this.sortOrder,
+    required this.tagIds,
     required this.isDeleted,
     required this.syncStatus,
     required this.createdAt,
@@ -253,6 +277,11 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
       map['remote_id'] = Variable<String>(remoteId);
     }
     map['sort_order'] = Variable<int>(sortOrder);
+    {
+      map['tag_ids'] = Variable<String>(
+        $TeamFoldersTable.$convertertagIds.toSql(tagIds),
+      );
+    }
     map['is_deleted'] = Variable<bool>(isDeleted);
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -268,6 +297,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
           ? const Value.absent()
           : Value(remoteId),
       sortOrder: Value(sortOrder),
+      tagIds: Value(tagIds),
       isDeleted: Value(isDeleted),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
@@ -285,6 +315,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
       name: serializer.fromJson<String>(json['name']),
       remoteId: serializer.fromJson<String?>(json['remoteId']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      tagIds: serializer.fromJson<List<int>>(json['tagIds']),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -299,6 +330,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
       'name': serializer.toJson<String>(name),
       'remoteId': serializer.toJson<String?>(remoteId),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'tagIds': serializer.toJson<List<int>>(tagIds),
       'isDeleted': serializer.toJson<bool>(isDeleted),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -311,6 +343,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
     String? name,
     Value<String?> remoteId = const Value.absent(),
     int? sortOrder,
+    List<int>? tagIds,
     bool? isDeleted,
     String? syncStatus,
     DateTime? createdAt,
@@ -320,6 +353,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
     name: name ?? this.name,
     remoteId: remoteId.present ? remoteId.value : this.remoteId,
     sortOrder: sortOrder ?? this.sortOrder,
+    tagIds: tagIds ?? this.tagIds,
     isDeleted: isDeleted ?? this.isDeleted,
     syncStatus: syncStatus ?? this.syncStatus,
     createdAt: createdAt ?? this.createdAt,
@@ -331,6 +365,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
       name: data.name.present ? data.name.value : this.name,
       remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      tagIds: data.tagIds.present ? data.tagIds.value : this.tagIds,
       isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
@@ -347,6 +382,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
           ..write('name: $name, ')
           ..write('remoteId: $remoteId, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('tagIds: $tagIds, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -361,6 +397,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
     name,
     remoteId,
     sortOrder,
+    tagIds,
     isDeleted,
     syncStatus,
     createdAt,
@@ -374,6 +411,7 @@ class TeamFolder extends DataClass implements Insertable<TeamFolder> {
           other.name == this.name &&
           other.remoteId == this.remoteId &&
           other.sortOrder == this.sortOrder &&
+          other.tagIds == this.tagIds &&
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
@@ -385,6 +423,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
   final Value<String> name;
   final Value<String?> remoteId;
   final Value<int> sortOrder;
+  final Value<List<int>> tagIds;
   final Value<bool> isDeleted;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
@@ -394,6 +433,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
     this.name = const Value.absent(),
     this.remoteId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.tagIds = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -404,6 +444,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
     required String name,
     this.remoteId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.tagIds = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -414,6 +455,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
     Expression<String>? name,
     Expression<String>? remoteId,
     Expression<int>? sortOrder,
+    Expression<String>? tagIds,
     Expression<bool>? isDeleted,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
@@ -424,6 +466,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
       if (name != null) 'name': name,
       if (remoteId != null) 'remote_id': remoteId,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (tagIds != null) 'tag_ids': tagIds,
       if (isDeleted != null) 'is_deleted': isDeleted,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
@@ -436,6 +479,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
     Value<String>? name,
     Value<String?>? remoteId,
     Value<int>? sortOrder,
+    Value<List<int>>? tagIds,
     Value<bool>? isDeleted,
     Value<String>? syncStatus,
     Value<DateTime>? createdAt,
@@ -446,6 +490,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
       name: name ?? this.name,
       remoteId: remoteId ?? this.remoteId,
       sortOrder: sortOrder ?? this.sortOrder,
+      tagIds: tagIds ?? this.tagIds,
       isDeleted: isDeleted ?? this.isDeleted,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
@@ -467,6 +512,11 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
     }
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (tagIds.present) {
+      map['tag_ids'] = Variable<String>(
+        $TeamFoldersTable.$convertertagIds.toSql(tagIds.value),
+      );
     }
     if (isDeleted.present) {
       map['is_deleted'] = Variable<bool>(isDeleted.value);
@@ -490,6 +540,7 @@ class TeamFoldersCompanion extends UpdateCompanion<TeamFolder> {
           ..write('name: $name, ')
           ..write('remoteId: $remoteId, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('tagIds: $tagIds, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -587,6 +638,16 @@ class $TeamsTable extends Teams with TableInfo<$TeamsTable, Team> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<int>, String> tagIds =
+      GeneratedColumn<String>(
+        'tag_ids',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<int>>($TeamsTable.$convertertagIds);
   static const VerificationMeta _isDeletedMeta = const VerificationMeta(
     'isDeleted',
   );
@@ -647,6 +708,7 @@ class $TeamsTable extends Teams with TableInfo<$TeamsTable, Team> {
     formatLabel,
     isBox,
     sortOrder,
+    tagIds,
     isDeleted,
     syncStatus,
     createdAt,
@@ -769,6 +831,12 @@ class $TeamsTable extends Teams with TableInfo<$TeamsTable, Team> {
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      tagIds: $TeamsTable.$convertertagIds.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}tag_ids'],
+        )!,
+      ),
       isDeleted: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_deleted'],
@@ -792,6 +860,9 @@ class $TeamsTable extends Teams with TableInfo<$TeamsTable, Team> {
   $TeamsTable createAlias(String alias) {
     return $TeamsTable(attachedDatabase, alias);
   }
+
+  static TypeConverter<List<int>, String> $convertertagIds =
+      const IntListConverter();
 }
 
 class Team extends DataClass implements Insertable<Team> {
@@ -802,6 +873,9 @@ class Team extends DataClass implements Insertable<Team> {
   final String? formatLabel;
   final bool isBox;
   final int sortOrder;
+
+  /// Local tag ids (#433), JSON list. Translated to/from remote ids by sync.
+  final List<int> tagIds;
   final bool isDeleted;
   final String syncStatus;
   final DateTime createdAt;
@@ -814,6 +888,7 @@ class Team extends DataClass implements Insertable<Team> {
     this.formatLabel,
     required this.isBox,
     required this.sortOrder,
+    required this.tagIds,
     required this.isDeleted,
     required this.syncStatus,
     required this.createdAt,
@@ -835,6 +910,11 @@ class Team extends DataClass implements Insertable<Team> {
     }
     map['is_box'] = Variable<bool>(isBox);
     map['sort_order'] = Variable<int>(sortOrder);
+    {
+      map['tag_ids'] = Variable<String>(
+        $TeamsTable.$convertertagIds.toSql(tagIds),
+      );
+    }
     map['is_deleted'] = Variable<bool>(isDeleted);
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -857,6 +937,7 @@ class Team extends DataClass implements Insertable<Team> {
           : Value(formatLabel),
       isBox: Value(isBox),
       sortOrder: Value(sortOrder),
+      tagIds: Value(tagIds),
       isDeleted: Value(isDeleted),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
@@ -877,6 +958,7 @@ class Team extends DataClass implements Insertable<Team> {
       formatLabel: serializer.fromJson<String?>(json['formatLabel']),
       isBox: serializer.fromJson<bool>(json['isBox']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      tagIds: serializer.fromJson<List<int>>(json['tagIds']),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -894,6 +976,7 @@ class Team extends DataClass implements Insertable<Team> {
       'formatLabel': serializer.toJson<String?>(formatLabel),
       'isBox': serializer.toJson<bool>(isBox),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'tagIds': serializer.toJson<List<int>>(tagIds),
       'isDeleted': serializer.toJson<bool>(isDeleted),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -909,6 +992,7 @@ class Team extends DataClass implements Insertable<Team> {
     Value<String?> formatLabel = const Value.absent(),
     bool? isBox,
     int? sortOrder,
+    List<int>? tagIds,
     bool? isDeleted,
     String? syncStatus,
     DateTime? createdAt,
@@ -921,6 +1005,7 @@ class Team extends DataClass implements Insertable<Team> {
     formatLabel: formatLabel.present ? formatLabel.value : this.formatLabel,
     isBox: isBox ?? this.isBox,
     sortOrder: sortOrder ?? this.sortOrder,
+    tagIds: tagIds ?? this.tagIds,
     isDeleted: isDeleted ?? this.isDeleted,
     syncStatus: syncStatus ?? this.syncStatus,
     createdAt: createdAt ?? this.createdAt,
@@ -937,6 +1022,7 @@ class Team extends DataClass implements Insertable<Team> {
           : this.formatLabel,
       isBox: data.isBox.present ? data.isBox.value : this.isBox,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      tagIds: data.tagIds.present ? data.tagIds.value : this.tagIds,
       isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
@@ -956,6 +1042,7 @@ class Team extends DataClass implements Insertable<Team> {
           ..write('formatLabel: $formatLabel, ')
           ..write('isBox: $isBox, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('tagIds: $tagIds, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -973,6 +1060,7 @@ class Team extends DataClass implements Insertable<Team> {
     formatLabel,
     isBox,
     sortOrder,
+    tagIds,
     isDeleted,
     syncStatus,
     createdAt,
@@ -989,6 +1077,7 @@ class Team extends DataClass implements Insertable<Team> {
           other.formatLabel == this.formatLabel &&
           other.isBox == this.isBox &&
           other.sortOrder == this.sortOrder &&
+          other.tagIds == this.tagIds &&
           other.isDeleted == this.isDeleted &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
@@ -1003,6 +1092,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
   final Value<String?> formatLabel;
   final Value<bool> isBox;
   final Value<int> sortOrder;
+  final Value<List<int>> tagIds;
   final Value<bool> isDeleted;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
@@ -1015,6 +1105,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
     this.formatLabel = const Value.absent(),
     this.isBox = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.tagIds = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1028,6 +1119,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
     this.formatLabel = const Value.absent(),
     this.isBox = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.tagIds = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1041,6 +1133,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
     Expression<String>? formatLabel,
     Expression<bool>? isBox,
     Expression<int>? sortOrder,
+    Expression<String>? tagIds,
     Expression<bool>? isDeleted,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
@@ -1054,6 +1147,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
       if (formatLabel != null) 'format_label': formatLabel,
       if (isBox != null) 'is_box': isBox,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (tagIds != null) 'tag_ids': tagIds,
       if (isDeleted != null) 'is_deleted': isDeleted,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
@@ -1069,6 +1163,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
     Value<String?>? formatLabel,
     Value<bool>? isBox,
     Value<int>? sortOrder,
+    Value<List<int>>? tagIds,
     Value<bool>? isDeleted,
     Value<String>? syncStatus,
     Value<DateTime>? createdAt,
@@ -1082,6 +1177,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
       formatLabel: formatLabel ?? this.formatLabel,
       isBox: isBox ?? this.isBox,
       sortOrder: sortOrder ?? this.sortOrder,
+      tagIds: tagIds ?? this.tagIds,
       isDeleted: isDeleted ?? this.isDeleted,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
@@ -1113,6 +1209,11 @@ class TeamsCompanion extends UpdateCompanion<Team> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (tagIds.present) {
+      map['tag_ids'] = Variable<String>(
+        $TeamsTable.$convertertagIds.toSql(tagIds.value),
+      );
+    }
     if (isDeleted.present) {
       map['is_deleted'] = Variable<bool>(isDeleted.value);
     }
@@ -1138,6 +1239,7 @@ class TeamsCompanion extends UpdateCompanion<Team> {
           ..write('formatLabel: $formatLabel, ')
           ..write('isBox: $isBox, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('tagIds: $tagIds, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -5132,6 +5234,444 @@ class PokemonInstancesCompanion extends UpdateCompanion<PokemonInstance> {
   }
 }
 
+class $TagsTable extends Tags with TableInfo<$TagsTable, Tag> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TagsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _remoteIdMeta = const VerificationMeta(
+    'remoteId',
+  );
+  @override
+  late final GeneratedColumn<String> remoteId = GeneratedColumn<String>(
+    'remote_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<int> color = GeneratedColumn<int>(
+    'color',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    remoteId,
+    color,
+    sortOrder,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tags';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Tag> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('remote_id')) {
+      context.handle(
+        _remoteIdMeta,
+        remoteId.isAcceptableOrUnknown(data['remote_id']!, _remoteIdMeta),
+      );
+    }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Tag map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Tag(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      remoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}remote_id'],
+      ),
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $TagsTable createAlias(String alias) {
+    return $TagsTable(attachedDatabase, alias);
+  }
+}
+
+class Tag extends DataClass implements Insertable<Tag> {
+  final int id;
+  final String name;
+  final String? remoteId;
+  final int? color;
+  final int sortOrder;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const Tag({
+    required this.id,
+    required this.name,
+    this.remoteId,
+    this.color,
+    required this.sortOrder,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || remoteId != null) {
+      map['remote_id'] = Variable<String>(remoteId);
+    }
+    if (!nullToAbsent || color != null) {
+      map['color'] = Variable<int>(color);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  TagsCompanion toCompanion(bool nullToAbsent) {
+    return TagsCompanion(
+      id: Value(id),
+      name: Value(name),
+      remoteId: remoteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteId),
+      color: color == null && nullToAbsent
+          ? const Value.absent()
+          : Value(color),
+      sortOrder: Value(sortOrder),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory Tag.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Tag(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      remoteId: serializer.fromJson<String?>(json['remoteId']),
+      color: serializer.fromJson<int?>(json['color']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'remoteId': serializer.toJson<String?>(remoteId),
+      'color': serializer.toJson<int?>(color),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  Tag copyWith({
+    int? id,
+    String? name,
+    Value<String?> remoteId = const Value.absent(),
+    Value<int?> color = const Value.absent(),
+    int? sortOrder,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => Tag(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    remoteId: remoteId.present ? remoteId.value : this.remoteId,
+    color: color.present ? color.value : this.color,
+    sortOrder: sortOrder ?? this.sortOrder,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  Tag copyWithCompanion(TagsCompanion data) {
+    return Tag(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
+      color: data.color.present ? data.color.value : this.color,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Tag(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('remoteId: $remoteId, ')
+          ..write('color: $color, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, remoteId, color, sortOrder, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Tag &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.remoteId == this.remoteId &&
+          other.color == this.color &&
+          other.sortOrder == this.sortOrder &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class TagsCompanion extends UpdateCompanion<Tag> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String?> remoteId;
+  final Value<int?> color;
+  final Value<int> sortOrder;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const TagsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.remoteId = const Value.absent(),
+    this.color = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  TagsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    this.remoteId = const Value.absent(),
+    this.color = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : name = Value(name);
+  static Insertable<Tag> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? remoteId,
+    Expression<int>? color,
+    Expression<int>? sortOrder,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (remoteId != null) 'remote_id': remoteId,
+      if (color != null) 'color': color,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  TagsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String?>? remoteId,
+    Value<int?>? color,
+    Value<int>? sortOrder,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return TagsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      remoteId: remoteId ?? this.remoteId,
+      color: color ?? this.color,
+      sortOrder: sortOrder ?? this.sortOrder,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (remoteId.present) {
+      map['remote_id'] = Variable<String>(remoteId.value);
+    }
+    if (color.present) {
+      map['color'] = Variable<int>(color.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TagsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('remoteId: $remoteId, ')
+          ..write('color: $color, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5145,6 +5685,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PokemonInstancesTable pokemonInstances = $PokemonInstancesTable(
     this,
   );
+  late final $TagsTable tags = $TagsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5158,6 +5699,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     appConfigs,
     favorites,
     pokemonInstances,
+    tags,
   ];
 }
 
@@ -5167,6 +5709,7 @@ typedef $$TeamFoldersTableCreateCompanionBuilder =
       required String name,
       Value<String?> remoteId,
       Value<int> sortOrder,
+      Value<List<int>> tagIds,
       Value<bool> isDeleted,
       Value<String> syncStatus,
       Value<DateTime> createdAt,
@@ -5178,6 +5721,7 @@ typedef $$TeamFoldersTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String?> remoteId,
       Value<int> sortOrder,
+      Value<List<int>> tagIds,
       Value<bool> isDeleted,
       Value<String> syncStatus,
       Value<DateTime> createdAt,
@@ -5236,6 +5780,12 @@ class $$TeamFoldersTableFilterComposer
     column: $table.sortOrder,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<List<int>, List<int>, String> get tagIds =>
+      $composableBuilder(
+        column: $table.tagIds,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<bool> get isDeleted => $composableBuilder(
     column: $table.isDeleted,
@@ -5312,6 +5862,11 @@ class $$TeamFoldersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get tagIds => $composableBuilder(
+    column: $table.tagIds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isDeleted => $composableBuilder(
     column: $table.isDeleted,
     builder: (column) => ColumnOrderings(column),
@@ -5353,6 +5908,9 @@ class $$TeamFoldersTableAnnotationComposer
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<int>, String> get tagIds =>
+      $composableBuilder(column: $table.tagIds, builder: (column) => column);
 
   GeneratedColumn<bool> get isDeleted =>
       $composableBuilder(column: $table.isDeleted, builder: (column) => column);
@@ -5426,6 +5984,7 @@ class $$TeamFoldersTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String?> remoteId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<List<int>> tagIds = const Value.absent(),
                 Value<bool> isDeleted = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5435,6 +5994,7 @@ class $$TeamFoldersTableTableManager
                 name: name,
                 remoteId: remoteId,
                 sortOrder: sortOrder,
+                tagIds: tagIds,
                 isDeleted: isDeleted,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
@@ -5446,6 +6006,7 @@ class $$TeamFoldersTableTableManager
                 required String name,
                 Value<String?> remoteId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<List<int>> tagIds = const Value.absent(),
                 Value<bool> isDeleted = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5455,6 +6016,7 @@ class $$TeamFoldersTableTableManager
                 name: name,
                 remoteId: remoteId,
                 sortOrder: sortOrder,
+                tagIds: tagIds,
                 isDeleted: isDeleted,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
@@ -5522,6 +6084,7 @@ typedef $$TeamsTableCreateCompanionBuilder =
       Value<String?> formatLabel,
       Value<bool> isBox,
       Value<int> sortOrder,
+      Value<List<int>> tagIds,
       Value<bool> isDeleted,
       Value<String> syncStatus,
       Value<DateTime> createdAt,
@@ -5536,6 +6099,7 @@ typedef $$TeamsTableUpdateCompanionBuilder =
       Value<String?> formatLabel,
       Value<bool> isBox,
       Value<int> sortOrder,
+      Value<List<int>> tagIds,
       Value<bool> isDeleted,
       Value<String> syncStatus,
       Value<DateTime> createdAt,
@@ -5619,6 +6183,12 @@ class $$TeamsTableFilterComposer extends Composer<_$AppDatabase, $TeamsTable> {
     column: $table.sortOrder,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<List<int>, List<int>, String> get tagIds =>
+      $composableBuilder(
+        column: $table.tagIds,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<bool> get isDeleted => $composableBuilder(
     column: $table.isDeleted,
@@ -5728,6 +6298,11 @@ class $$TeamsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get tagIds => $composableBuilder(
+    column: $table.tagIds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isDeleted => $composableBuilder(
     column: $table.isDeleted,
     builder: (column) => ColumnOrderings(column),
@@ -5800,6 +6375,9 @@ class $$TeamsTableAnnotationComposer
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<int>, String> get tagIds =>
+      $composableBuilder(column: $table.tagIds, builder: (column) => column);
 
   GeneratedColumn<bool> get isDeleted =>
       $composableBuilder(column: $table.isDeleted, builder: (column) => column);
@@ -5899,6 +6477,7 @@ class $$TeamsTableTableManager
                 Value<String?> formatLabel = const Value.absent(),
                 Value<bool> isBox = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<List<int>> tagIds = const Value.absent(),
                 Value<bool> isDeleted = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5911,6 +6490,7 @@ class $$TeamsTableTableManager
                 formatLabel: formatLabel,
                 isBox: isBox,
                 sortOrder: sortOrder,
+                tagIds: tagIds,
                 isDeleted: isDeleted,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
@@ -5925,6 +6505,7 @@ class $$TeamsTableTableManager
                 Value<String?> formatLabel = const Value.absent(),
                 Value<bool> isBox = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<List<int>> tagIds = const Value.absent(),
                 Value<bool> isDeleted = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5937,6 +6518,7 @@ class $$TeamsTableTableManager
                 formatLabel: formatLabel,
                 isBox: isBox,
                 sortOrder: sortOrder,
+                tagIds: tagIds,
                 isDeleted: isDeleted,
                 syncStatus: syncStatus,
                 createdAt: createdAt,
@@ -8078,6 +8660,235 @@ typedef $$PokemonInstancesTableProcessedTableManager =
       PokemonInstance,
       PrefetchHooks Function()
     >;
+typedef $$TagsTableCreateCompanionBuilder =
+    TagsCompanion Function({
+      Value<int> id,
+      required String name,
+      Value<String?> remoteId,
+      Value<int?> color,
+      Value<int> sortOrder,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+typedef $$TagsTableUpdateCompanionBuilder =
+    TagsCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<String?> remoteId,
+      Value<int?> color,
+      Value<int> sortOrder,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+class $$TagsTableFilterComposer extends Composer<_$AppDatabase, $TagsTable> {
+  $$TagsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get remoteId => $composableBuilder(
+    column: $table.remoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TagsTableOrderingComposer extends Composer<_$AppDatabase, $TagsTable> {
+  $$TagsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get remoteId => $composableBuilder(
+    column: $table.remoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TagsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TagsTable> {
+  $$TagsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteId =>
+      $composableBuilder(column: $table.remoteId, builder: (column) => column);
+
+  GeneratedColumn<int> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$TagsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TagsTable,
+          Tag,
+          $$TagsTableFilterComposer,
+          $$TagsTableOrderingComposer,
+          $$TagsTableAnnotationComposer,
+          $$TagsTableCreateCompanionBuilder,
+          $$TagsTableUpdateCompanionBuilder,
+          (Tag, BaseReferences<_$AppDatabase, $TagsTable, Tag>),
+          Tag,
+          PrefetchHooks Function()
+        > {
+  $$TagsTableTableManager(_$AppDatabase db, $TagsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TagsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TagsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TagsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> remoteId = const Value.absent(),
+                Value<int?> color = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => TagsCompanion(
+                id: id,
+                name: name,
+                remoteId: remoteId,
+                color: color,
+                sortOrder: sortOrder,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                Value<String?> remoteId = const Value.absent(),
+                Value<int?> color = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => TagsCompanion.insert(
+                id: id,
+                name: name,
+                remoteId: remoteId,
+                color: color,
+                sortOrder: sortOrder,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TagsTable, Tag>(table),
+                  BaseReferences<_$AppDatabase, $TagsTable, Tag>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TagsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TagsTable,
+      Tag,
+      $$TagsTableFilterComposer,
+      $$TagsTableOrderingComposer,
+      $$TagsTableAnnotationComposer,
+      $$TagsTableCreateCompanionBuilder,
+      $$TagsTableUpdateCompanionBuilder,
+      (Tag, BaseReferences<_$AppDatabase, $TagsTable, Tag>),
+      Tag,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8097,4 +8908,5 @@ class $AppDatabaseManager {
       $$FavoritesTableTableManager(_db, _db.favorites);
   $$PokemonInstancesTableTableManager get pokemonInstances =>
       $$PokemonInstancesTableTableManager(_db, _db.pokemonInstances);
+  $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);
 }

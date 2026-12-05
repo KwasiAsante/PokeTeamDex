@@ -8,9 +8,9 @@ Local persistence layer built on [Drift](https://drift.simonbinder.eu/) — a ty
 
 | File | Purpose |
 |------|---------|
-| `app_database.dart` | `AppDatabase` class — registers all tables, defines v1–v12 migrations |
+| `app_database.dart` | `AppDatabase` class — registers all tables, defines v1–v13 migrations |
 | `database_providers.dart` | Riverpod providers: `appDatabaseProvider`, repository providers |
-| `tables/` | One Dart file per Drift table definition |
+| `tables/` | One Dart file per Drift table definition; `int_list_converter.dart` stores `List<int>` columns (`tagIds`) as JSON text |
 | `repositories/` | Data access objects — typed query + mutation methods |
 
 ---
@@ -21,9 +21,10 @@ Local persistence layer built on [Drift](https://drift.simonbinder.eu/) — a ty
 
 | Table | Key columns | Notes |
 |-------|-------------|-------|
-| `Teams` | id, folderId, name, remoteId, formatLabel, sortOrder | Soft-deleted via `isDeleted` |
+| `Teams` | id, folderId, name, remoteId, formatLabel, sortOrder, tagIds | Soft-deleted via `isDeleted`. `tagIds` = local tag ids (JSON list) |
 | `TeamSlots` | id, teamId, slot (1–6), pokemonId, 40+ config cols | All EV/IV/moves/ribbons/gimmicks |
-| `TeamFolders` | id, name, remoteId | Organizes teams |
+| `TeamFolders` | id, name, remoteId, sortOrder, tagIds | Organizes teams. `tagIds` = local tag ids (JSON list) |
+| `Tags` | id, name, remoteId, color (ARGB, nullable), sortOrder | Labels for teams and folders (#433). Name unique ignoring case (enforced by `TagRepository`) |
 | `PokemonInstances` | id, pokemonId, parentInstanceId (self-ref) | Cross-team Pokémon identity |
 
 ### Sync infrastructure
@@ -59,6 +60,7 @@ v9  PokemonInstances table + instance_id FK on TeamSlots
 v10 gigantamax_enabled column on TeamSlots
 v11 is_box boolean on Teams
 v12 tera_type on TeamSlots
+v13 Tags table + tag_ids on Teams and TeamFolders (#463)
 ```
 
 ---
@@ -73,6 +75,8 @@ Each repository wraps typed Drift queries:
 | `TeamSlotRepository` | `watchForTeam()`, `upsert()`, `softDelete()` |
 | `PokemonInstanceRepository` | `getChain()`, `getDirectChildren()`, CRUD |
 | `SyncQueueRepository` | `enqueue()`, `fetchPending()`, `incrementAttempts()`, `delete()` |
+| `TeamFolderRepository` | `watchAll()`, `getByRemoteId()`, `insert()`, `update()` (writes only the fields given), `delete()` |
+| `TagRepository` | `watchAll()`, `findByName()`, `create()` (reuses a name ignoring case), `rename()` (false on a clash), `setColor()`, `reorder()`, `delete()` (strips the tag from every team and folder), `setTeamTags()`, `setFolderTags()`. Queues its own sync ops |
 
 ---
 

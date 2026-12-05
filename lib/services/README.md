@@ -181,10 +181,11 @@ Bidirectional sync engine.
 
 1. Fetch all `PendingSyncOps` from Drift
 2. Discard ops with `attempts >= 5` (permanent failure)
-3. Heal orphaned ops (enqueue missing parent creates)
+3. Heal orphaned ops (enqueue missing parent creates; a create for any tag with no `remoteId` and no create op)
 4. Build op payload dicts; resolve `client_local_id` references within batch
+   - Tags (#463): `tag:create/update/delete` → `tag_create/update/delete` (the server runs them before team/folder ops). Team/folder creates always send the row's tags; updates send them with `update_tag_ids` only when the payload has `tag_ids`. Local tag ids become `tag_ids` (synced) or `tag_client_local_ids` (created in this batch); deleted tags are dropped; an unsynced tag outside the batch makes the op wait
 5. `POST /sync/push`
-6. On success: update `remoteId` fields in Drift, delete ops from queue
+6. On success: update `remoteId` fields in Drift, delete ops from queue. If the server maps a tag create onto a tag already pulled under another local id, the duplicate is folded into it
 7. On network error: `attempts++`, retry next run
 8. On malformed op (`StateError`): discard silently
 
@@ -192,8 +193,8 @@ Bidirectional sync engine.
 
 1. Read `last_pull_at` from `Meta` table
 2. `GET /sync/pull?since=last_pull_at`
-3. Merge folders → teams → instances → slots (last-write-wins on `updated_at`)
-4. Remote `is_deleted: true` → hard-delete locally (cascade where needed)
+3. Merge tags → folders → teams → instances → slots (last-write-wins on `updated_at`). Tags go first so folder/team `tag_ids` (remote) map to local ids; unknown ids are dropped, and a response without `tag_ids` leaves local tags alone. A new remote tag with the name of a local tag still waiting for its create adopts that local tag
+4. Remote `is_deleted: true` → hard-delete locally (cascade where needed; a deleted tag is stripped from every team and folder)
 5. Write new `last_pull_at` to `Meta`
 
 ---

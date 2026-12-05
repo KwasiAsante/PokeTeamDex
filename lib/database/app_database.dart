@@ -3,9 +3,11 @@ import 'package:poke_team_dex/database/connection_native.dart'
     if (dart.library.html) 'package:poke_team_dex/database/connection_web.dart';
 import 'package:poke_team_dex/database/tables/app_config_table.dart';
 import 'package:poke_team_dex/database/tables/favorites_table.dart';
+import 'package:poke_team_dex/database/tables/int_list_converter.dart';
 import 'package:poke_team_dex/database/tables/pokemon_instances_table.dart';
 import 'package:poke_team_dex/database/tables/meta_table.dart';
 import 'package:poke_team_dex/database/tables/pending_sync_ops_table.dart';
+import 'package:poke_team_dex/database/tables/tags_table.dart';
 import 'package:poke_team_dex/database/tables/team_folders_table.dart';
 import 'package:poke_team_dex/database/tables/team_slots_table.dart';
 import 'package:poke_team_dex/database/tables/teams_table.dart';
@@ -13,14 +15,14 @@ import 'package:poke_team_dex/database/tables/teams_table.dart';
 part 'app_database.g.dart';
 
 @DriftDatabase(
-  tables: [TeamFolders, Teams, TeamSlots, PendingSyncOps, Meta, AppConfigs, Favorites, PokemonInstances],
+  tables: [TeamFolders, Teams, TeamSlots, PendingSyncOps, Meta, AppConfigs, Favorites, PokemonInstances, Tags],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
       : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -116,6 +118,18 @@ class AppDatabase extends _$AppDatabase {
           if (from < 12) {
             try {
               await m.addColumn(teamSlots, teamSlots.teraType);
+            } catch (_) {}
+          }
+          if (from < 13) {
+            // Tags (#463).
+            try {
+              await m.createTable(tags);
+            } catch (_) {}
+            try {
+              await m.addColumn(teams, teams.tagIds);
+            } catch (_) {}
+            try {
+              await m.addColumn(teamFolders, teamFolders.tagIds);
             } catch (_) {}
           }
         },

@@ -11,6 +11,7 @@ import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/database/repositories/meta_repository.dart';
 import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_folder_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
@@ -64,6 +65,7 @@ void _workmanagerCallback() {
       final teamRepo    = TeamRepository(db);
       final slotRepo        = TeamSlotRepository(db, syncQueue);
       final instanceRepo    = PokemonInstanceRepository(db, syncQueue);
+      final tagRepo         = TagRepository(db, syncQueue);
 
       final apiBaseUrl = await configRepo.getApiBaseUrl();
       final prefs      = await SharedPreferences.getInstance();
@@ -96,6 +98,7 @@ void _workmanagerCallback() {
         teamRepo:     teamRepo,
         slotRepo:     slotRepo,
         instanceRepo: instanceRepo,
+        tagRepo:      tagRepo,
         metaRepo:     metaRepo,
         api:          api,
         db:           db,

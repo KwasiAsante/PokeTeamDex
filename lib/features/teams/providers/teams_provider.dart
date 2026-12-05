@@ -214,6 +214,7 @@ Future<void> duplicateTeam(WidgetRef ref, int teamId) async {
       name: Value('${original.name} (Copy)'),
       folderId: Value(original.folderId),
       formatLabel: Value(original.formatLabel),
+      tagIds: Value(original.tagIds), // team:create reads tags from the row
       createdAt: Value(now),
       updatedAt: Value(now),
     ),

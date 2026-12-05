@@ -59,6 +59,7 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     teamRepo: ref.read(teamRepositoryProvider),
     slotRepo: ref.read(teamSlotRepositoryProvider),
     instanceRepo: ref.read(pokemonInstanceRepositoryProvider),
+    tagRepo: ref.read(tagRepositoryProvider),
     metaRepo: ref.read(metaRepositoryProvider),
     api: ref.read(teamSyncApiProvider),
     db: ref.read(appDatabaseProvider),
