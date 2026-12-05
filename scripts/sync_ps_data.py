@@ -16,7 +16,7 @@ pubspec.yaml asset directory) and the backend (via PS_DATA_DIR env var) read
 from this single location — no copy step needed.
 
 Usage:
-    pip install requests json5
+    pip install -r scripts/requirements.txt
     python scripts/sync_ps_data.py
 
 Run whenever you want to pick up PS data changes.
@@ -34,12 +34,12 @@ from datetime import datetime, timezone
 try:
     import requests
 except ImportError:
-    sys.exit("Install dependencies first:  pip install requests json5")
+    sys.exit("Install dependencies first:  pip install -r scripts/requirements.txt")
 
 try:
     import json5
 except ImportError:
-    sys.exit("Install dependencies first:  pip install requests json5")
+    sys.exit("Install dependencies first:  pip install -r scripts/requirements.txt")
 
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
 logger = logging.getLogger(__name__)

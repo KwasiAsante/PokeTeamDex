@@ -112,6 +112,7 @@ Follow conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`
   - `pr-check.yml` — runs `flutter analyze` and `flutter test` on every PR to `main`
   - `deploy-web.yml` — deploys web to Firebase Hosting on push to `main` or tag
   - `deploy-sprites.yml` — tests and builds the sprite service image on push touching `sprites/**`
+  - `scripts-check.yml` — runs `scripts/tests/` (pytest) on PRs and pushes to `main` touching `scripts/**`
   - `release.yml` — builds APK, Windows MSI/EXE, Docker image, and notifies backend on tag
 - **Web hosting**: Firebase Hosting → `https://poketeamdex.web.app`
 - **Backend hosting**: Self-hosted server via Docker Compose, `https://poketeamdex.duckdns.org`

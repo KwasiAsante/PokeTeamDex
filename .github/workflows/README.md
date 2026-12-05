@@ -16,6 +16,14 @@ Runs `flutter pub get`, `flutter analyze` and `flutter test` on the pinned Flutt
 
 ---
 
+## scripts-check.yml — Scripts tests
+
+**Trigger:** pull request targeting `main` or push to `main`, when any file under `scripts/` (or this workflow) changes; also manually dispatchable via `workflow_dispatch`
+
+Installs `scripts/requirements.txt` and runs `pytest` in `scripts/` (`scripts/tests/`, e.g. the `sync_ps_data.py` transforms). See `scripts/README.md`.
+
+---
+
 ## deploy-web.yml — Web deploy
 
 **Trigger:** push to `main` or any `v*.*.*` tag
