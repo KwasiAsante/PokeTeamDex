@@ -803,12 +803,8 @@ class _FilledSlotCard extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return resolvedAsync.when(
-      loading: () => Card(
-        child: SizedBox(
-          height: 120,
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        ),
-      ),
+      // Static placeholder, not a spinner per slot card (#504).
+      loading: () => const Card(child: SizedBox(height: 120)),
       error: (e, _) =>
           Card(child: Center(child: Text('Error', style: textTheme.bodySmall))),
       data: (resolved) {
