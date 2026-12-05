@@ -57,7 +57,8 @@ The core team builder feature — the most complex module.
 
 | Screen | Description |
 | ------ | ----------- |
-| `TeamsScreen` | Folder hierarchy; create/rename/delete teams and folders; drag-reorder; drag-to-folder; search bar + Sort / Folder / Format / Kind chips (#460) — drag reordering only in the default view (folder order, no search or filter); folder overflow menu's "Save All Teams" saves every team/box in the folder sequentially with a live progress dialog, re-triggering each team's PS export |
+| `TeamsScreen` | Folder hierarchy; create/rename/delete teams and folders; drag-reorder; drag-to-folder; search bar + Sort / Folder / Format / Tags / Kind chips (#460, #464) — drag reordering only in the default view (folder order, no search or filter); tag chips (max 3 + "+N") on team tiles and folder headers, "Tags…" in team and folder menus opens `AssignTagsSheet`, AppBar "Manage tags" button opens `/teams/tags` (#464); folder overflow menu's "Save All Teams" saves every team/box in the folder sequentially with a live progress dialog, re-triggering each team's PS export |
+| `ManageTagsScreen` | `/teams/tags` (#464): create, rename (refuses a name another tag has), recolour from `kTagPalette`, drag-reorder and delete tags; each row shows how many teams and folders use it, and the delete confirmation names that count |
 | `TeamDetailScreen` | 6-slot list with filled/empty slot cards; Showdown export; format picker; rename; "Save All" re-triggers the PS export instead of leaving the exported `.txt` stale |
 | `SlotPickerScreen` | Browse Pokédex to assign a Pokémon to a slot (format auto-filters to eligible Pokémon) |
 | `SlotConfigScreen` | Full slot configuration — all per-Pokémon fields |
@@ -89,13 +90,14 @@ The core team builder feature — the most complex module.
 
 - `ps_form_resolver.dart` — heuristics for resolving a PS form name from PokéAPI variety name; exceptions-first lookup
 - `ps_import_parser.dart` — pure text parser (`parsePsTeam`) for pasted Showdown exports; no API calls, unit-testable independent of `PsImportSheet`; also exposes `applyGenGates()` (strips fields the target generation doesn't have — ability/nature Gen 3+, item/gender/shiny/happiness Gen 2+, Gigantamax Gen 8 only, Tera Type Gen 9 only, mirroring `SlotConfigScreen`'s own gates) and `psIvToStored()`/`psIvDefault()` (converts PS's doubled Gen 1/2 IV scale back to raw 0–15 DVs)
+- `tag_widgets.dart` (in `presentation/`) — `kTagPalette`, `TagDot`, `TagChip`, `TagChipRow` (max 3 + "+N", skips deleted tags), `AssignTagsSheet` / `showAssignTagsSheet()` (multi-select with an inline "New tag" field; applies each toggle at once), `TagColorPicker` (#464)
 - `hidden_power.dart` — Hidden Power type/power from IVs (Gen 2 DV formula vs. Gen 3+ IV-LSB formula); shared by `SlotConfigScreen`, `TeamDetailScreen`, and `showdown_export.dart`
 
 `providers/` files:
 
 - `teams_provider.dart` — `foldersProvider`, `allTeamsProvider`, `teamsByFolderProvider`, and the team/folder actions that write to Drift and enqueue sync ops
 - `tags_provider.dart` — `tagsProvider` (all tags in tag-manager order) and tag actions (`createTag`, `renameTag`, `setTagColor`, `reorderTags`, `deleteTag`, `setTeamTags`, `setFolderTags`), thin wrappers over `TagRepository` (#463)
-- `team_list_view_provider.dart` — `teamListViewProvider` (`TeamListView`: query, folder/format/kind filters, sort field, direction) and `filteredTeamListProvider`, which runs `buildTeamListSections()` to produce the folder / ungrouped / format-group / flat sections the screen renders (#460). With "Remember team list view" on, the notifier restores the saved filters and sort on load (dropping deleted folder ids) and saves changes after a 300 ms debounce; search text is never saved (#461)
+- `team_list_view_provider.dart` — `teamListViewProvider` (`TeamListView`: query, folder/format/tag/kind filters, sort field, direction) and `filteredTeamListProvider`, which runs `buildTeamListSections()` to produce the folder / ungrouped / format-group / tag-group / flat sections the screen renders (#460). A team's tags for the Tags filter and sort are its own plus its folder's; the Tags sort puts a team under each tag, "Untagged" last, and with a tag filter on shows only the picked tags' groups; a deleted tag drops out of the filter (#464). With "Remember team list view" on, the notifier restores the saved filters and sort on load (dropping deleted folder and tag ids) and saves changes after a 300 ms debounce; search text is never saved (#461)
 
 **`services/showdown_export.dart`** — `buildShowdownExport(team, slots)` produces standard Showdown `.txt` format, including Happiness/Gigantamax/Tera Type lines when set.
 

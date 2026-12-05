@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
+import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
+import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/features/teams/presentation/teams_screen.dart';
 import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 import '../helpers/test_app.dart';
@@ -393,6 +396,125 @@ void main() {
       expect(find.byIcon(Icons.folder_outlined), findsWidgets);
       expect(find.byIcon(Icons.folder_open), findsNothing);
       expect(find.text('Clear filters to reorder'), findsOneWidget);
+      await cleanUp(tester);
+    });
+  });
+
+  group('TeamsScreen tags (#464)', () {
+    // Folder "Comp" tagged Ladder holds "Rain" (tagged VGC); "Sun" is ungrouped
+    // and untagged.
+    Future<(AppDatabase, int, int)> seed() async {
+      final db = openTestDatabase();
+      final tags = TagRepository(db, SyncQueueRepository(db));
+      final vgc = await tags.create('VGC', color: 0xFFE53935);
+      final ladder = await tags.create('Ladder');
+      final folderId = await db
+          .into(db.teamFolders)
+          .insert(TeamFoldersCompanion(name: const Value('Comp'), tagIds: Value([ladder])));
+      final rain = await db.into(db.teams).insert(TeamsCompanion(
+            name: const Value('Rain'),
+            folderId: Value(folderId),
+            tagIds: Value([vgc]),
+          ));
+      await db.into(db.teams).insert(const TeamsCompanion(name: Value('Sun')));
+      return (db, rain, vgc);
+    }
+
+    Future<void> cleanUp(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+
+    Finder teamMenu(String name) => find.descendant(
+          of: find.widgetWithText(ListTile, name),
+          matching: find.byType(PopupMenuButton<String>),
+        );
+
+    testWidgets('chips show on the team tile and the folder header', (tester) async {
+      final (db, _, _) = await seed();
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      expect(find.text('VGC'), findsOneWidget); // on Rain
+      expect(find.text('Ladder'), findsOneWidget); // on the Comp header
+      await cleanUp(tester);
+    });
+
+    testWidgets('Tags filter matches folder tags too', (tester) async {
+      final (db, _, _) = await seed();
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilterChip, 'Tags'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Ladder'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rain'), findsOneWidget);
+      expect(find.text('Sun'), findsNothing);
+      expect(find.widgetWithText(FilterChip, 'Ladder'), findsOneWidget);
+      await cleanUp(tester);
+    });
+
+    testWidgets('Tags sort groups teams under tag headers, Untagged last', (tester) async {
+      // Tall window: every group must be built, not lazily skipped.
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final (db, _, _) = await seed();
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Folder order'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Tags'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Rain is under Ladder (via its folder) and VGC; Sun under Untagged.
+      expect(find.text('Rain'), findsNWidgets(2));
+      expect(find.text('Untagged'), findsOneWidget);
+      final untagged = tester.getTopLeft(find.text('Untagged')).dy;
+      expect(tester.getTopLeft(find.text('Sun')).dy, greaterThan(untagged));
+      await cleanUp(tester);
+    });
+
+    testWidgets('"Tags…" on a team creates and assigns a tag inline', (tester) async {
+      final (db, rain, vgc) = await seed();
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      await tester.tap(teamMenu('Rain'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tags…'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tags for Rain'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'New tag'), 'Rain team');
+      await tester.tap(find.byTooltip('Add tag'));
+      await tester.pumpAndSettle();
+      // Untick VGC.
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'VGC'));
+      await tester.pumpAndSettle();
+
+      final team = await TeamRepository(db).getById(rain);
+      final created = await TagRepository(db, SyncQueueRepository(db)).findByName('Rain team');
+      expect(team.tagIds, [created!.id]);
+      expect(team.tagIds, isNot(contains(vgc)));
+      await cleanUp(tester);
+    });
+
+    testWidgets('Manage tags button opens the tag manager', (tester) async {
+      final (db, _, _) = await seed();
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Manage tags'));
+      await tester.pumpAndSettle();
+      expect(find.text('Manage tags'), findsOneWidget); // the route stub
       await cleanUp(tester);
     });
   });

@@ -4,17 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
+import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
+import 'package:poke_team_dex/features/teams/providers/tags_provider.dart';
 import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 
 import '../helpers/test_database.dart';
 
 final _t0 = DateTime(2026, 1, 1);
 
-TeamFolder _folder(int id, String name, int sortOrder) => TeamFolder(
+TeamFolder _folder(int id, String name, int sortOrder,
+        {List<int> tags = const []}) =>
+    TeamFolder(
       id: id,
       name: name,
       sortOrder: sortOrder,
-      tagIds: const [],
+      tagIds: tags,
       isDeleted: false,
       syncStatus: 'synced',
       createdAt: _t0,
@@ -29,6 +34,7 @@ Team _team(
   bool isBox = false,
   int sortOrder = 0,
   int updatedDay = 1,
+  List<int> tags = const [],
 }) =>
     Team(
       id: id,
@@ -37,11 +43,19 @@ Team _team(
       formatLabel: format,
       isBox: isBox,
       sortOrder: sortOrder,
-      tagIds: const [],
+      tagIds: tags,
       isDeleted: false,
       syncStatus: 'synced',
       createdAt: _t0,
       updatedAt: DateTime(2026, 1, updatedDay),
+    );
+
+Tag _tag(int id, String name, {int sortOrder = 0}) => Tag(
+      id: id,
+      name: name,
+      sortOrder: sortOrder,
+      createdAt: _t0,
+      updatedAt: _t0,
     );
 
 String _formatName(String id) =>
@@ -49,6 +63,7 @@ String _formatName(String id) =>
 
 void main() {
   rememberTests();
+  tagTests();
 
   // Folders: "Zeta" first in manual order, "Alpha" second.
   final folders = [_folder(1, 'Zeta', 0), _folder(2, 'Alpha', 1)];
@@ -229,6 +244,77 @@ void main() {
   });
 }
 
+// ── Tags (#464) ──────────────────────────────────────────────────────────────
+
+void tagTests() {
+  group('buildTeamListSections with tags', () {
+    // Tags: VGC (1), Ladder (2), Fun (3). Folder 1 is tagged Ladder.
+    final tags = [_tag(1, 'VGC'), _tag(2, 'ladder', sortOrder: 1), _tag(3, 'Fun')];
+    final folders = [_folder(1, 'Comp', 0, tags: [2]), _folder(2, 'Misc', 1)];
+    final teams = [
+      _team(10, 'Rain', folderId: 1, tags: [1]), // VGC + Ladder (folder)
+      _team(11, 'Sun', folderId: 1), // Ladder (folder)
+      _team(12, 'Box', folderId: 2, tags: [3, 99]), // Fun; 99 = deleted tag
+      _team(13, 'Bare'), // untagged
+    ];
+
+    List<TeamListSection> build(TeamListView view) => buildTeamListSections(
+          folders: folders,
+          teams: teams,
+          view: view,
+          formatName: _formatName,
+          tags: tags,
+        );
+
+    List<String> all(List<TeamListSection> sections) =>
+        [for (final s in sections) ...s.teams.map((t) => t.name)];
+
+    test('tag filter matches a team by its own or its folder\'s tags', () {
+      expect(all(build(const TeamListView(tagIds: {2}))), ['Rain', 'Sun']);
+      expect(all(build(const TeamListView(tagIds: {1}))), ['Rain']);
+      expect(all(build(const TeamListView(tagIds: {1, 3}))), ['Rain', 'Box']);
+    });
+
+    test('"Untagged" ignores deleted tag ids', () {
+      expect(all(build(const TeamListView(tagIds: {null}))), ['Bare']);
+      final onlyDeleted = buildTeamListSections(
+        folders: folders,
+        teams: [_team(20, 'Ghost', tags: [99])],
+        view: const TeamListView(tagIds: {null}),
+        formatName: _formatName,
+        tags: tags,
+      );
+      expect(all(onlyDeleted), ['Ghost']);
+    });
+
+    test('tag sort groups by tag name, a team under each tag, Untagged last',
+        () {
+      final sections = build(const TeamListView(sort: TeamListSort.tags));
+      expect(sections.map((s) => s.title), ['Fun', 'ladder', 'VGC', 'Untagged']);
+      expect(sections.map((s) => s.tag?.id), [3, 2, 1, null]);
+      expect(sections[1].teams.map((t) => t.name), ['Rain', 'Sun']);
+      expect(sections[2].teams.map((t) => t.name), ['Rain']);
+      expect(sections[3].teams.map((t) => t.name), ['Bare']);
+
+      final desc = build(
+          const TeamListView(sort: TeamListSort.tags, ascending: false));
+      expect(desc.map((s) => s.title), ['VGC', 'ladder', 'Fun', 'Untagged']);
+    });
+
+    test('tag sort with a tag filter shows only the picked tags\' groups', () {
+      final sections =
+          build(const TeamListView(sort: TeamListSort.tags, tagIds: {1}));
+      expect(sections.map((s) => s.title), ['VGC']);
+      expect(sections.single.teams.map((t) => t.name), ['Rain']);
+    });
+
+    test('a tag filter narrows the view', () {
+      expect(const TeamListView(tagIds: {1}).isNarrowed, isTrue);
+      expect(const TeamListView(tagIds: {1}).isDefault, isFalse);
+    });
+  });
+}
+
 // ── Remember team list view (#461) ───────────────────────────────────────────
 
 void rememberTests() {
@@ -238,6 +324,7 @@ void rememberTests() {
         query: 'rain',
         folderIds: {3, null},
         formatIds: {'gen9ou', null},
+        tagIds: {7, null},
         kind: TeamKindFilter.boxes,
         sort: TeamListSort.format,
         ascending: false,
@@ -246,6 +333,7 @@ void rememberTests() {
       expect(back.query, '');
       expect(back.folderIds, {3, null});
       expect(back.formatIds, {'gen9ou', null});
+      expect(back.tagIds, {7, null});
       expect(back.kind, TeamKindFilter.boxes);
       expect(back.sort, TeamListSort.format);
       expect(back.ascending, isFalse);
@@ -255,7 +343,7 @@ void rememberTests() {
       expect(TeamListView.fromJson('not json'), isNull);
       expect(TeamListView.fromJson('[1, 2]'), isNull);
       expect(TeamListView.fromJson('{"folderIds": "x"}'), isNull);
-      final v = TeamListView.fromJson('{"sort": "tags", "kind": "??"}')!;
+      final v = TeamListView.fromJson('{"sort": "bogus", "kind": "??"}')!;
       expect(v.sort, TeamListSort.folder);
       expect(v.kind, TeamKindFilter.all);
       expect(v.isDefault, isTrue);
@@ -328,6 +416,31 @@ void rememberTests() {
       expect(view.folderIds, {keptId, null});
       expect(view.sort, TeamListSort.updated);
       expect(view.ascending, isFalse);
+    });
+
+    test('a restored view drops deleted tags (#464)', () async {
+      final tagId = await TagRepository(db, SyncQueueRepository(db)).create('VGC');
+      await config().setRememberTeamListView(true);
+      await config().setTeamListView(
+          TeamListView(tagIds: {tagId, 999, null}).toJson());
+
+      final c = makeContainer();
+      await settle();
+      expect(c.read(teamListViewProvider).tagIds, {tagId, null});
+    });
+
+    test('deleting a tag drops it from the active filter (#464)', () async {
+      final tags = TagRepository(db, SyncQueueRepository(db));
+      final keep = await tags.create('Keep');
+      final drop = await tags.create('Drop');
+      final c = makeContainer();
+      c.listen(tagsProvider, (_, _) {});
+      await settle();
+      c.read(teamListViewProvider.notifier).setTagIds({keep, drop});
+
+      await tags.delete(drop);
+      await settle();
+      expect(c.read(teamListViewProvider).tagIds, {keep});
     });
 
     test('nothing is restored when the setting is off', () async {

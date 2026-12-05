@@ -10,6 +10,8 @@ import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/teams/presentation/format_picker_sheet.dart';
 import 'package:poke_team_dex/features/teams/presentation/ps_import_sheet.dart';
+import 'package:poke_team_dex/features/teams/presentation/tag_widgets.dart';
+import 'package:poke_team_dex/features/teams/providers/tags_provider.dart';
 import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
@@ -67,6 +69,11 @@ class TeamsScreen extends ConsumerWidget {
             icon: const Icon(Icons.create_new_folder_outlined),
             tooltip: 'New folder',
             onPressed: () => _showFolderDialog(context, ref),
+          ),
+          IconButton(
+            icon: const Icon(Icons.sell_outlined),
+            tooltip: 'Manage tags',
+            onPressed: () => context.push('/teams/tags'),
           ),
           Stack(
             alignment: Alignment.center,
@@ -454,6 +461,10 @@ class _FilteredTeamsList extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                       child: Row(
                         children: [
+                          if (section.tag != null) ...[
+                            TagDot(color: section.tag!.color),
+                            const SizedBox(width: 6),
+                          ],
                           _SectionHeaderText(section.title ?? 'Ungrouped'),
                           const SizedBox(width: 6),
                           _SectionHeaderText('· ${section.teams.length}'),
@@ -546,6 +557,7 @@ String _sortLabel(TeamListSort sort) => switch (sort) {
       TeamListSort.folderName => 'Folder name',
       TeamListSort.name => 'Team name',
       TeamListSort.format => 'Format',
+      TeamListSort.tags => 'Tags',
       TeamListSort.updated => 'Last updated',
     };
 
@@ -603,6 +615,23 @@ class _TeamListControls extends ConsumerWidget {
       final n => '$n formats',
     };
 
+    // ── Tags chip ──
+    final tags = ref.watch(tagsProvider).asData?.value ?? const <Tag>[];
+    final tagOptions = <_Option<int?>>[
+      for (final t in tags)
+        _Option(t.id, t.name, null, tagDot: true, color: t.color),
+      const _Option(null, kUntaggedLabel, Icons.label_off_outlined),
+    ];
+    final tagLabel = switch (view.tagIds.length) {
+      0 => 'Tags',
+      1 => tagOptions
+              .where((o) => o.value == view.tagIds.first)
+              .firstOrNull
+              ?.label ??
+          'Tags',
+      final n => '$n tags',
+    };
+
     final kindLabel = switch (view.kind) {
       TeamKindFilter.all => 'Teams & boxes',
       TeamKindFilter.teams => 'Teams only',
@@ -656,6 +685,21 @@ class _TeamListControls extends ConsumerWidget {
                   onChanged: notifier.setFormatIds,
                 ),
               ),
+              if (tags.isNotEmpty || view.tagIds.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                FilterChip(
+                  avatar: const Icon(Icons.sell_outlined, size: 16),
+                  label: Text(tagLabel),
+                  selected: view.tagIds.isNotEmpty,
+                  onSelected: (_) => _showMultiSelect<int?>(
+                    context,
+                    title: 'Filter by tag',
+                    options: tagOptions,
+                    selected: view.tagIds,
+                    onChanged: notifier.setTagIds,
+                  ),
+                ),
+              ],
               const SizedBox(width: 6),
               FilterChip(
                 avatar: Icon(
@@ -763,7 +807,13 @@ class _Option<T> {
   final T value;
   final String label;
   final IconData? icon;
-  const _Option(this.value, this.label, this.icon);
+
+  /// Shows a tag colour dot (with [color]) in place of an icon.
+  final bool tagDot;
+  final int? color;
+
+  const _Option(this.value, this.label, this.icon,
+      {this.tagDot = false, this.color});
 }
 
 class _SheetTitle extends StatelessWidget {
@@ -911,7 +961,11 @@ class _MultiSelectSheetState<T> extends State<_MultiSelectSheet<T>> {
                         for (final o in widget.options)
                           CheckboxListTile(
                             value: _selected.contains(o.value),
-                            secondary: o.icon == null ? null : Icon(o.icon),
+                            secondary: o.tagDot
+                                ? TagDot(color: o.color, size: 12)
+                                : o.icon == null
+                                    ? null
+                                    : Icon(o.icon),
                             title: Text(o.label),
                             onChanged: (checked) => _update(checked == true
                                 ? {..._selected, o.value}
@@ -1029,6 +1083,9 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                       .titleSmall
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
+                subtitle: widget.folder.tagIds.isEmpty
+                    ? null
+                    : TagChipRow(tagIds: widget.folder.tagIds),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1120,6 +1177,7 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                   ),
                   const PopupMenuDivider(),
                   const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  const PopupMenuItem(value: 'tags', child: Text('Tags…')),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
@@ -1311,6 +1369,13 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
       );
     } else if (action == 'save_all') {
       await _saveAllTeams(context);
+    } else if (action == 'tags') {
+      await showAssignTagsSheet(
+        context,
+        title: 'Tags for ${widget.folder.name}',
+        selected: widget.folder.tagIds,
+        onChanged: (ids) => setFolderTags(ref, widget.folder.id, ids),
+      );
     } else if (action == 'rename') {
       final controller =
           TextEditingController(text: widget.folder.name);
@@ -1476,6 +1541,7 @@ class _TeamTile extends ConsumerWidget {
                 fontSize: 11,
               ),
             ),
+          if (team.tagIds.isNotEmpty) TagChipRow(tagIds: team.tagIds),
           if (folderCaption != null)
             Row(
               children: [
@@ -1612,6 +1678,7 @@ class _TeamTile extends ConsumerWidget {
               ],
               const PopupMenuItem(value: 'rename', child: Text('Rename')),
               const PopupMenuItem(value: 'move', child: Text('Move to folder')),
+              const PopupMenuItem(value: 'tags', child: Text('Tags…')),
               const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -1666,6 +1733,13 @@ class _TeamTile extends ConsumerWidget {
       if (result != null && result.confirmed) {
         await moveTeamToFolder(ref, team.id, result.folderId);
       }
+    } else if (action == 'tags') {
+      await showAssignTagsSheet(
+        context,
+        title: 'Tags for ${team.name}',
+        selected: team.tagIds,
+        onChanged: (ids) => setTeamTags(ref, team.id, ids),
+      );
     } else if (action == 'duplicate') {
       await duplicateTeam(ref, team.id);
     } else if (action == 'delete') {

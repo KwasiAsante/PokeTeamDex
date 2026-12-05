@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
+import 'package:poke_team_dex/features/teams/providers/tags_provider.dart';
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/services/format/format_providers.dart';
 
@@ -25,6 +26,10 @@ enum TeamListSort {
 
   /// Grouped under format-name headers ("No format" last), teams by name.
   format,
+
+  /// Grouped under tag-name headers ("Untagged" last), teams by name. A team
+  /// shows under each of its own and its folder's tags (#464).
+  tags,
 
   /// One flat list by last-updated time.
   updated;
@@ -48,6 +53,10 @@ class TeamListView {
   /// Format ids to show; a `null` entry means "No format". Empty = all.
   final Set<String?> formatIds;
 
+  /// Tag ids to show; a `null` entry means "Untagged". Empty = all. A team
+  /// matches a tag if it or its folder has it (#464).
+  final Set<int?> tagIds;
+
   final TeamKindFilter kind;
   final TeamListSort sort;
   final bool ascending;
@@ -56,6 +65,7 @@ class TeamListView {
     this.query = '',
     this.folderIds = const {},
     this.formatIds = const {},
+    this.tagIds = const {},
     this.kind = TeamKindFilter.all,
     this.sort = TeamListSort.folder,
     this.ascending = true,
@@ -68,6 +78,7 @@ class TeamListView {
       hasQuery ||
       folderIds.isNotEmpty ||
       formatIds.isNotEmpty ||
+      tagIds.isNotEmpty ||
       kind != TeamKindFilter.all;
 
   /// The default view: folder order, no search, no filter. Drag reordering
@@ -82,13 +93,16 @@ class TeamListView {
       folderIds.length == other.folderIds.length &&
       folderIds.containsAll(other.folderIds) &&
       formatIds.length == other.formatIds.length &&
-      formatIds.containsAll(other.formatIds);
+      formatIds.containsAll(other.formatIds) &&
+      tagIds.length == other.tagIds.length &&
+      tagIds.containsAll(other.tagIds);
 
   /// Filters and sort as JSON for "Remember team list view" (#461). The
   /// search text is left out so the screen doesn't reopen looking empty.
   String toJson() => jsonEncode({
         'folderIds': folderIds.toList(),
         'formatIds': formatIds.toList(),
+        'tagIds': tagIds.toList(),
         'kind': kind.name,
         'sort': sort.name,
         'ascending': ascending,
@@ -111,6 +125,10 @@ class TeamListView {
           for (final id in (m['formatIds'] as List? ?? const []))
             if (id == null || id is String) id as String?,
         },
+        tagIds: {
+          for (final id in (m['tagIds'] as List? ?? const []))
+            if (id == null || id is int) id as int?,
+        },
         kind: byName(TeamKindFilter.values, m['kind'], TeamKindFilter.all),
         sort: byName(TeamListSort.values, m['sort'], TeamListSort.folder),
         ascending: m['ascending'] is bool ? m['ascending'] as bool : true,
@@ -126,6 +144,7 @@ class TeamListView {
     String? query,
     Set<int?>? folderIds,
     Set<String?>? formatIds,
+    Set<int?>? tagIds,
     TeamKindFilter? kind,
     TeamListSort? sort,
     bool? ascending,
@@ -133,6 +152,7 @@ class TeamListView {
     query: query ?? this.query,
     folderIds: folderIds ?? this.folderIds,
     formatIds: formatIds ?? this.formatIds,
+    tagIds: tagIds ?? this.tagIds,
     kind: kind ?? this.kind,
     sort: sort ?? this.sort,
     ascending: ascending ?? this.ascending,
@@ -156,6 +176,18 @@ class TeamListViewNotifier extends Notifier<TeamListView> {
   @override
   TeamListView build() {
     ref.onDispose(() => _saveTimer?.cancel());
+    // A tag deleted (here or by sync) drops out of the filter, so the list
+    // doesn't sit empty filtering by a tag that no longer exists.
+    ref.listen(tagsProvider, (_, next) {
+      final tags = next.asData?.value;
+      if (tags == null || state.tagIds.isEmpty) return;
+      final ids = tags.map((t) => t.id).toSet();
+      final kept =
+          state.tagIds.where((id) => id == null || ids.contains(id)).toSet();
+      if (kept.length != state.tagIds.length) {
+        state = state.copyWith(tagIds: kept);
+      }
+    });
     listenSelf((previous, next) {
       if (_remember && previous != null && !next.sameFilters(previous)) {
         _scheduleSave();
@@ -166,7 +198,7 @@ class TeamListViewNotifier extends Notifier<TeamListView> {
   }
 
   /// Restores the saved filters and sort when "Remember team list view" is
-  /// on (#461). Folder ids that no longer exist are dropped. Skipped if the
+  /// on (#461). Folder and tag ids that no longer exist are dropped. Skipped if the
   /// user changed the view before the load finished.
   Future<void> _loadSaved() async {
     final config = ref.read(appConfigRepositoryProvider);
@@ -176,15 +208,19 @@ class TeamListViewNotifier extends Notifier<TeamListView> {
     if (!remember) return;
     final json = await config.getTeamListView();
     final folders = await ref.read(teamFolderRepositoryProvider).getAll();
+    final tags = await ref.read(tagRepositoryProvider).getAll();
     if (!ref.mounted || _changedByUser || json == null) return;
     final saved = TeamListView.fromJson(json);
     if (saved == null) return;
     final folderIds = folders.map((f) => f.id).toSet();
+    final tagIds = tags.map((t) => t.id).toSet();
     state = saved.copyWith(
       query: state.query,
       folderIds: saved.folderIds
           .where((id) => id == null || folderIds.contains(id))
           .toSet(),
+      tagIds:
+          saved.tagIds.where((id) => id == null || tagIds.contains(id)).toSet(),
     );
   }
 
@@ -226,6 +262,8 @@ class TeamListViewNotifier extends Notifier<TeamListView> {
 
   void setFormatIds(Set<String?> ids) => _set(state.copyWith(formatIds: ids));
 
+  void setTagIds(Set<int?> ids) => _set(state.copyWith(tagIds: ids));
+
   void setKind(TeamKindFilter kind) => _set(state.copyWith(kind: kind));
 
   /// Picks a sort field. Picking a new field resets the direction to that
@@ -252,23 +290,27 @@ final teamListViewProvider =
 
 // ── Derived sections ──────────────────────────────────────────────────────────
 
-/// One block of the team list: a folder, the ungrouped teams, a format
-/// group, or (for flat sorts) the whole list.
+/// One block of the team list: a folder, the ungrouped teams, a format or
+/// tag group, or (for flat sorts) the whole list.
 class TeamListSection {
   /// The folder, for folder sections.
   final TeamFolder? folder;
 
+  /// The tag, for tag groups other than "Untagged".
+  final Tag? tag;
+
   /// True for the "Ungrouped" block under the folder sorts.
   final bool isUngrouped;
 
-  /// Header text for format groups; null for folder, ungrouped and flat
-  /// sections.
+  /// Header text for format and tag groups; null for folder, ungrouped and
+  /// flat sections.
   final String? title;
 
   final List<Team> teams;
 
   const TeamListSection({
     this.folder,
+    this.tag,
     this.isUngrouped = false,
     this.title,
     required this.teams,
@@ -278,18 +320,31 @@ class TeamListSection {
 /// Label used for teams with no format, in the format sort and filter.
 const kNoFormatLabel = 'No format';
 
+/// Label used for teams with no tags, in the tag sort and filter.
+const kUntaggedLabel = 'Untagged';
+
 /// Builds the visible sections for [view]. Pure so it can be unit tested.
 ///
 /// [formatName] maps a format id to its display name; sorting and grouping
 /// by format use the display name, not the raw id.
+///
+/// A team's tags for filtering and grouping are its own plus its folder's;
+/// ids of tags not in [tags] are ignored.
 List<TeamListSection> buildTeamListSections({
   required List<TeamFolder> folders,
   required List<Team> teams,
   required TeamListView view,
   required String Function(String formatId) formatName,
+  List<Tag> tags = const [],
 }) {
   final query = view.query.trim().toLowerCase();
   final folderById = {for (final f in folders) f.id: f};
+  final tagById = {for (final t in tags) t.id: t};
+
+  Set<int> tagsOf(Team t) => {
+        for (final id in [...t.tagIds, ...?folderById[t.folderId]?.tagIds])
+          if (tagById.containsKey(id)) id,
+      };
 
   bool matches(Team t) {
     // A team whose folder no longer exists locally counts as ungrouped.
@@ -299,6 +354,13 @@ List<TeamListSection> buildTeamListSections({
     }
     if (view.formatIds.isNotEmpty && !view.formatIds.contains(t.formatLabel)) {
       return false;
+    }
+    if (view.tagIds.isNotEmpty) {
+      final own = tagsOf(t);
+      final hit = own.isEmpty
+          ? view.tagIds.contains(null)
+          : own.any(view.tagIds.contains);
+      if (!hit) return false;
     }
     switch (view.kind) {
       case TeamKindFilter.all:
@@ -396,6 +458,38 @@ List<TeamListSection> buildTeamListSections({
         if (noFormat.isNotEmpty)
           TeamListSection(title: kNoFormatLabel, teams: noFormat..sort(byName)),
       ];
+
+    case TeamListSort.tags:
+      // With a tag filter on, only the picked tags get groups: a team that
+      // matched on one tag shouldn't also show under its others.
+      bool shown(int? id) => view.tagIds.isEmpty || view.tagIds.contains(id);
+      final byTag = <int, List<Team>>{};
+      final untagged = <Team>[];
+      for (final t in visible) {
+        final own = tagsOf(t);
+        if (own.isEmpty) {
+          if (shown(null)) untagged.add(t);
+          continue;
+        }
+        for (final id in own) {
+          if (shown(id)) byTag.putIfAbsent(id, () => []).add(t);
+        }
+      }
+      final groupTags = [for (final id in byTag.keys) tagById[id]!]
+        ..sort((a, b) {
+          final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return dir * (c != 0 ? c : a.id.compareTo(b.id));
+        });
+      return [
+        for (final tag in groupTags)
+          TeamListSection(
+            tag: tag,
+            title: tag.name,
+            teams: byTag[tag.id]!..sort(byName),
+          ),
+        if (untagged.isNotEmpty)
+          TeamListSection(title: kUntaggedLabel, teams: untagged..sort(byName)),
+      ];
   }
 }
 
@@ -407,6 +501,7 @@ final filteredTeamListProvider = Provider<AsyncValue<List<TeamListSection>>>((
   final foldersAsync = ref.watch(foldersProvider);
   final teamsAsync = ref.watch(allTeamsProvider);
   final view = ref.watch(teamListViewProvider);
+  final tags = ref.watch(tagsProvider).asData?.value ?? const <Tag>[];
   // Rebuild once format data loads so names replace raw ids.
   ref.watch(allFormatsProvider);
   final formats = ref.watch(formatServiceProvider);
@@ -427,6 +522,7 @@ final filteredTeamListProvider = Provider<AsyncValue<List<TeamListSection>>>((
       teams: teams,
       view: view,
       formatName: (id) => formats.formatById(id)?.name ?? id,
+      tags: tags,
     ),
   );
 });
