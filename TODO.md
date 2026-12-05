@@ -392,7 +392,7 @@
   - [x] Sprite service: item and misc admin UI *(#419)*
   - [x] Backend: overlay item sprites from the sprite service *(#420)*
   - [x] App: item detail header uses the catalog sprite *(#421)*
-  - [ ] Item sprite change report and cut-over *(#422)*
+  - [x] Item sprite change report and cut-over *(#422)*
   - [x] Sprite service: misc lookup *(#423)*
   - [ ] Backend: misc controller (/misc) *(#424)*
   - [ ] App: ribbons use /misc/ribbon *(#425)*
