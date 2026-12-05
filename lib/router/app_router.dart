@@ -20,6 +20,7 @@ import 'package:poke_team_dex/features/locations/presentation/locations_screen.d
 import 'package:poke_team_dex/features/teams/presentation/slot_picker_screen.dart';
 import 'package:poke_team_dex/features/teams/presentation/team_detail_screen.dart';
 import 'package:poke_team_dex/features/teams/presentation/teams_screen.dart';
+import 'package:poke_team_dex/features/teams/presentation/manage_tags_screen.dart';
 import 'package:poke_team_dex/features/settings/presentation/settings_screen.dart';
 import 'package:poke_team_dex/features/settings/presentation/sync_monitor_screen.dart';
 import 'package:poke_team_dex/features/types/presentation/types_screen.dart';
@@ -161,6 +162,11 @@ GoRouter buildAppRouter(
                 path: '/teams',
                 builder: (context, state) => const TeamsScreen(),
                 routes: [
+                  // Before ':teamId', which would try to parse "tags".
+                  GoRoute(
+                    path: 'tags',
+                    builder: (context, state) => const ManageTagsScreen(),
+                  ),
                   GoRoute(
                     path: ':teamId',
                     builder: (context, state) => TeamDetailScreen(

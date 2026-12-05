@@ -24,6 +24,7 @@ Future<void> pumpTestApp(
     routes: [
       GoRoute(path: '/', builder: (_, _) => screen),
       GoRoute(path: '/login', builder: (_, _) => const _Stub('Login')),
+      GoRoute(path: '/teams/tags', builder: (_, _) => const _Stub('Manage tags')),
       GoRoute(
         path: '/teams/:teamId',
         builder: (_, _) => const _Stub('Team Detail'),
