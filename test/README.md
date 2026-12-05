@@ -13,6 +13,7 @@ test/
 ├── integration/                    # Multi-layer tests against real Drift DB
 ├── services/pokemon_resolved/      # Backend-resolved Pokémon data layer tests
 ├── features/                       # Per-feature provider / widget tests
+├── fixtures/                       # Recorded backend responses (misc_ribbon.json: /misc/ribbon, #425)
 └── helpers/                        # Shared test utilities
 ```
 
@@ -77,6 +78,7 @@ Flutter widget tests pumped via `pumpTestApp()`. Each test:
 | File | Tests | What it covers |
 |------|-------|---------------|
 | `teams_screen_test.dart` | 23 | Empty state, FAB, folder name, team name, multiple teams, team under folder, offline indicator, folder reorder buttons; search/filter/sort (#460): no search bar when empty, search by team and folder name, reordering hidden outside the default view, "No teams match" + Clear filters, kind and "No folder" filters, team-name sort with folder captions; opens with the saved view when remembering is on (#461); tags (#464): chips on tile and folder header, Tags filter via folder tags, Tags sort headers, "Tags…" creates and assigns a tag inline, Manage tags button |
+| `ribbon_avatar_test.dart` | 9 | Ribbon images from `/misc/ribbon` (#425), against `test/fixtures/misc_ribbon.json` (the real response): every `RibbonInfo` misc key exists with an image, exactly the 17 ribbons without art have none, ribbon IDs unchanged, contest ribbons map to the Hoenn ones; the category JSON round-trips; `RibbonAvatar` shows the image, and the fallback icon for a ribbon without art, while loading and when `/misc/ribbon` fails |
 | `manage_tags_screen_test.dart` | 4 | `ManageTagsScreen` (#464): empty state + create from the FAB, rename clash refused with a snackbar, recolour, delete confirmation with usage count strips the tag |
 | `team_detail_screen_test.dart` | 4 | Team name in AppBar, empty team, format label, AppBar action icons |
 | `pokemon_detail_screen_test.dart` | 4 | Renders without crash, Pokémon name, tab bar, stats section |

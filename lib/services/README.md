@@ -108,11 +108,12 @@ The provider most screens actually consume, `resolvedPokemonProvider` (`FuturePr
 
 ## `catalog/`
 
-Dart models for the standalone `/moves`, `/items`, `/abilities` catalog endpoints.
+Dart models for the standalone `/moves`, `/items`, `/abilities` catalog endpoints, and `/misc` (#425).
 
 | File | Purpose |
 | ---- | ------- |
-| `catalog_models.dart` | `BackendMoveEntry`, `BackendItemEntry`, `BackendAbilityEntry` (each with `fromJson`/`toJson`), `PaginatedCatalogResponse<T>` |
+| `catalog_models.dart` | `BackendMoveEntry`, `BackendItemEntry`, `BackendAbilityEntry`, `BackendMiscEntry`, `BackendMiscCategory` (each with `fromJson`/`toJson`), `PaginatedCatalogResponse<T>` |
+| `misc_providers.dart` | `miscCategoryProvider(category)` (`/misc/{category}`, Hive-cached, no offline source) and `ribbonSpritesProvider` (ribbon key → image) (#425) |
 | `catalog_offline_merge.dart` | `buildOfflineMoveCatalog()`/`buildOfflineItemCatalog()`/`buildOfflineAbilityCatalog()` — client-side replication of the backend's `CatalogService._preload_kind` merge (enumerate PokéAPI names → fetch each concurrently → enrich with [`PsDataService`](#ps_data) → append PS-only entries) for `movesListProvider`/`itemsListProvider`/`abilitiesListProvider`'s offline fallback |
 
 Fetch methods are in `pokemon_resolved/pokemon_backend_repository.dart`.

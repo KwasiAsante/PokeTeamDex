@@ -261,3 +261,78 @@ class PaginatedCatalogResponse<T> {
         totalPages: (json['total_pages'] as num).toInt(),
       );
 }
+
+/// One entry of the backend's `/misc/{category}` (#424): a ribbon, mark, type
+/// icon… with the sprite service's chosen image (`sprite`, admin pins
+/// included) and every variant's image.
+class BackendMiscEntry {
+  /// `<category>/<name>`, e.g. `ribbon/champion-ribbon`.
+  final String key;
+  final String category;
+  final String name;
+  final String? description;
+  final int? originGen;
+  final String? sprite;
+  final Map<String, String> variants;
+
+  const BackendMiscEntry({
+    required this.key,
+    required this.category,
+    required this.name,
+    this.description,
+    this.originGen,
+    this.sprite,
+    this.variants = const {},
+  });
+
+  factory BackendMiscEntry.fromJson(Map<String, dynamic> json) =>
+      BackendMiscEntry(
+        key: json['key'] as String,
+        category: json['category'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        originGen: (json['origin_gen'] as num?)?.toInt(),
+        sprite: json['sprite'] as String?,
+        variants: (json['variants'] as Map<String, dynamic>? ?? const {})
+            .map((k, v) => MapEntry(k, v as String)),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'category': category,
+        'name': name,
+        'description': description,
+        'origin_gen': originGen,
+        'sprite': sprite,
+        'variants': variants,
+      };
+}
+
+/// The backend's `/misc/{category}`: every entry of one category.
+class BackendMiscCategory {
+  final String category;
+  final List<BackendMiscEntry> entries;
+
+  const BackendMiscCategory({required this.category, required this.entries});
+
+  /// Entry key → its chosen image, for the entries that have one.
+  Map<String, String> get spritesByKey => {
+        for (final e in entries)
+          if (e.sprite != null) e.key: e.sprite!,
+      };
+
+  factory BackendMiscCategory.fromJson(Map<String, dynamic> json) =>
+      BackendMiscCategory(
+        category: json['category'] as String,
+        entries: (json['entries'] as List<dynamic>)
+            .map((e) => BackendMiscEntry.fromJson(
+                Map<String, dynamic>.from(e as Map)))
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'category': category,
+        'count': entries.length,
+        'entries': entries.map((e) => e.toJson()).toList(),
+      };
+}

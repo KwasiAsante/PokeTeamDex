@@ -1,0 +1,1176 @@
+{
+ "category": "ribbon",
+ "count": 112,
+ "entries": [
+  {
+   "key": "ribbon/ability-ribbon",
+   "category": "ribbon",
+   "name": "Ability Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/ability-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/ability-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/alert-ribbon",
+   "category": "ribbon",
+   "name": "Alert Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/alert-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/alert-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/alert-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/alola-champion-ribbon",
+   "category": "ribbon",
+   "name": "Alola Champion Ribbon",
+   "origin_gen": 7,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/alola-champion-ribbon.png",
+   "variants": {
+    "gen-7": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/alola-champion-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/alola-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/artist-ribbon",
+   "category": "ribbon",
+   "name": "Artist Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/artist-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/artist-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/artist-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/battle-champion-ribbon",
+   "category": "ribbon",
+   "name": "Battle Champion Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-champion-ribbon.png",
+   "variants": {
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-champion-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/battle-memory-ribbon",
+   "category": "ribbon",
+   "name": "Battle Memory Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-memory-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-memory-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-memory-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/battle-memory-ribbon-gold",
+   "category": "ribbon",
+   "name": "Battle Memory Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-memory-ribbon-gold.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-memory-ribbon-gold.png"
+   }
+  },
+  {
+   "key": "ribbon/battle-royal-master-ribbon",
+   "category": "ribbon",
+   "name": "Battle Royal Master Ribbon",
+   "origin_gen": 7,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-royal-master-ribbon.png",
+   "variants": {
+    "gen-7": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-royal-master-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-royal-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/battle-tree-great-ribbon",
+   "category": "ribbon",
+   "name": "Battle Tree Great Ribbon",
+   "origin_gen": 7,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-tree-great-ribbon.png",
+   "variants": {
+    "gen-7": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-tree-great-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-tree-great-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/battle-tree-master-ribbon",
+   "category": "ribbon",
+   "name": "Battle Tree Master Ribbon",
+   "origin_gen": 7,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-tree-master-ribbon.png",
+   "variants": {
+    "gen-7": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/battle-tree-master-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/battle-tree-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-master-ribbon",
+   "category": "ribbon",
+   "name": "Beauty Master Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/beauty-master-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-master-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/beauty-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-great-sinnoh",
+   "category": "ribbon",
+   "name": "Beauty Ribbon Great",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-great-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-great-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-hoenn",
+   "category": "ribbon",
+   "name": "Beauty Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-hyper-hoenn",
+   "category": "ribbon",
+   "name": "Beauty Ribbon Hyper",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-hyper-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-hyper-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-master-hoenn",
+   "category": "ribbon",
+   "name": "Beauty Ribbon Master",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-master-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-master-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-master-sinnoh",
+   "category": "ribbon",
+   "name": "Beauty Ribbon Master",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-master-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-master-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-sinnoh",
+   "category": "ribbon",
+   "name": "Beauty Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-super-hoenn",
+   "category": "ribbon",
+   "name": "Beauty Ribbon Super",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-super-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-super-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/beauty-ribbon-ultra-sinnoh",
+   "category": "ribbon",
+   "name": "Beauty Ribbon Ultra",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-ultra-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/beauty-ribbon-ultra-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/best-friends-ribbon",
+   "category": "ribbon",
+   "name": "Best Friends Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/best-friends-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/best-friends-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/best-friends-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/birthday-ribbon",
+   "category": "ribbon",
+   "name": "Birthday Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/birthday-ribbon.png",
+   "variants": {
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/birthday-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/birthday-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/blue-ribbon",
+   "category": "ribbon",
+   "name": "Blue Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/blue-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/blue-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/careless-ribbon",
+   "category": "ribbon",
+   "name": "Careless Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/careless-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/careless-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/careless-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/carnival-ribbon",
+   "category": "ribbon",
+   "name": "Carnival Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/carnival-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/carnival-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/champion-ribbon",
+   "category": "ribbon",
+   "name": "Champion Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/champion-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/champion-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/classic-ribbon",
+   "category": "ribbon",
+   "name": "Classic Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/classic-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/classic-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/classic-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/cleverness-master-ribbon",
+   "category": "ribbon",
+   "name": "Cleverness Master Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/cleverness-master-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cleverness-master-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/cleverness-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/contest-memory-ribbon",
+   "category": "ribbon",
+   "name": "Contest Memory Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/contest-memory-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/contest-memory-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/contest-memory-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/contest-memory-ribbon-gold",
+   "category": "ribbon",
+   "name": "Contest Memory Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/contest-memory-ribbon-gold.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/contest-memory-ribbon-gold.png"
+   }
+  },
+  {
+   "key": "ribbon/contest-star-ribbon",
+   "category": "ribbon",
+   "name": "Contest Star Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/contest-star-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/contest-star-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/contest-star-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-great-sinnoh",
+   "category": "ribbon",
+   "name": "Cool Ribbon Great",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-great-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-great-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-hoenn",
+   "category": "ribbon",
+   "name": "Cool Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-hyper-hoenn",
+   "category": "ribbon",
+   "name": "Cool Ribbon Hyper",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-hyper-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-hyper-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-master-hoenn",
+   "category": "ribbon",
+   "name": "Cool Ribbon Master",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-master-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-master-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-master-sinnoh",
+   "category": "ribbon",
+   "name": "Cool Ribbon Master",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-master-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-master-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-sinnoh",
+   "category": "ribbon",
+   "name": "Cool Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-super-hoenn",
+   "category": "ribbon",
+   "name": "Cool Ribbon Super",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-super-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-super-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cool-ribbon-ultra-sinnoh",
+   "category": "ribbon",
+   "name": "Cool Ribbon Ultra",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-ultra-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cool-ribbon-ultra-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/coolness-master-ribbon",
+   "category": "ribbon",
+   "name": "Coolness Master Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/coolness-master-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/coolness-master-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/coolness-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/country-ribbon",
+   "category": "ribbon",
+   "name": "Country Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/country-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/country-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/country-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-great-sinnoh",
+   "category": "ribbon",
+   "name": "Cute Ribbon Great",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-great-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-great-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-hoenn",
+   "category": "ribbon",
+   "name": "Cute Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-hyper-hoenn",
+   "category": "ribbon",
+   "name": "Cute Ribbon Hyper",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-hyper-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-hyper-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-master-hoenn",
+   "category": "ribbon",
+   "name": "Cute Ribbon Master",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-master-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-master-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-master-sinnoh",
+   "category": "ribbon",
+   "name": "Cute Ribbon Master",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-master-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-master-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-sinnoh",
+   "category": "ribbon",
+   "name": "Cute Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-super-hoenn",
+   "category": "ribbon",
+   "name": "Cute Ribbon Super",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-super-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-super-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/cute-ribbon-ultra-sinnoh",
+   "category": "ribbon",
+   "name": "Cute Ribbon Ultra",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-ultra-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cute-ribbon-ultra-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/cuteness-master-ribbon",
+   "category": "ribbon",
+   "name": "Cuteness Master Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/cuteness-master-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/cuteness-master-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/cuteness-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/double-ability-ribbon",
+   "category": "ribbon",
+   "name": "Double Ability Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/double-ability-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/double-ability-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/downcast-ribbon",
+   "category": "ribbon",
+   "name": "Downcast Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/downcast-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/downcast-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/downcast-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/earth-ribbon",
+   "category": "ribbon",
+   "name": "Earth Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/earth-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/earth-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/earth-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/effort-ribbon",
+   "category": "ribbon",
+   "name": "Effort Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/effort-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/effort-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/effort-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/event-ribbon",
+   "category": "ribbon",
+   "name": "Event Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/event-ribbon.png",
+   "variants": {
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/event-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/event-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/expert-battler-ribbon",
+   "category": "ribbon",
+   "name": "Expert Battler Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/expert-battler-ribbon.png",
+   "variants": {
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/expert-battler-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/expert-battler-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/festival-ribbon",
+   "category": "ribbon",
+   "name": "Festival Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/festival-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/festival-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/footprint-ribbon",
+   "category": "ribbon",
+   "name": "Footprint Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/footprint-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/footprint-ribbon.png",
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/footprint-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/galar-champion-ribbon",
+   "category": "ribbon",
+   "name": "Galar Champion Ribbon",
+   "origin_gen": 8,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/galar-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/galar-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/gorgeous-ribbon",
+   "category": "ribbon",
+   "name": "Gorgeous Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/gorgeous-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/gorgeous-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gorgeous-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/gorgeous-royal-ribbon",
+   "category": "ribbon",
+   "name": "Gorgeous Royal Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/gorgeous-royal-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/gorgeous-royal-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gorgeous-royal-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/great-ability-ribbon",
+   "category": "ribbon",
+   "name": "Great Ability Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/great-ability-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/great-ability-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/green-ribbon",
+   "category": "ribbon",
+   "name": "Green Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/green-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/green-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/history-ribbon",
+   "category": "ribbon",
+   "name": "History Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/history-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/history-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/hoenn-champion-ribbon",
+   "category": "ribbon",
+   "name": "Hoenn Champion Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/hoenn-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/hoenn-champion-ribbon.png",
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/hoenn-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/kalos-champion-ribbon",
+   "category": "ribbon",
+   "name": "Kalos Champion Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/kalos-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/kalos-champion-ribbon.png",
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/kalos-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/land-ribbon",
+   "category": "ribbon",
+   "name": "Land Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/land-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/land-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/legend-ribbon",
+   "category": "ribbon",
+   "name": "Legend Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/legend-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/legend-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/legend-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/marine-ribbon",
+   "category": "ribbon",
+   "name": "Marine Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/marine-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/marine-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/master-rank-ribbon",
+   "category": "ribbon",
+   "name": "Master Rank Ribbon",
+   "origin_gen": 8,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/master-rank-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/master-rank-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/multi-ability-ribbon",
+   "category": "ribbon",
+   "name": "Multi Ability Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/multi-ability-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/multi-ability-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/national-champion-ribbon",
+   "category": "ribbon",
+   "name": "National Champion Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/national-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/national-champion-ribbon.png",
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/national-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/national-ribbon",
+   "category": "ribbon",
+   "name": "National Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/national-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/national-ribbon.png",
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/national-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/pair-ability-ribbon",
+   "category": "ribbon",
+   "name": "Pair Ability Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/pair-ability-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/pair-ability-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/premier-ribbon",
+   "category": "ribbon",
+   "name": "Premier Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/premier-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/premier-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/premier-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/record-ribbon",
+   "category": "ribbon",
+   "name": "Record Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/record-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/record-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/record-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/red-ribbon",
+   "category": "ribbon",
+   "name": "Red Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/red-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/red-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/regional-champion-ribbon",
+   "category": "ribbon",
+   "name": "Regional Champion Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/regional-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/regional-champion-ribbon.png",
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/regional-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/relax-ribbon",
+   "category": "ribbon",
+   "name": "Relax Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/relax-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/relax-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/relax-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/royal-ribbon",
+   "category": "ribbon",
+   "name": "Royal Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/royal-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/royal-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/royal-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/shock-ribbon",
+   "category": "ribbon",
+   "name": "Shock Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/shock-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/shock-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/shock-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/sinnoh-champion-ribbon",
+   "category": "ribbon",
+   "name": "Sinnoh Champion Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/sinnoh-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/sinnoh-champion-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/sinnoh-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/skillful-battler-ribbon",
+   "category": "ribbon",
+   "name": "Skillful Battler Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/skillful-battler-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/skillful-battler-ribbon.png",
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/skillful-battler-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/sky-ribbon",
+   "category": "ribbon",
+   "name": "Sky Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/sky-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/sky-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-great-sinnoh",
+   "category": "ribbon",
+   "name": "Smart Ribbon Great",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-great-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-great-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-hoenn",
+   "category": "ribbon",
+   "name": "Smart Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-hyper-hoenn",
+   "category": "ribbon",
+   "name": "Smart Ribbon Hyper",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-hyper-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-hyper-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-master-hoenn",
+   "category": "ribbon",
+   "name": "Smart Ribbon Master",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-master-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-master-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-master-sinnoh",
+   "category": "ribbon",
+   "name": "Smart Ribbon Master",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-master-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-master-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-sinnoh",
+   "category": "ribbon",
+   "name": "Smart Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-super-hoenn",
+   "category": "ribbon",
+   "name": "Smart Ribbon Super",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-super-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-super-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/smart-ribbon-ultra-sinnoh",
+   "category": "ribbon",
+   "name": "Smart Ribbon Ultra",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-ultra-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smart-ribbon-ultra-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/smile-ribbon",
+   "category": "ribbon",
+   "name": "Smile Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/smile-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/smile-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/smile-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/snooze-ribbon",
+   "category": "ribbon",
+   "name": "Snooze Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/snooze-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/snooze-ribbon.png",
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/snooze-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/souvenir-ribbon",
+   "category": "ribbon",
+   "name": "Souvenir Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/souvenir-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/souvenir-ribbon.png",
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/souvenir-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/special-ribbon",
+   "category": "ribbon",
+   "name": "Special Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/special-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/special-ribbon.png",
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/special-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-great-sinnoh",
+   "category": "ribbon",
+   "name": "Tough Ribbon Great",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-great-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-great-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-hoenn",
+   "category": "ribbon",
+   "name": "Tough Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-hyper-hoenn",
+   "category": "ribbon",
+   "name": "Tough Ribbon Hyper",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-hyper-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-hyper-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-master-hoenn",
+   "category": "ribbon",
+   "name": "Tough Ribbon Master",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-master-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-master-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-master-sinnoh",
+   "category": "ribbon",
+   "name": "Tough Ribbon Master",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-master-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-master-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-sinnoh",
+   "category": "ribbon",
+   "name": "Tough Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-super-hoenn",
+   "category": "ribbon",
+   "name": "Tough Ribbon Super",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-super-hoenn.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-super-hoenn.png"
+   }
+  },
+  {
+   "key": "ribbon/tough-ribbon-ultra-sinnoh",
+   "category": "ribbon",
+   "name": "Tough Ribbon Ultra",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-ultra-sinnoh.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/tough-ribbon-ultra-sinnoh.png"
+   }
+  },
+  {
+   "key": "ribbon/toughness-master-ribbon",
+   "category": "ribbon",
+   "name": "Toughness Master Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/toughness-master-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/toughness-master-ribbon.png",
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/toughness-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/tower-master-ribbon",
+   "category": "ribbon",
+   "name": "Tower Master Ribbon",
+   "origin_gen": 8,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/tower-master-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/tower-master-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/training-ribbon",
+   "category": "ribbon",
+   "name": "Training Ribbon",
+   "origin_gen": 6,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/training-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/training-ribbon.png",
+    "gen-6": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/training-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/victory-ribbon",
+   "category": "ribbon",
+   "name": "Victory Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/victory-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/victory-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/winning-ribbon",
+   "category": "ribbon",
+   "name": "Winning Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/winning-ribbon.png",
+   "variants": {
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/winning-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/wishing-ribbon",
+   "category": "ribbon",
+   "name": "Wishing Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/wishing-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/wishing-ribbon.png",
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/wishing-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/world-ability-ribbon",
+   "category": "ribbon",
+   "name": "World Ability Ribbon",
+   "origin_gen": 4,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/world-ability-ribbon.png",
+   "variants": {
+    "gen-4": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/world-ability-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/world-champion-ribbon",
+   "category": "ribbon",
+   "name": "World Champion Ribbon",
+   "origin_gen": 5,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/world-champion-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/world-champion-ribbon.png",
+    "gen-5": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/world-champion-ribbon.png"
+   }
+  },
+  {
+   "key": "ribbon/world-ribbon",
+   "category": "ribbon",
+   "name": "World Ribbon",
+   "origin_gen": 3,
+   "sprite": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/world-ribbon.png",
+   "variants": {
+    "gen-8": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/gen8/world-ribbon.png",
+    "gen-3": "https://sprites.example.test/files/pokesprite/c5aaa610ff2a/misc/ribbon/world-ribbon.png"
+   }
+  }
+ ]
+}

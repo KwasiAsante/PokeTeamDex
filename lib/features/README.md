@@ -75,7 +75,7 @@ The core team builder feature — the most complex module.
 - EV grid (0–252/stat, 510 total cap with overflow block)
 - IV grid (0–31/stat, renamed DVs with max 15 in Gen 1–2)
 - Tera Type selector (18-type chips, Gen 9 / SV formats only)
-- Ribbon catalog — gen-gated chip-grid picker
+- Ribbon catalog — gen-gated chip-grid picker; chip images are the backend's `/misc/ribbon` images (`RibbonAvatar`, #425), keyed by each `RibbonInfo.miscKey` in `data/ribbon_catalog.dart`; 17 ribbons with no art show the fallback icon
 - Mega/Dynamax/Gigantamax/Alpha toggles (gated by generation)
 - Contest stat sliders + radar chart (Gen 3–4 / no-format only)
 - Pokémon Identity section (instance chain browser)
