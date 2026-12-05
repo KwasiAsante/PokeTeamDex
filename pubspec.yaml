@@ -114,6 +114,7 @@ flutter:
     - assets/data/ps/
     - shared/ps_data/
     - shared/pokemon_registry.json
+    - shared/ribbons.json
     - shared/pokesprite_icons.json
     # Tray icons (TrayService): app icon on Windows/Linux, 16 px on macOS
     - assets/images/app_icon.png

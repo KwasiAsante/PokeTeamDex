@@ -1223,7 +1223,8 @@ poke_team_dex/
 │
 ├── shared/
 │   ├── ps_data/                     # Canonical PS data (moves/items/abilities/pokedex/per-gen learnsets) — bundled into the app AND read directly by the backend
-│   └── pokemon_registry.json        # Canonical sprite/form override registry — same deal, one copy for both sides
+│   ├── pokemon_registry.json        # Canonical sprite/form override registry — same deal, one copy for both sides
+│   └── ribbons.json                 # Ribbon picker catalog (#490): misc-name IDs, categories, gens, pre-#490 ID map
 │
 ├── scripts/
 │   └── sync_ps_data.py              # Downloads + trims PS data into shared/ps_data/

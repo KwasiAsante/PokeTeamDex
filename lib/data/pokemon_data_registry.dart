@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:poke_team_dex/features/teams/data/ribbon_catalog.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart';
 
 typedef MegaFormEntry = ({String baseSpecies, String megaForm});
@@ -76,7 +77,10 @@ class PokemonDataRegistry {
     required this.boxIcons,
   });
 
+  /// Also loads the ribbon catalog (`shared/ribbons.json`, #490), so every
+  /// caller that sets up the registry has it.
   static Future<void> initialize() async {
+    await RibbonCatalog.initialize();
     final raw = await rootBundle.loadString('shared/pokemon_registry.json');
     final j = jsonDecode(raw) as Map<String, dynamic>;
     final iconRaw = await rootBundle.loadString('shared/pokesprite_icons.json');

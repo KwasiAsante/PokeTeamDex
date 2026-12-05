@@ -83,7 +83,7 @@ def test_a_keys_own_rule_and_pin_beat_its_category(conn):
 
 def test_categories_in_order(conn):
     assert MiscChooser(conn, prefs_mod.load(conn)).categories() == {
-        "ribbon": 1, "origin-mark": 1, "special-attribute": 1, "type": 1, "body-style": 1}
+        "ribbon": 6, "origin-mark": 1, "special-attribute": 1, "type": 1, "body-style": 1}
 
 
 # ── routes ───────────────────────────────────────────────────────────────────
@@ -92,15 +92,19 @@ def test_categories_in_order(conn):
 def test_list_categories(client):
     r = client.get("/v1/misc")
     assert r.status_code == 200
-    assert r.json()["categories"][:2] == [{"category": "ribbon", "count": 1}, {"category": "origin-mark", "count": 1}]
+    assert r.json()["categories"][:2] == [{"category": "ribbon", "count": 6}, {"category": "origin-mark", "count": 1}]
 
 
 def test_category_entries(client):
     r = client.get("/v1/misc/ribbon")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert (body["category"], body["count"]) == ("ribbon", 1)
-    (entry,) = body["entries"]
+    assert (body["category"], body["count"]) == ("ribbon", 6)  # 5 from misc_extra.json (#490)
+    by_key = {e["key"]: e for e in body["entries"]}
+    star = by_key["ribbon/twinkling-star-ribbon"]
+    assert (star["name"], star["origin_gen"], star["sprite"], star["variants"]) == (
+        "Twinkling Star Ribbon", 8, None, {})
+    entry = by_key["ribbon/champion-ribbon"]
     assert entry["key"] == "ribbon/champion-ribbon" and entry["name"] == "Champion Ribbon"
     assert entry["names"] == {"eng": "Champion Ribbon"}
     assert entry["description"] == "A Ribbon for clearing the Pokémon League." and entry["origin_gen"] == 3

@@ -5,8 +5,9 @@ import 'package:poke_team_dex/features/teams/data/ribbon_catalog.dart';
 import 'package:poke_team_dex/services/catalog/misc_providers.dart';
 
 /// A ribbon chip's image (#425): the backend's `/misc/ribbon` image for the
-/// ribbon's misc key. The fallback icon when the ribbon has no art, while
-/// `/misc/ribbon` loads, when it can't be fetched, or when the image fails.
+/// ribbon's misc key. The fallback icon for a retired or unknown ribbon
+/// (null), one with no art yet, while `/misc/ribbon` loads, when it can't be
+/// fetched, or when the image fails.
 class RibbonAvatar extends ConsumerWidget {
   const RibbonAvatar(
       {super.key, required this.ribbon, required this.size, required this.iconSize});

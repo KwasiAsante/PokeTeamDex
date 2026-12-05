@@ -136,11 +136,36 @@ def test_no_item_names_without_items_csv(tmp_path):
 
 
 def test_misc_keys_come_from_misc_json(misc):
-    assert set(misc.entries) == {"ribbon/champion-ribbon", "origin-mark/galar", "special-attribute/shiny-leaf",
-                                 "type/fire", "body-style/head"}
+    assert set(misc.entries) - EXTRA_KEYS == {"ribbon/champion-ribbon", "origin-mark/galar",
+                                              "special-attribute/shiny-leaf", "type/fire", "body-style/head"}
     entry = misc.entries["ribbon/champion-ribbon"]
     assert entry.category == "ribbon" and entry.name == "Champion Ribbon"
     assert entry.data["origin_gen"] == 3
+
+
+EXTRA_KEYS = {"ribbon/hisui-ribbon", "ribbon/twinkling-star-ribbon", "ribbon/paldea-champion-ribbon",
+              "ribbon/once-in-a-lifetime-ribbon", "ribbon/partner-ribbon"}
+
+
+def test_misc_extra_adds_the_newer_ribbons(misc):
+    """misc_extra.json (#490): keys PokeSprite lacks, with no files, for custom art."""
+    assert EXTRA_KEYS <= set(misc.entries)
+    star = misc.entries["ribbon/twinkling-star-ribbon"]
+    assert (star.category, star.name, star.data["origin_gen"]) == ("ribbon", "Twinkling Star Ribbon", 8)
+    assert "key" not in star.data
+    assert not any(f.key in EXTRA_KEYS for f in misc.files.values())
+
+
+def test_misc_json_wins_over_misc_extra(tmp_path):
+    misc_path, extra = tmp_path / "misc.json", tmp_path / "extra.json"
+    misc_path.write_text(json.dumps(MISC_JSON), encoding="utf-8")
+    extra.write_text(json.dumps({"_comment": "x", "ribbon": [
+        {"key": "champion-ribbon", "name": {"eng": "Other"}, "origin_gen": 9},
+        {"key": "new-ribbon", "name": {"eng": "New Ribbon"}}]}), encoding="utf-8")
+    m = load_misc(misc_path, extra)
+    assert m.entries["ribbon/champion-ribbon"].name == "Champion Ribbon"
+    assert m.entries["ribbon/new-ribbon"].name == "New Ribbon"
+    assert set(m.entries) & EXTRA_KEYS == set()  # only the given supplement
 
 
 # ── matchers ────────────────────────────────────────────────────────────────
@@ -237,6 +262,8 @@ def test_custom_item_and_misc_names(items, misc):
     assert m.keys == ("stick",) and m.domain == "item"  # an alias is its item
     m = match_custom("misc/ribbon/champion-ribbon/sprite--fan.png", items, misc)
     assert (m.keys, m.style, m.domain) == (("ribbon/champion-ribbon",), "fan", "misc")
+    m = match_custom("misc/ribbon/twinkling-star-ribbon/sprite.png", items, misc)
+    assert m.keys == ("ribbon/twinkling-star-ribbon",)  # a misc_extra.json key takes custom art (#490)
     assert "not an item name" in match_custom("items/nope/sprite.png", items, misc).reason
     assert "can't read" in match_custom("items/leftovers/icon.png", items, misc).reason
     assert match_custom("pikachu/artwork.png", items, misc) is None  # a Pokémon's
@@ -306,7 +333,11 @@ def test_build_indexes_item_and_misc_files(data):
 
     assert "pink-bow" in other_coverage(conn, "item") and "leftovers" not in other_coverage(conn, "item")
     assert "leek" not in other_coverage(conn, "item")  # an alias has no files of its own
-    assert other_coverage(conn, "misc") == ["body-style/head", "origin-mark/galar", "special-attribute/shiny-leaf"]
+    assert other_coverage(conn, "misc") == sorted(
+        {"body-style/head", "origin-mark/galar", "special-attribute/shiny-leaf"} | EXTRA_KEYS)
+    # misc_extra.json's keys are listed, with no image (#490).
+    star = conn.execute("SELECT name, data FROM misc_key WHERE key = 'ribbon/twinkling-star-ribbon'").fetchone()
+    assert star[0] == "Twinkling Star Ribbon" and json.loads(star[1])["origin_gen"] == 8
 
 
 def test_item_assignments_by_hand_survive_rebuilds(data):
