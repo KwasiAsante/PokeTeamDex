@@ -1,6 +1,7 @@
 // The slot config screen's ribbons with the shared/ribbons.json catalog
-// (#490): IDs stored before #490 show as their ribbon and are saved under the
-// new ID; a retired ID is kept, listed apart, and can be removed.
+// (#490, #491): IDs stored before #490 show as their ribbon and are saved
+// under the new ID; retired IDs are dropped; an unknown ID is listed apart and
+// can be removed.
 
 import 'dart:convert';
 
@@ -160,7 +161,7 @@ void main() {
   FilterChip chip(WidgetTester tester, String label) => tester.widget<FilterChip>(
       find.widgetWithText(FilterChip, label, skipOffstage: false).first);
 
-  testWidgets('old IDs show as their ribbon; a retired one is listed apart',
+  testWidgets('old IDs show as their ribbon; a retired one is dropped',
       (tester) async {
     final db = openTestDatabase();
     final (teamId, _) = await seed(db, ['champion', 'cool-great', 'bt-normal']);
@@ -170,19 +171,17 @@ void main() {
     expect(chip(tester, 'Cool Ribbon Super').selected, isTrue);
     expect(chip(tester, 'Cool Ribbon Great').selected, isFalse); // the Sinnoh one
     expect(find.text('No longer in the ribbon list', skipOffstage: false),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey('unlisted-ribbon-bt-normal'), skipOffstage: false),
-        findsOneWidget);
-    expect(find.text('Battle Tower (Normal)', skipOffstage: false), findsOneWidget);
+        findsNothing);
+    expect(find.text('Battle Tower (Normal)', skipOffstage: false), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('saving writes the new IDs and keeps a retired one',
+  testWidgets('saving writes the new IDs, without retired ones',
       (tester) async {
     final db = openTestDatabase();
-    final (teamId, slotId) = await seed(db, ['effort', 'bt-normal']);
+    final (teamId, slotId) = await seed(db, ['effort', 'bt-normal', 'effort-ribbon']);
     await pump(tester, db, teamId);
 
     await tester.tap(find.widgetWithText(TextButton, 'Save'));
@@ -190,21 +189,23 @@ void main() {
 
     final slot = await (db.select(db.teamSlots)..where((s) => s.id.equals(slotId)))
         .getSingle();
-    expect((jsonDecode(slot.ribbons!) as List).toSet(), {'effort-ribbon', 'bt-normal'});
+    expect(jsonDecode(slot.ribbons!), ['effort-ribbon']);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('a retired ID can be removed', (tester) async {
+  testWidgets('an unknown ID is listed apart and can be removed',
+      (tester) async {
     final db = openTestDatabase();
-    final (teamId, slotId) = await seed(db, ['effort', 'count-50']);
+    final (teamId, slotId) = await seed(db, ['effort', 'future-ribbon']);
     await pump(tester, db, teamId);
 
-    final unlisted = find.byKey(const ValueKey('unlisted-ribbon-count-50'));
+    final unlisted = find.byKey(const ValueKey('unlisted-ribbon-future-ribbon'));
     await tester.ensureVisible(unlisted);
     await tester.pumpAndSettle();
-    expect(find.text('Count 50 Ribbon'), findsOneWidget);
+    expect(find.text('No longer in the ribbon list'), findsOneWidget);
+    expect(find.text('future-ribbon'), findsOneWidget);
     await tester.tap(find.descendant(
         of: unlisted, matching: find.byTooltip('Remove')));
     await tester.pumpAndSettle();

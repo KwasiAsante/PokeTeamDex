@@ -58,7 +58,8 @@ backend/
 │   │   ├── sprite_service.py    # SpriteServiceClient — Pokémon (#358) and item (#420) sprite URLs, misc (#424) from the sprite service
 │   │   ├── misc_service.py      # MiscService — /misc: 5-minute memory copy + last good answer in catalog_cache (#424)
 │   │   ├── catalog_service.py   # CatalogService — moves/items/abilities PokéAPI+PS consolidation
-│   │   └── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
+│   │   ├── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
+│   │   └── ribbon_ids.py        # normalize_ribbons — maps pre-#490 ribbon IDs (shared/ribbons.json) on every incoming slot/instance ribbon list (#491)
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
 │   └── core/
 │       ├── config.py     # Pydantic Settings — reads from .env
@@ -78,7 +79,8 @@ backend/
 │       ├── 0008_add_sort_order_and_is_box.py
 │       ├── 0009_add_pokemon_resolved.py
 │       ├── 0010_add_catalog_cache.py
-│       └── 0011_add_tags.py  # tags table; tag_ids INTEGER[] on teams + team_folders (#462)
+│       ├── 0011_add_tags.py  # tags table; tag_ids INTEGER[] on teams + team_folders (#462)
+│       └── 0012_ribbon_ids.py  # data: pre-#490 ribbon IDs → today's, retired ones dropped (#491)
 ├── backup/               # Neon → local Postgres daily backup stack (see SETUP.md → Backups)
 │   ├── docker-compose.yml  # backup-db (postgres:18, no published port) + backup-runner
 │   ├── Dockerfile          # postgres:18 client tools + curl
@@ -137,7 +139,7 @@ python -m pytest tests
 
 CI runs the whole suite on every PR touching `backend/` or `shared/` (`.github/workflows/backend-check.yml`, #477), with a throwaway Postgres for the test below.
 
-`tests/test_sync_tags.py` (tag sync, #462) needs a real PostgreSQL and is skipped unless `TEST_DATABASE_URL` is set. It drops and recreates every table, so only point it at a database whose data can be lost. The local compose Postgres (`poketeamdex`) is for testing, so use that:
+`tests/test_sync_tags.py` (tag sync, #462) and the migration test in `tests/test_ribbon_ids.py` (#491) need a real PostgreSQL and are skipped unless `TEST_DATABASE_URL` is set. It drops and recreates every table, so only point it at a database whose data can be lost. The local compose Postgres (`poketeamdex`) is for testing, so use that:
 
 ```bash
 TEST_DATABASE_URL=postgresql+asyncpg://dev:dev@localhost:5432/poketeamdex python -m pytest tests/test_sync_tags.py

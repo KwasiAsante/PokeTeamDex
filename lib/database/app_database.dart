@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:poke_team_dex/database/connection_native.dart'
     if (dart.library.html) 'package:poke_team_dex/database/connection_web.dart';
+import 'package:poke_team_dex/database/ribbon_id_migration.dart';
 import 'package:poke_team_dex/database/tables/app_config_table.dart';
 import 'package:poke_team_dex/database/tables/favorites_table.dart';
 import 'package:poke_team_dex/database/tables/int_list_converter.dart';
@@ -22,7 +23,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -130,6 +131,12 @@ class AppDatabase extends _$AppDatabase {
             } catch (_) {}
             try {
               await m.addColumn(teamFolders, teamFolders.tagIds);
+            } catch (_) {}
+          }
+          if (from < 14) {
+            // Ribbon IDs (#491): pre-#490 IDs → today's, retired ones dropped.
+            try {
+              await migrateRibbonIdsV14(this);
             } catch (_) {}
           }
         },
