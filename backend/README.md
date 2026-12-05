@@ -135,6 +135,8 @@ alembic revision --autogenerate -m "description"  # Generate new migration
 python -m pytest tests
 ```
 
+CI runs the whole suite on every PR touching `backend/` or `shared/` (`.github/workflows/backend-check.yml`, #477), with a throwaway Postgres for the test below.
+
 `tests/test_sync_tags.py` (tag sync, #462) needs a real PostgreSQL and is skipped unless `TEST_DATABASE_URL` is set. It drops and recreates every table, so only point it at a database whose data can be lost. The local compose Postgres (`poketeamdex`) is for testing, so use that:
 
 ```bash
