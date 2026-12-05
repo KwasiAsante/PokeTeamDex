@@ -64,7 +64,13 @@ void _workmanagerCallback() {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load(fileName: '.env');
+  // `.env` is a local/IDE-only debug switch (DEBUG_MODE_ON, DEBUG_API_URL).
+  // It isn't deployed to web (firebase.json ignores dotfiles), so a missing
+  // file must not stop startup; AppConfigRepository falls back to the
+  // production API when dotenv isn't initialized (#481).
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {}
 
   // Capture Flutter framework errors (widget build failures, etc.)
   FlutterError.onError = (details) {
