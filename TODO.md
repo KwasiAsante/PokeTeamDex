@@ -142,6 +142,7 @@
 - [x] Integration tests — full CRUD flow: create folder → team → add slots → verify Drift DB
 - [x] Integration tests — conflict resolution (local newer, remote newer, remote deleted)
 - [ ] Integration tests — offline → online sync (write offline, come online, verify push + pull) *(requires HTTP mock layer; deferred post-release)*
+- [ ] CI: run the backend tests (`backend/tests`) on PRs *(#477)*
 
 ---
 
@@ -386,7 +387,7 @@
   - [x] Sprite service: item lookup and preferences *(#417)*
   - [x] Sprite service: item and misc admin API *(#418)*
   - [x] Sprite service: item and misc admin UI *(#419)*
-  - [ ] Backend: overlay item sprites from the sprite service *(#420)*
+  - [x] Backend: overlay item sprites from the sprite service *(#420)*
   - [ ] App: item detail header uses the catalog sprite *(#421)*
   - [ ] Item sprite change report and cut-over *(#422)*
   - [x] Sprite service: misc lookup *(#423)*
