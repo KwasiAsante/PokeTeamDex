@@ -175,6 +175,7 @@ Bidirectional sync engine.
 | ---- | ------- |
 | `sync_service.dart` | `SyncService.run(token)` — orchestrates push then pull; a 401 stops the run with `kSessionExpiredMessage` and leaves queued ops untouched (#438) |
 | `sync_providers.dart` | `syncServiceProvider`; `triggerSync(ref)` helper called from screens |
+| `background_sync.dart` | `runBackgroundSync(db, token)` — one sync run with no Riverpod, for the Android WorkManager task in `main.dart` (hourly). Builds the repositories and a `SyncService`, passes the token to `run()` (it skips the run without one, #479), and logs the result instead of using `SyncStateNotifier`, which needs a provider container. Does nothing when signed out |
 | `sync_status.dart` | `SyncResult` (success/failure/partial), `SyncPhase` enum |
 
 ### Push phase (`_drain`)

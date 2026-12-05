@@ -2,27 +2,18 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
-import 'package:poke_team_dex/database/repositories/meta_repository.dart';
-import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
-import 'package:poke_team_dex/database/repositories/tag_repository.dart';
-import 'package:poke_team_dex/database/repositories/team_folder_repository.dart';
-import 'package:poke_team_dex/database/repositories/team_repository.dart';
-import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
-import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
 import 'package:poke_team_dex/features/settings/presentation/credits_sheet.dart';
 import 'package:poke_team_dex/router/app_router.dart';
-import 'package:poke_team_dex/services/api/team_sync_api.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
-import 'package:poke_team_dex/services/sync/sync_service.dart';
+import 'package:poke_team_dex/services/sync/background_sync.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:poke_team_dex/services/firebase/fcm_service.dart';
 import 'package:poke_team_dex/data/pokemon_data_registry.dart';
@@ -58,54 +49,12 @@ void _workmanagerCallback() {
       await Hive.openBox('pokeapi_cache');
 
       final db = AppDatabase();
-      final configRepo  = AppConfigRepository(db);
-      final metaRepo    = MetaRepository(db);
-      final syncQueue   = SyncQueueRepository(db);
-      final folderRepo  = TeamFolderRepository(db);
-      final teamRepo    = TeamRepository(db);
-      final slotRepo        = TeamSlotRepository(db, syncQueue);
-      final instanceRepo    = PokemonInstanceRepository(db, syncQueue);
-      final tagRepo         = TagRepository(db, syncQueue);
-
-      final apiBaseUrl = await configRepo.getApiBaseUrl();
-      final prefs      = await SharedPreferences.getInstance();
-      final token      = prefs.getString('auth_token');
-
-      // Skip if not authenticated
-      if (token == null || token.isEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      try {
+        await runBackgroundSync(db: db, token: prefs.getString('auth_token'));
+      } finally {
         await db.close();
-        return true;
       }
-
-      final dio = Dio(BaseOptions(
-        baseUrl: apiBaseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-      ));
-      dio.interceptors.add(InterceptorsWrapper(
-        onRequest: (options, handler) {
-          options.headers['Authorization'] = 'Bearer $token';
-          handler.next(options);
-        },
-      ));
-
-      final api      = TeamSyncApi(dio);
-      final notifier = SyncStateNotifier();
-
-      await SyncService(
-        syncQueue:    syncQueue,
-        folderRepo:   folderRepo,
-        teamRepo:     teamRepo,
-        slotRepo:     slotRepo,
-        instanceRepo: instanceRepo,
-        tagRepo:      tagRepo,
-        metaRepo:     metaRepo,
-        api:          api,
-        db:           db,
-        notifier:     notifier,
-      ).run();
-
-      await db.close();
       return true;
     } catch (_) {
       return false;
@@ -153,8 +102,9 @@ void main() async {
   // Load stored auth token before first frame
   final token = await loadStoredToken();
 
-  // Register WorkManager background task (Android/iOS only)
-  if (!kIsWeb && !Platform.isWindows && Platform.isAndroid && !Platform.isLinux) {
+  // Register the WorkManager background sync (Android only: iOS would need
+  // BGTaskScheduler entries in Info.plist and AppDelegate, which it doesn't have).
+  if (!kIsWeb && Platform.isAndroid) {
     await Workmanager().initialize(_workmanagerCallback);
     await Workmanager().registerPeriodicTask(
       _syncTaskName,
