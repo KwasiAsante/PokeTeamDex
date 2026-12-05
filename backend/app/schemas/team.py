@@ -24,9 +24,26 @@ class FolderResponse(BaseModel):
     id: int = Field(..., description="Database ID of the folder.")
     name: str = Field(..., description="Display name.")
     sort_order: int = Field(..., description="Position among sibling folders (ascending).")
+    tag_ids: list[int] = Field(default_factory=list, description="Ids of the folder's tags (see `tags` in the pull response).")
     is_deleted: bool = Field(..., description="True if soft-deleted. Pull responses include deleted records so clients can purge them locally.")
     created_at: datetime = Field(..., description="UTC timestamp of creation.")
     updated_at: datetime = Field(..., description="UTC timestamp of last modification — used as the sync delta cursor.")
+
+    model_config = {"from_attributes": True}
+
+
+# ── Tag ───────────────────────────────────────────────────────────────────────
+
+class TagResponse(BaseModel):
+    """A tag the user can put on teams and folders (#433)."""
+
+    id: int = Field(..., description="Database ID of the tag.")
+    name: str = Field(..., description="Display name, unique per user ignoring case.")
+    color: int | None = Field(..., description="ARGB colour (0xAARRGGBB), or null for the app's default chip colour.")
+    sort_order: int = Field(..., description="Position in the tag manager (ascending).")
+    is_deleted: bool = Field(..., description="True if soft-deleted. Its id has been removed from every team and folder.")
+    created_at: datetime = Field(..., description="UTC timestamp of creation.")
+    updated_at: datetime = Field(..., description="UTC timestamp of last modification.")
 
     model_config = {"from_attributes": True}
 
@@ -56,6 +73,7 @@ class TeamResponse(BaseModel):
     format_label: str | None = Field(..., description="Competitive format label (e.g. 'OU', 'VGC 2024'). Set via sync push.")
     sort_order: int = Field(..., description="Position among teams (ascending).")
     is_box: bool = Field(..., description="True when this entry is used as a storage box rather than a competitive team.")
+    tag_ids: list[int] = Field(default_factory=list, description="Ids of the team's tags (see `tags` in the pull response).")
     is_deleted: bool = Field(..., description="True if soft-deleted.")
     created_at: datetime = Field(..., description="UTC timestamp of creation.")
     updated_at: datetime = Field(..., description="UTC timestamp of last modification.")
@@ -185,6 +203,7 @@ class SlotResponse(BaseModel):
 class SyncPullResponse(BaseModel):
     """Everything the user has on the server (or only what changed since `since`)."""
 
+    tags: list[TagResponse] = Field(default_factory=list, description="All (or delta-updated) tags for the user. Merge these before folders and teams, which refer to them by id.")
     folders: list[FolderResponse] = Field(..., description="All (or delta-updated) folders for the user.")
     teams: list[TeamResponse] = Field(..., description="All (or delta-updated) teams for the user.")
     instances: list[InstanceResponse] = Field(..., description="All (or delta-updated) Pokémon instances, ordered by ID so parents always precede children.")
@@ -193,6 +212,36 @@ class SyncPullResponse(BaseModel):
 
 # ── Sync push — discriminated op union ────────────────────────────────────────
 
+class TagCreateOp(BaseModel):
+    """Sync op: create a tag. If the user already has a live tag with the same
+    name (ignoring case), that tag is reused and its id returned instead."""
+
+    type: Literal["tag_create"] = Field(description="Op type: always 'tag_create'.")
+    client_local_id: int = Field(..., description="Client-assigned temporary ID for this tag. Returned in SyncPushCreated, and usable in tag_client_local_ids of later ops in the batch.")
+    name: str = Field(..., min_length=1, max_length=50, description="Display name of the tag.")
+    color: int | None = Field(None, ge=0, le=0xFFFFFFFF, description="ARGB colour (0xAARRGGBB), or null for the default.")
+    sort_order: int = Field(0, description="Sort position among tags (ascending).")
+
+
+class TagUpdateOp(BaseModel):
+    """Sync op: rename, recolour and/or reorder a tag."""
+
+    type: Literal["tag_update"] = Field(description="Op type: always 'tag_update'.")
+    remote_id: int = Field(..., description="Server-assigned ID of the tag to update.")
+    name: str = Field(..., min_length=1, max_length=50, description="New display name. Ignored if another live tag of the user already has it (ignoring case).")
+    color: int | None = Field(None, ge=0, le=0xFFFFFFFF, description="New colour. Only applied when update_color is true; null resets to the default.")
+    update_color: bool = Field(False, description="Set to true to apply the color value.")
+    sort_order: int | None = Field(None, description="New sort position. Only applied when update_sort_order is true.")
+    update_sort_order: bool = Field(False, description="Set to true to apply the sort_order value.")
+
+
+class TagDeleteOp(BaseModel):
+    """Sync op: soft-delete a tag and remove it from every team and folder."""
+
+    type: Literal["tag_delete"] = Field(description="Op type: always 'tag_delete'.")
+    remote_id: int = Field(..., description="Server-assigned ID of the tag to soft-delete.")
+
+
 class FolderCreateOp(BaseModel):
     """Sync op: create a folder."""
 
@@ -200,6 +249,8 @@ class FolderCreateOp(BaseModel):
     client_local_id: int = Field(..., description="Client-assigned temporary ID for this folder. Returned in SyncPushCreated so the client can map it to the server-assigned remote_id.")
     name: str = Field(..., description="Display name of the folder.")
     sort_order: int = Field(0, description="Sort position among folders (ascending).")
+    tag_ids: list[int] = Field(default_factory=list, description="Server-assigned ids of already-synced tags. Ids the user doesn't own, or of deleted tags, are dropped.")
+    tag_client_local_ids: list[int] = Field(default_factory=list, description="Temporary tag ids from tag_create ops in the same batch.")
 
 
 class FolderUpdateOp(BaseModel):
@@ -210,6 +261,9 @@ class FolderUpdateOp(BaseModel):
     name: str = Field(..., description="New display name.")
     sort_order: int | None = Field(None, description="New sort position. Only applied when update_sort_order is true.")
     update_sort_order: bool = Field(False, description="Set to true to apply the sort_order value. When false, sort_order is ignored (allowing a plain rename without touching position).")
+    update_tag_ids: bool = Field(False, description="Set to true to replace the folder's tags with tag_ids + tag_client_local_ids. When false, both are ignored.")
+    tag_ids: list[int] = Field(default_factory=list, description="Server-assigned ids of already-synced tags. Ids the user doesn't own, or of deleted tags, are dropped.")
+    tag_client_local_ids: list[int] = Field(default_factory=list, description="Temporary tag ids from tag_create ops in the same batch.")
 
 
 class FolderDeleteOp(BaseModel):
@@ -231,6 +285,8 @@ class TeamCreateOp(BaseModel):
     # Exactly one of these two should be set when a folder is involved.
     folder_remote_id: int | None = Field(None, description="Server-assigned folder ID. Use when the folder is already synced.")
     folder_client_local_id: int | None = Field(None, description="Temporary folder ID from a folder_create op in the same batch. Set this instead of folder_remote_id when the folder is also being created in this push.")
+    tag_ids: list[int] = Field(default_factory=list, description="Server-assigned ids of already-synced tags. Ids the user doesn't own, or of deleted tags, are dropped.")
+    tag_client_local_ids: list[int] = Field(default_factory=list, description="Temporary tag ids from tag_create ops in the same batch.")
 
 
 class TeamUpdateOp(BaseModel):
@@ -250,6 +306,9 @@ class TeamUpdateOp(BaseModel):
     update_folder: bool = Field(False, description="Set to true to change the folder assignment. When false, folder fields are ignored (prevents accidental folder clear on plain renames).")
     folder_remote_id: int | None = Field(None, description="Server-assigned folder ID. Use when moving to an already-synced folder.")
     folder_client_local_id: int | None = Field(None, description="Temporary folder ID from a folder_create op in the same batch.")
+    update_tag_ids: bool = Field(False, description="Set to true to replace the team's tags with tag_ids + tag_client_local_ids. When false, both are ignored.")
+    tag_ids: list[int] = Field(default_factory=list, description="Server-assigned ids of already-synced tags. Ids the user doesn't own, or of deleted tags, are dropped.")
+    tag_client_local_ids: list[int] = Field(default_factory=list, description="Temporary tag ids from tag_create ops in the same batch.")
 
 
 class TeamDeleteOp(BaseModel):
@@ -352,7 +411,8 @@ class SlotDeleteOp(BaseModel):
 
 
 SyncOp = Annotated[
-    FolderCreateOp | FolderUpdateOp | FolderDeleteOp
+    TagCreateOp | TagUpdateOp | TagDeleteOp
+    | FolderCreateOp | FolderUpdateOp | FolderDeleteOp
     | TeamCreateOp | TeamUpdateOp | TeamDeleteOp
     | InstanceCreateOp | InstanceUpdateOp
     | SlotUpsertOp | SlotDeleteOp,
@@ -363,13 +423,13 @@ SyncOp = Annotated[
 class SyncPushRequest(BaseModel):
     """Body of `POST /sync/push`: queued client operations, applied in order as one batch."""
 
-    ops: list[SyncOp] = Field(..., description="Ordered list of operations to apply. Applied sequentially; cross-references within the batch (client_local_id → remote_id) are resolved as each op is processed.")
+    ops: list[SyncOp] = Field(..., description="Ordered list of operations to apply. Tag ops run first (in their order), then the rest sequentially; cross-references within the batch (client_local_id → remote_id) are resolved as each op is processed.")
 
 
 class SyncPushCreated(BaseModel):
     """The server ID given to an entity a create op made."""
 
-    entity_type: str = Field(..., description="Type of entity created: 'folder', 'team', or 'instance'.")
+    entity_type: str = Field(..., description="Type of entity created: 'tag', 'folder', 'team', or 'instance'. A tag_create that matched an existing tag by name returns that tag's id.")
     client_local_id: int = Field(..., description="The client_local_id from the originating create op.")
     remote_id: int = Field(..., description="Server-assigned ID for the newly created entity.")
 

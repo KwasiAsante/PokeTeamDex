@@ -1,6 +1,9 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, SmallInteger, String, Text, func
+from sqlalchemy import (
+    BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, SmallInteger, String, Text, func, text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -38,6 +41,40 @@ class PokemonInstance(Base):
     slots: Mapped[list["TeamSlot"]] = relationship("TeamSlot", back_populates="instance")
 
 
+class Tag(Base):
+    """A user's label for teams and folders (#433). One pool per user, shared
+    by teams and folders; a team or folder lists its tags in ``tag_ids``.
+    Deleting a tag soft-deletes it and strips its id from every ``tag_ids``
+    (routers/sync.py)."""
+
+    __tablename__ = "tags"
+    __table_args__ = (
+        # Names are unique per user, ignoring case, among live tags. The push
+        # handler reuses or skips on a clash so this never fails a batch.
+        Index(
+            "uq_tags_user_lower_name",
+            "user_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("NOT is_deleted"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(50))
+    # ARGB colour (0xAARRGGBB, can exceed int32); null: the app's default chip colour
+    color: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # ascending
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
 class TeamFolder(Base):
     """A named group of teams. Deleting one soft-deletes its teams and their
     slots (routers/folders.py)."""
@@ -48,6 +85,9 @@ class TeamFolder(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # ascending
+    tag_ids: Mapped[list[int]] = mapped_column(  # Tag ids, owned by the same user
+        ARRAY(Integer), default=list, server_default="{}"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -76,6 +116,9 @@ class Team(Base):
     format_label: Mapped[str | None] = mapped_column(String(100), nullable=True)  # e.g. 'OU', 'VGC 2024'
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # ascending
     is_box: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # storage, not a team
+    tag_ids: Mapped[list[int]] = mapped_column(  # Tag ids, owned by the same user
+        ARRAY(Integer), default=list, server_default="{}"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -41,12 +41,12 @@ backend/
 │   │   └── catalog.py    # GET /moves, /items, /abilities (list + single-entry)
 │   ├── models/
 │   │   ├── user.py       # User ORM model
-│   │   ├── team.py       # Team, TeamSlot, TeamFolder, PokemonInstance ORM models
+│   │   ├── team.py       # Tag, Team, TeamSlot, TeamFolder, PokemonInstance ORM models
 │   │   └── pokemon_resolved.py  # PokemonResolved cache table
 │   ├── schemas/
 │   │   ├── auth.py       # RegisterRequest, LoginRequest, TokenResponse
 │   │   ├── team.py       # SyncOp variants, SyncPushRequest, SyncPushResponse,
-│   │   │                 # SyncPullResponse, TeamResponse, SlotResponse
+│   │   │                 # SyncPullResponse, TagResponse, TeamResponse, SlotResponse
 │   │   ├── pokemon_resolved.py  # PokemonResolvedResponse, VarietiesResponse, FormsResponse,
 │   │   │   # SmogonResponse, MovesResponse, FlavorTextResponse, SmogonSet, EventMove, SpriteUrls
 │   │   ├── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
@@ -74,7 +74,8 @@ backend/
 │       ├── 0007_add_tera_type_to_slots.py
 │       ├── 0008_add_sort_order_and_is_box.py
 │       ├── 0009_add_pokemon_resolved.py
-│       └── 0010_add_catalog_cache.py
+│       ├── 0010_add_catalog_cache.py
+│       └── 0011_add_tags.py  # tags table; tag_ids INTEGER[] on teams + team_folders (#462)
 ├── backup/               # Neon → local Postgres daily backup stack (see SETUP.md → Backups)
 │   ├── docker-compose.yml  # backup-db (postgres:18, no published port) + backup-runner
 │   ├── Dockerfile          # postgres:18 client tools + curl
@@ -125,17 +126,37 @@ alembic downgrade -1      # Roll back one
 alembic revision --autogenerate -m "description"  # Generate new migration
 ```
 
+## Tests
+
+```bash
+python -m pytest tests
+```
+
+`tests/test_sync_tags.py` (tag sync, #462) needs a real PostgreSQL and is skipped unless `TEST_DATABASE_URL` is set. It drops and recreates every table, so point it at a throwaway database, e.g. one created in the local compose Postgres:
+
+```bash
+docker exec poketeamdex_db psql -U dev -d poketeamdex -c "CREATE DATABASE poketeamdex_test"
+TEST_DATABASE_URL=postgresql+asyncpg://dev:dev@localhost:5432/poketeamdex_test python -m pytest tests/test_sync_tags.py
+```
+
 ## Key Endpoints
 
 ### POST /sync/push
 
 Accepts a batch of typed operations. Operations within the same batch can reference each other via `client_local_id` — the server resolves references and returns remoteId mappings.
 
-Supported op types: `folder_create`, `folder_update`, `folder_delete`, `team_create`, `team_update`, `team_delete`, `instance_create`, `instance_update`, `slot_upsert`, `slot_delete`.
+Supported op types: `tag_create`, `tag_update`, `tag_delete`, `folder_create`, `folder_update`, `folder_delete`, `team_create`, `team_update`, `team_delete`, `instance_create`, `instance_update`, `slot_upsert`, `slot_delete`.
+
+Tags (#462):
+
+- Tag ops run **first** in a batch, so folder/team ops can reference a new tag through `tag_client_local_ids`.
+- Folders and teams carry `tag_ids` (server tag ids) + `tag_client_local_ids`. Create ops always apply them; update ops only when `update_tag_ids` is true. Ids the user doesn't own, or of deleted tags, are dropped.
+- Tag names are unique per user, ignoring case (partial unique index on live tags). A `tag_create` whose name already exists reuses that tag and returns its id; a `tag_update` rename onto another tag's name is skipped.
+- `tag_delete` soft-deletes the tag and removes its id from every team and folder, bumping their `updated_at` so other devices pull the change.
 
 ### GET /sync/pull?since=\<ISO8601\>
 
-Returns all entities belonging to the authenticated user that were updated after `since`. Includes soft-deleted entities (so clients can hard-delete locally).
+Returns all entities belonging to the authenticated user that were updated after `since`: `tags`, `folders`, `teams`, `instances`, `slots` (merge tags first: folders and teams refer to them by id). Includes soft-deleted entities (so clients can hard-delete locally).
 
 ### GET /ps-data/version
 
