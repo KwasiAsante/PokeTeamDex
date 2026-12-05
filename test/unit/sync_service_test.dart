@@ -5,6 +5,7 @@ import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/meta_repository.dart';
 import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
 import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_folder_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
@@ -20,6 +21,7 @@ class MockFolderRepo extends Mock implements TeamFolderRepository {}
 class MockTeamRepo extends Mock implements TeamRepository {}
 class MockSlotRepo extends Mock implements TeamSlotRepository {}
 class MockInstanceRepo extends Mock implements PokemonInstanceRepository {}
+class MockTagRepo extends Mock implements TagRepository {}
 class MockMetaRepo extends Mock implements MetaRepository {}
 class MockTeamSyncApi extends Mock implements TeamSyncApi {}
 class MockAppDatabase extends Mock implements AppDatabase {
@@ -49,6 +51,14 @@ const _emptyPull = <String, dynamic>{
   'instances': [],
 };
 
+/// No local tags: the heal step and the pull's tag id map read these.
+MockTagRepo _emptyTagRepo() {
+  final repo = MockTagRepo();
+  when(repo.getAll).thenAnswer((_) async => []);
+  when(repo.getUnsynced).thenAnswer((_) async => []);
+  return repo;
+}
+
 SyncService _makeService({
   required MockSyncQueue syncQueue,
   required MockTeamSyncApi api,
@@ -61,6 +71,7 @@ SyncService _makeService({
       teamRepo: MockTeamRepo(),
       slotRepo: MockSlotRepo(),
       instanceRepo: MockInstanceRepo(),
+      tagRepo: _emptyTagRepo(),
       metaRepo: metaRepo,
       api: api,
       db: MockAppDatabase(),

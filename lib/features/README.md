@@ -94,6 +94,7 @@ The core team builder feature — the most complex module.
 `providers/` files:
 
 - `teams_provider.dart` — `foldersProvider`, `allTeamsProvider`, `teamsByFolderProvider`, and the team/folder actions that write to Drift and enqueue sync ops
+- `tags_provider.dart` — `tagsProvider` (all tags in tag-manager order) and tag actions (`createTag`, `renameTag`, `setTagColor`, `reorderTags`, `deleteTag`, `setTeamTags`, `setFolderTags`), thin wrappers over `TagRepository` (#463)
 - `team_list_view_provider.dart` — `teamListViewProvider` (`TeamListView`: query, folder/format/kind filters, sort field, direction) and `filteredTeamListProvider`, which runs `buildTeamListSections()` to produce the folder / ungrouped / format-group / flat sections the screen renders (#460). With "Remember team list view" on, the notifier restores the saved filters and sort on load (dropping deleted folder ids) and saves changes after a 300 ms debounce; search text is never saved (#461)
 
 **`services/showdown_export.dart`** — `buildShowdownExport(team, slots)` produces standard Showdown `.txt` format, including Happiness/Gigantamax/Tera Type lines when set.

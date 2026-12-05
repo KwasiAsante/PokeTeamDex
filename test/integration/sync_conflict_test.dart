@@ -11,6 +11,7 @@ import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/meta_repository.dart';
 import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
 import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_folder_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
@@ -59,6 +60,7 @@ void main() {
       teamRepo: TeamRepository(db),
       slotRepo: TeamSlotRepository(db, syncQueue),
       instanceRepo: PokemonInstanceRepository(db, SyncQueueRepository(db)),
+      tagRepo: TagRepository(db, syncQueue),
       metaRepo: MetaRepository(db),
       api: mockApi,
       db: db,

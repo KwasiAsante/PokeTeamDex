@@ -7,7 +7,7 @@ class PendingSyncOps extends Table {
   /// 'create' | 'update' | 'delete'
   TextColumn get operation => text()();
 
-  /// 'team_folder' | 'team' | 'team_slot'
+  /// 'team_folder' | 'team' | 'team_slot' | 'pokemon_instance' | 'tag'
   TextColumn get entityType => text()();
 
   IntColumn get entityId => integer()();

@@ -8,6 +8,7 @@ import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/repositories/meta_repository.dart';
 import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.dart';
 import 'package:poke_team_dex/database/repositories/sync_queue_repository.dart';
+import 'package:poke_team_dex/database/repositories/tag_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_folder_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_repository.dart';
 import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
@@ -26,6 +27,7 @@ class SyncService {
     required this.teamRepo,
     required this.slotRepo,
     required this.instanceRepo,
+    required this.tagRepo,
     required this.metaRepo,
     required this.api,
     required this.db,
@@ -37,6 +39,7 @@ class SyncService {
   final TeamRepository teamRepo;
   final TeamSlotRepository slotRepo;
   final PokemonInstanceRepository instanceRepo;
+  final TagRepository tagRepo;
   final MetaRepository metaRepo;
   final TeamSyncApi api;
   final AppDatabase db;
@@ -125,6 +128,10 @@ class SyncService {
         if (op.entityType == 'pokemon_instance' && op.operation == 'create')
           op.entityId,
     };
+    final creatingTagIds = <int>{
+      for (final op in activeOps)
+        if (op.entityType == 'tag' && op.operation == 'create') op.entityId,
+    };
 
     await _healOrphanedOps(activeOps);
 
@@ -137,6 +144,7 @@ class SyncService {
         creatingFolderIds,
         creatingTeamIds,
         creatingInstanceIds,
+        creatingTagIds,
       );
       if (identical(entry, _kDiscard)) {
         // Op is permanently unprocessable — drop it without sending to server.
@@ -175,6 +183,8 @@ class SyncService {
                 await (db.update(db.pokemonInstances)
                       ..where((i) => i.id.equals(localId)))
                     .write(PokemonInstancesCompanion(remoteId: Value(remoteId)));
+              case 'tag':
+                await _stampTagRemoteId(localId, remoteId);
             }
           }
         });
@@ -265,6 +275,64 @@ class SyncService {
         healedTeams.add(op.entityId);
       }
     }
+
+    // A tag with no remote id and no create op (e.g. the create was dropped
+    // after too many attempts) would hold back every op that references it.
+    // Queue a fresh create; it's picked up on the next drain.
+    final tagsWithCreate = {
+      for (final op in ops)
+        if (op.entityType == 'tag' && op.operation == 'create') op.entityId,
+    };
+    for (final tag in await tagRepo.getUnsynced()) {
+      if (tagsWithCreate.contains(tag.id)) continue;
+      await syncQueue.enqueue(PendingSyncOpsCompanion(
+        operation: const Value('create'),
+        entityType: const Value('tag'),
+        entityId: Value(tag.id),
+        payload: Value(jsonEncode({'name': tag.name, 'color': tag.color})),
+        createdAt: Value(now),
+      ));
+    }
+  }
+
+  /// Gives local tag [localId] the server id [remoteId] from a push.
+  ///
+  /// The server reuses an existing tag when a create's name matches one
+  /// (#462). If that tag is already here under another local id (pulled
+  /// while this create was waiting), the duplicate local tag is folded into
+  /// it instead, so two local rows never share a remote id.
+  Future<void> _stampTagRemoteId(int localId, String remoteId) async {
+    final existing = await tagRepo.getByRemoteId(remoteId);
+    if (existing == null) {
+      await (db.update(db.tags)..where((t) => t.id.equals(localId)))
+          .write(TagsCompanion(remoteId: Value(remoteId)));
+    } else if (existing.id != localId) {
+      await tagRepo.replaceTagIdEverywhere(localId, existing.id);
+      await (db.delete(db.tags)..where((t) => t.id.equals(localId))).go();
+    }
+  }
+
+  /// Translates local tag ids for a team/folder op: tags created in this
+  /// batch go in `tag_client_local_ids`, synced ones in `tag_ids`, deleted
+  /// ones are dropped. Returns null (wait) if a tag hasn't synced yet and
+  /// isn't in this batch.
+  Future<Map<String, List<int>>?> _tagRefs(
+    List<int> localIds,
+    Set<int> creatingTagIds,
+  ) async {
+    final remoteIds = <int>[];
+    final clientIds = <int>[];
+    for (final id in localIds) {
+      if (creatingTagIds.contains(id)) {
+        clientIds.add(id);
+        continue;
+      }
+      final tag = await tagRepo.getByIdOrNull(id);
+      if (tag == null) continue;
+      if (tag.remoteId == null) return null;
+      remoteIds.add(int.parse(tag.remoteId!));
+    }
+    return {'tag_ids': remoteIds, 'tag_client_local_ids': clientIds};
   }
 
   Future<Map<String, dynamic>?> _buildOp(
@@ -272,6 +340,7 @@ class SyncService {
     Set<int> creatingFolderIds,
     Set<int> creatingTeamIds,
     Set<int> creatingInstanceIds,
+    Set<int> creatingTagIds,
   ) async {
     final payload = jsonDecode(op.payload) as Map<String, dynamic>;
 
@@ -280,6 +349,9 @@ class SyncService {
       case 'team_folder:create':
         final folder = await folderRepo.getByIdOrNull(op.entityId);
         if (folder == null) return _kDiscard; // deleted before first sync
+        // Tags come from the row, so ones added before first sync are sent.
+        final folderTags = await _tagRefs(folder.tagIds, creatingTagIds);
+        if (folderTags == null) return null; // wait for a tag create
         return {
           'type': 'folder_create',
           'client_local_id': op.entityId,
@@ -287,6 +359,7 @@ class SyncService {
           // Use current DB sort_order so folders reordered before first sync
           // land at the right position on the server immediately.
           'sort_order': folder.sortOrder,
+          ...folderTags,
         };
 
       case 'team_folder:update':
@@ -301,6 +374,13 @@ class SyncService {
         if (payload.containsKey('sort_order')) {
           folderEntry['update_sort_order'] = true;
           folderEntry['sort_order'] = payload['sort_order'] as int;
+        }
+        if (payload.containsKey('tag_ids')) {
+          // Send the row's current tags: a tag deleted since is dropped.
+          final folderTags = await _tagRefs(folder.tagIds, creatingTagIds);
+          if (folderTags == null) return null; // wait for a tag create
+          folderEntry['update_tag_ids'] = true;
+          folderEntry.addAll(folderTags);
         }
         return folderEntry;
 
@@ -324,6 +404,10 @@ class SyncService {
           'sort_order': team.sortOrder,
           'is_box': payload['is_box'] as bool? ?? false,
         };
+        // Tags come from the row, so ones added before first sync are sent.
+        final teamTags = await _tagRefs(team.tagIds, creatingTagIds);
+        if (teamTags == null) return null; // wait for a tag create
+        entry.addAll(teamTags);
         final folderLocalId = payload['folder_local_id'] as int?;
         if (folderLocalId != null) {
           if (creatingFolderIds.contains(folderLocalId)) {
@@ -370,12 +454,57 @@ class SyncService {
             entry['folder_remote_id'] = int.parse(folder!.remoteId!);
           }
         }
+        if (payload.containsKey('tag_ids')) {
+          // Send the row's current tags: a tag deleted since is dropped.
+          final teamTags = await _tagRefs(team.tagIds, creatingTagIds);
+          if (teamTags == null) return null; // wait for a tag create
+          entry['update_tag_ids'] = true;
+          entry.addAll(teamTags);
+        }
         return entry;
 
       case 'team:delete':
         final remoteId = payload['remote_id'] as String?;
         if (remoteId == null) return _kDiscard; // never reached server
         return {'type': 'team_delete', 'remote_id': int.parse(remoteId)};
+
+      // ── Tags ──────────────────────────────────────────────────────────────
+      // The server runs tag ops before team/folder ops in a batch (#462), so
+      // a tag created here can be assigned by client id in the same push.
+      case 'tag:create':
+        final tag = await tagRepo.getByIdOrNull(op.entityId);
+        if (tag == null) return _kDiscard; // deleted before first sync
+        return {
+          'type': 'tag_create',
+          'client_local_id': op.entityId,
+          'name': tag.name,
+          if (tag.color != null) 'color': tag.color,
+          'sort_order': tag.sortOrder,
+        };
+
+      case 'tag:update':
+        final tag = await tagRepo.getByIdOrNull(op.entityId);
+        if (tag == null) return _kDiscard; // deleted locally
+        if (tag.remoteId == null) return null; // wait for create (heal handles this)
+        // Fields come from the row; the payload's keys say which ones changed.
+        return {
+          'type': 'tag_update',
+          'remote_id': int.parse(tag.remoteId!),
+          'name': tag.name,
+          if (payload.containsKey('color')) ...{
+            'update_color': true,
+            'color': tag.color,
+          },
+          if (payload.containsKey('sort_order')) ...{
+            'update_sort_order': true,
+            'sort_order': tag.sortOrder,
+          },
+        };
+
+      case 'tag:delete':
+        final remoteId = payload['remote_id'] as String?;
+        if (remoteId == null) return _kDiscard; // never reached server
+        return {'type': 'tag_delete', 'remote_id': int.parse(remoteId)};
 
       // ── Instances ─────────────────────────────────────────────────────────
       case 'pokemon_instance:create':
@@ -520,12 +649,13 @@ class SyncService {
     final pullStart = DateTime.now().toUtc();
     final data = await api.pullSince(since);
 
+    final tags = data['tags'] as List? ?? []; // absent before #462
     final folders = data['folders'] as List;
     final teams = data['teams'] as List;
     final instances = data['instances'] as List? ?? [];
     final slots = data['slots'] as List;
     AppLogger().i(
-      'Pull: ${folders.length} folder(s), ${teams.length} team(s), '
+      'Pull: ${tags.length} tag(s), ${folders.length} folder(s), ${teams.length} team(s), '
       '${instances.length} instance(s), ${slots.length} slot(s)',
     );
 
@@ -535,8 +665,11 @@ class SyncService {
     // outside a transaction re-runs every active `.watch()` query (and rebuilds
     // every dependent widget) once per write — a "stream storm" during pull.
     await db.transaction(() async {
-      await _mergeFolders(folders);
-      await _mergeTeams(teams);
+      // Tags first: folders and teams map their remote tag ids to local ones.
+      await _mergeTags(tags);
+      final localTagIds = await _localTagIdsByRemoteId();
+      await _mergeFolders(folders, localTagIds);
+      await _mergeTeams(teams, localTagIds);
       await _mergeInstances(instances);
       await _mergeSlots(slots);
     });
@@ -544,7 +677,80 @@ class SyncService {
     await metaRepo.set(_metaKeyLastPullAt, pullStart.toIso8601String());
   }
 
-  Future<void> _mergeFolders(List remote) async {
+  Future<void> _mergeTags(List remote) async {
+    for (final rt in remote.cast<Map<String, dynamic>>()) {
+      final remoteId = rt['id'].toString();
+      final remoteDeleted = rt['is_deleted'] as bool? ?? false;
+      final remoteUpdatedAt =
+          DateTime.parse(rt['updated_at'] as String).toUtc();
+
+      final existing = await tagRepo.getByRemoteId(remoteId);
+
+      if (remoteDeleted) {
+        if (existing != null) {
+          await tagRepo.replaceTagIdEverywhere(existing.id, null);
+          await (db.delete(db.tags)..where((t) => t.id.equals(existing.id)))
+              .go();
+        }
+        continue;
+      }
+
+      final name = rt['name'] as String;
+      final color = rt['color'] as int?;
+      final sortOrder = rt['sort_order'] as int? ?? 0;
+
+      if (existing == null) {
+        // A local tag with this name still waiting for its create is the
+        // same tag: the server reuses it by name (#462). Adopt the remote id
+        // rather than inserting a duplicate; the pending create then maps to
+        // it too.
+        final pending = await tagRepo.findByName(name);
+        if (pending != null && pending.remoteId == null) {
+          await (db.update(db.tags)..where((t) => t.id.equals(pending.id)))
+              .write(TagsCompanion(remoteId: Value(remoteId)));
+          continue;
+        }
+        await db.into(db.tags).insert(TagsCompanion(
+              name: Value(name),
+              color: Value(color),
+              sortOrder: Value(sortOrder),
+              remoteId: Value(remoteId),
+              updatedAt: Value(remoteUpdatedAt),
+            ));
+      } else if (remoteUpdatedAt.isAfter(existing.updatedAt)) {
+        await (db.update(db.tags)..where((t) => t.id.equals(existing.id)))
+            .write(TagsCompanion(
+          name: Value(name),
+          color: Value(color),
+          sortOrder: Value(sortOrder),
+          updatedAt: Value(remoteUpdatedAt),
+        ));
+      }
+    }
+  }
+
+  Future<Map<String, int>> _localTagIdsByRemoteId() async => {
+        for (final tag in await tagRepo.getAll())
+          if (tag.remoteId != null) tag.remoteId!: tag.id,
+      };
+
+  /// Remote `tag_ids` → local ids; unknown ids are dropped. Absent (a server
+  /// from before #462) leaves the local tags alone.
+  static Value<List<int>> _localTagIds(
+    Map<String, dynamic> row,
+    Map<String, int> localTagIds,
+  ) {
+    final remote = row['tag_ids'] as List?;
+    if (remote == null) return const Value.absent();
+    final seen = <int>{};
+    return Value([
+      for (final id in remote)
+        if (localTagIds[id.toString()] case final local?)
+          if (seen.add(local)) local,
+    ]);
+  }
+
+  Future<void> _mergeFolders(List remote, Map<String, int> localTagIds) async {
     for (final rf in remote.cast<Map<String, dynamic>>()) {
       final remoteId = rf['id'].toString();
       final remoteDeleted = rf['is_deleted'] as bool? ?? false;
@@ -569,6 +775,7 @@ class SyncService {
         await folderRepo.insert(TeamFoldersCompanion(
           name: Value(remoteName),
           sortOrder: Value(remoteSortOrder),
+          tagIds: _localTagIds(rf, localTagIds),
           remoteId: Value(remoteId),
           updatedAt: Value(remoteUpdatedAt),
         ));
@@ -578,13 +785,14 @@ class SyncService {
             .write(TeamFoldersCompanion(
           name: Value(remoteName),
           sortOrder: Value(remoteSortOrder),
+          tagIds: _localTagIds(rf, localTagIds),
           updatedAt: Value(remoteUpdatedAt),
         ));
       }
     }
   }
 
-  Future<void> _mergeTeams(List remote) async {
+  Future<void> _mergeTeams(List remote, Map<String, int> localTagIds) async {
     for (final rt in remote.cast<Map<String, dynamic>>()) {
       final remoteId = rt['id'].toString();
       final remoteDeleted = rt['is_deleted'] as bool? ?? false;
@@ -622,6 +830,7 @@ class SyncService {
           sortOrder: Value(remoteSortOrder),
           isBox: Value(remoteIsBox),
           folderId: Value(localFolderId),
+          tagIds: _localTagIds(rt, localTagIds),
           updatedAt: Value(remoteUpdatedAt),
         ));
       } else if (remoteUpdatedAt.isAfter(existing.updatedAt)) {
@@ -632,6 +841,7 @@ class SyncService {
           sortOrder: Value(remoteSortOrder),
           isBox: Value(remoteIsBox),
           folderId: Value(localFolderId),
+          tagIds: _localTagIds(rt, localTagIds),
           updatedAt: Value(remoteUpdatedAt),
         ));
       }
