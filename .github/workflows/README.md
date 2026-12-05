@@ -16,6 +16,14 @@ Runs `flutter pub get`, `flutter analyze` and `flutter test` on the pinned Flutt
 
 ---
 
+## backend-check.yml — Backend tests
+
+**Trigger:** pull request targeting `main` or push to `main`, when any file under `backend/` (except `backend/backup/`), `shared/` or this workflow changes; also manually dispatchable via `workflow_dispatch`
+
+Installs `backend/requirements.txt` on Python 3.12 (the Dockerfile's version) and runs `pytest` in `backend/` (#477). A `postgres:18` service container (prod's major version) backs `TEST_DATABASE_URL`, so `tests/test_sync_tags.py` runs instead of skipping. Needs no secrets: `tests/conftest.py` sets a dummy `DATABASE_URL` and `SECRET_KEY`, and the sprite service and PokéAPI are mocked. A new push cancels the previous run.
+
+---
+
 ## scripts-check.yml — Scripts tests
 
 **Trigger:** pull request targeting `main` or push to `main`, when any file under `scripts/` (or this workflow) changes; also manually dispatchable via `workflow_dispatch`

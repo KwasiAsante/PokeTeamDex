@@ -1,0 +1,52 @@
+name: Backend Check
+
+# Runs the backend's pytest suite (backend/tests/, #477) when backend/ or the
+# shared/ data it reads changes. A throwaway Postgres service lets the
+# database-backed tests (tests/test_sync_tags.py) run instead of skipping.
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['backend/**', 'shared/**', '!backend/backup/**', '.github/workflows/backend-check.yml']
+  push:
+    branches: [main]
+    paths: ['backend/**', 'shared/**', '!backend/backup/**', '.github/workflows/backend-check.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: backend-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        # Same major version as prod (Neon, Postgres 18).
+        image: postgres:18
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'  # backend/Dockerfile's python:3.12-slim
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
