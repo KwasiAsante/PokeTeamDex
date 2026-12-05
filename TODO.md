@@ -183,6 +183,7 @@
 
 ### Bug Fixes & Polish Needed
 
+- [ ] **Web app crashes on startup since #457** — `.env` was never deployed (`firebase.json` ignores `**/.*`); the old catch-all rewrite served `index.html` for it, which `flutter_dotenv` accepted, but `assets/` misses now 404 and `dotenv.load` throws. Catch the load failure in `main()`; `.env` stays an IDE-only debug switch *(#481)*
 - [x] **Background sync never syncs** — the Android WorkManager task calls `SyncService.run()` without the token, so it returns immediately; pass `token:` *(#479)*
 - [x] **Unsaved changes guard** — when leaving slot config with unsaved changes, show a dialog offering "Discard" or "Save" before navigating away; works in both narrow (PopScope on Scaffold) and wide layout (back button on team detail intercepted via canCloseNotifier)
 - [x] **Sync failure feedback** — push failures are now surfaced; pull still runs on push failure but sync reports error instead of success
