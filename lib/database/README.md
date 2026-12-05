@@ -37,7 +37,7 @@ Local persistence layer built on [Drift](https://drift.simonbinder.eu/) — a ty
 
 | Table | Purpose |
 |-------|---------|
-| `AppConfigs` | Persistent settings (API base URL, theme) |
+| `AppConfigs` | Persistent per-device settings, never synced (API base URL, theme, box size, `remember_team_list_view` + saved `team_list_view` JSON (#461)) |
 | `Favorites` | Starred Pokémon IDs |
 
 ---

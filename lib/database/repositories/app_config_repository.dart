@@ -11,6 +11,8 @@ const _kThemeMode = 'theme_mode';
 const _kPsDirectory = 'ps_directory';
 const _kMaxBoxSize = 'max_box_size';
 const _kMinimizeToTray = 'minimize_to_tray';
+const _kRememberTeamListView = 'remember_team_list_view';
+const _kTeamListView = 'team_list_view';
 const kDefaultApiBaseUrl = 'https://poketeamdex.duckdns.org';
 // Default seed colour — Pokéball red
 const kDefaultSeedColor = 0xFFCC0000;
@@ -40,6 +42,9 @@ class AppConfigRepository {
         .getSingleOrNull();
     return row?.value;
   }
+
+  Future<void> remove(String key) =>
+      (_db.delete(_db.appConfigs)..where((c) => c.key.equals(key))).go();
 
   Future<void> set(String key, String value) =>
       _db.into(_db.appConfigs).insertOnConflictUpdate(
@@ -145,4 +150,24 @@ class AppConfigRepository {
 
   Stream<bool> watchMinimizeToTray() =>
       watch(_kMinimizeToTray).map((v) => v == 'true');
+
+  // ── Remember team list view (#461) ────────────────────────────────────────
+
+  /// Whether the team list's filters and sort are restored between
+  /// sessions. Defaults to false. Local only, never synced.
+  Future<bool> getRememberTeamListView() async =>
+      (await get(_kRememberTeamListView)) == 'true';
+
+  Future<void> setRememberTeamListView(bool value) =>
+      set(_kRememberTeamListView, value.toString());
+
+  Stream<bool> watchRememberTeamListView() =>
+      watch(_kRememberTeamListView).map((v) => v == 'true');
+
+  /// The saved team list view as JSON, or null when none is saved.
+  Future<String?> getTeamListView() => get(_kTeamListView);
+
+  Future<void> setTeamListView(String json) => set(_kTeamListView, json);
+
+  Future<void> clearTeamListView() => remove(_kTeamListView);
 }

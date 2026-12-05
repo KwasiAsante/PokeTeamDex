@@ -15,6 +15,7 @@ import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
 import 'package:poke_team_dex/features/settings/presentation/credits_sheet.dart';
+import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
 import 'package:poke_team_dex/services/sync/sync_status.dart';
@@ -180,13 +181,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   .setUseFormatSprites(v),
             ),
           ),
-          // ── Box size ───────────────────────────────────────────────────────
+          // ── Teams: box size + remember team list view ──────────────────────
           const SizedBox(height: 32),
           const Divider(),
           const SizedBox(height: 16),
-          _SectionHeader('Box Size'),
+          _SectionHeader('Teams'),
           const SizedBox(height: 8),
           _BoxSizeTile(),
+          const SizedBox(height: 8),
+          ref.watch(rememberTeamListViewProvider).when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+            data: (remember) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Remember team list view'),
+              subtitle: const Text(
+                'Keep the team list\'s filters and sort between sessions. '
+                'Search text is not saved.',
+              ),
+              value: remember,
+              onChanged: (v) =>
+                  ref.read(teamListViewProvider.notifier).setRemember(v),
+            ),
+          ),
 
           // ── Pokémon Showdown sync (desktop only) ──────────────────────────
           if (!kIsWeb &&

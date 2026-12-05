@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poke_team_dex/database/app_database.dart';
+import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/services/format/format_providers.dart';
 
@@ -70,6 +74,54 @@ class TeamListView {
   /// is only offered here.
   bool get isDefault => !isNarrowed && sort == TeamListSort.folder && ascending;
 
+  /// True when everything but the search text matches [other].
+  bool sameFilters(TeamListView other) =>
+      kind == other.kind &&
+      sort == other.sort &&
+      ascending == other.ascending &&
+      folderIds.length == other.folderIds.length &&
+      folderIds.containsAll(other.folderIds) &&
+      formatIds.length == other.formatIds.length &&
+      formatIds.containsAll(other.formatIds);
+
+  /// Filters and sort as JSON for "Remember team list view" (#461). The
+  /// search text is left out so the screen doesn't reopen looking empty.
+  String toJson() => jsonEncode({
+        'folderIds': folderIds.toList(),
+        'formatIds': formatIds.toList(),
+        'kind': kind.name,
+        'sort': sort.name,
+        'ascending': ascending,
+      });
+
+  /// Parses [toJson] output; null if it isn't valid. Unknown values fall
+  /// back to the defaults.
+  static TeamListView? fromJson(String source) {
+    try {
+      final m = jsonDecode(source);
+      if (m is! Map<String, dynamic>) return null;
+      T byName<T extends Enum>(List<T> values, Object? name, T fallback) =>
+          values.where((v) => v.name == name).firstOrNull ?? fallback;
+      return TeamListView(
+        folderIds: {
+          for (final id in (m['folderIds'] as List? ?? const []))
+            if (id == null || id is int) id as int?,
+        },
+        formatIds: {
+          for (final id in (m['formatIds'] as List? ?? const []))
+            if (id == null || id is String) id as String?,
+        },
+        kind: byName(TeamKindFilter.values, m['kind'], TeamKindFilter.all),
+        sort: byName(TeamListSort.values, m['sort'], TeamListSort.folder),
+        ascending: m['ascending'] is bool ? m['ascending'] as bool : true,
+      );
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null; // valid JSON of the wrong shape
+    }
+  }
+
   TeamListView copyWith({
     String? query,
     Set<int?>? folderIds,
@@ -88,32 +140,109 @@ class TeamListView {
 }
 
 class TeamListViewNotifier extends Notifier<TeamListView> {
+  /// How long to wait after the last change before saving the view.
+  static const saveDebounce = Duration(milliseconds: 300);
+
+  Timer? _saveTimer;
+
+  /// Mirrors the "Remember team list view" setting. Read once on load;
+  /// [setRemember] is the only writer of that setting, so it updates this
+  /// directly instead of watching the stream (which could deliver a stale
+  /// value after a toggle).
+  bool _remember = false;
+  bool _rememberSetLocally = false;
+  bool _changedByUser = false;
+
   @override
-  TeamListView build() => const TeamListView();
+  TeamListView build() {
+    ref.onDispose(() => _saveTimer?.cancel());
+    listenSelf((previous, next) {
+      if (_remember && previous != null && !next.sameFilters(previous)) {
+        _scheduleSave();
+      }
+    });
+    _loadSaved();
+    return const TeamListView();
+  }
 
-  void setQuery(String query) => state = state.copyWith(query: query);
+  /// Restores the saved filters and sort when "Remember team list view" is
+  /// on (#461). Folder ids that no longer exist are dropped. Skipped if the
+  /// user changed the view before the load finished.
+  Future<void> _loadSaved() async {
+    final config = ref.read(appConfigRepositoryProvider);
+    final remember = await config.getRememberTeamListView();
+    if (!ref.mounted || _rememberSetLocally) return;
+    _remember = remember;
+    if (!remember) return;
+    final json = await config.getTeamListView();
+    final folders = await ref.read(teamFolderRepositoryProvider).getAll();
+    if (!ref.mounted || _changedByUser || json == null) return;
+    final saved = TeamListView.fromJson(json);
+    if (saved == null) return;
+    final folderIds = folders.map((f) => f.id).toSet();
+    state = saved.copyWith(
+      query: state.query,
+      folderIds: saved.folderIds
+          .where((id) => id == null || folderIds.contains(id))
+          .toSet(),
+    );
+  }
 
-  void setFolderIds(Set<int?> ids) => state = state.copyWith(folderIds: ids);
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(saveDebounce, _saveNow);
+  }
 
-  void setFormatIds(Set<String?> ids) => state = state.copyWith(formatIds: ids);
+  Future<void> _saveNow() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!ref.mounted || !_remember) return;
+    await ref.read(appConfigRepositoryProvider).setTeamListView(state.toJson());
+  }
 
-  void setKind(TeamKindFilter kind) => state = state.copyWith(kind: kind);
+  /// Turns "Remember team list view" on or off. On saves the current view
+  /// right away; off clears the saved one.
+  Future<void> setRemember(bool value) async {
+    _remember = value;
+    _rememberSetLocally = true;
+    final config = ref.read(appConfigRepositoryProvider);
+    await config.setRememberTeamListView(value);
+    if (value) {
+      await _saveNow();
+    } else {
+      _saveTimer?.cancel();
+      await config.clearTeamListView();
+    }
+  }
+
+  void _set(TeamListView next) {
+    _changedByUser = true;
+    state = next;
+  }
+
+  void setQuery(String query) => _set(state.copyWith(query: query));
+
+  void setFolderIds(Set<int?> ids) => _set(state.copyWith(folderIds: ids));
+
+  void setFormatIds(Set<String?> ids) => _set(state.copyWith(formatIds: ids));
+
+  void setKind(TeamKindFilter kind) => _set(state.copyWith(kind: kind));
 
   /// Picks a sort field. Picking a new field resets the direction to that
   /// field's default; picking the current one again flips it.
   void setSort(TeamListSort sort) {
     if (sort == state.sort) {
-      state = state.copyWith(ascending: !state.ascending);
+      _set(state.copyWith(ascending: !state.ascending));
     } else {
-      state = state.copyWith(sort: sort, ascending: sort.defaultAscending);
+      _set(state.copyWith(sort: sort, ascending: sort.defaultAscending));
     }
   }
 
   void setAscending(bool ascending) =>
-      state = state.copyWith(ascending: ascending);
+      _set(state.copyWith(ascending: ascending));
 
   /// Back to the default view, search text included.
-  void reset() => state = const TeamListView();
+  void reset() => _set(const TeamListView());
 }
 
 final teamListViewProvider =
