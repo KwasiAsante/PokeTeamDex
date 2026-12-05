@@ -143,3 +143,51 @@ items:
     leaf-letter:
       pins:
       - {source: pokeapi, path: sprites/items/leaf-letter--pikachu.png, note: The icon PokéAPI shows (#417)}
+# Misc sprites (#411, #423): ribbons, marks, type icons and so on. One field,
+# sprite; each category has its own rule. A file's style is the variant
+# PokeSprite's data/misc.json files it under ('gen-8', 'home',
+# 'legends-arceus', …; '<variant>/shadow' for a shadow copy). Per category: the
+# newest full set first, then the older ones. Shadow copies are never chosen
+# by default.
+misc:
+  rules:
+    ribbon:
+      any:  # each ribbon's newest art
+      - {source: pokesprite, style: gen-8}
+      - {source: pokesprite, style: gen-7}
+      - {source: pokesprite, style: gen-6}
+      - {source: pokesprite, style: gen-5}
+      - {source: pokesprite, style: gen-4}
+      - {source: pokesprite, style: gen-3}
+    mark:
+      any:
+      - {source: pokesprite, style: gen-8}
+    origin-mark:
+      any:
+      - {source: pokesprite, style: home}
+      - {source: pokesprite, style: legends-arceus}
+    special-attribute:
+      any:
+      - {source: pokesprite, style: gen-8}
+      - {source: pokesprite, style: legends-arceus}
+      - {source: pokesprite, style: gen-7}
+      - {source: pokesprite, style: gen-6}
+      - {source: pokesprite, style: gen-4}
+    type:
+      any:
+      - {source: pokesprite, style: gen-8}
+      - {source: pokesprite, style: masters}
+      - {source: pokesprite, style: go}
+    type-logo:
+      any:
+      - {source: pokesprite, style: gen-8}
+      - {source: pokesprite, style: legends-arceus}
+    body-style:
+      any:
+      - {source: pokesprite, style: gen-8}
+      - {source: pokesprite, style: gen-6}
+    seal:
+      any:
+      - {source: pokesprite, style: home}
+      - {source: pokesprite, style: gen-8}
+      - {source: pokesprite, style: gen-4}

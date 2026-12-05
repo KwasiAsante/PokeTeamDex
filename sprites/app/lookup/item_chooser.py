@@ -7,7 +7,8 @@ the fewest keys (the generic TM disc stands for every TM), then the first
 by path. An old name (``leek``) answers like the item it names (``stick``).
 
 ``DomainChooser`` is shared with misc (``MiscChooser``, #418/#423), whose
-rule target is the key's category instead of ``sprite``.
+rule target is the key's category instead of ``sprite``: ribbons, origin
+marks and type icons each order their variants differently.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from __future__ import annotations
 import sqlite3
 
 from app.lookup.chooser import _ASSET_COLUMNS, Asset, Choice, _asset, _same
-from app.lookup.prefs import ITEM, MISC, SPRITE, Candidate, DomainPrefs, Preferences
+from app.lookup.prefs import DOMAIN_TARGETS, ITEM, MISC, SPRITE, Candidate, DomainPrefs, Preferences
 
 
 class DomainChooser:
@@ -103,6 +104,34 @@ class MiscChooser(DomainChooser):
     def target(self, key: str) -> str:
         row = self.conn.execute("SELECT category FROM misc_key WHERE key = ?", (key,)).fetchone()
         return row[0] if row else key.split("/", 1)[0]
+
+    def categories(self) -> dict[str, int]:
+        """Category → entry count, in ``MISC_CATEGORIES`` order (#423)."""
+        counts = dict(self.conn.execute("SELECT category, COUNT(*) FROM misc_key GROUP BY category").fetchall())
+        order = list(DOMAIN_TARGETS[MISC]) + sorted(set(counts) - set(DOMAIN_TARGETS[MISC]))
+        return {c: counts[c] for c in order if c in counts}
+
+    def entries(self, category: str | None = None) -> list[sqlite3.Row]:
+        """``misc_key`` rows (key, category, name, data), by key."""
+        sql = "SELECT key, category, name, data FROM misc_key"
+        args: tuple = ()
+        if category is not None:
+            sql, args = sql + " WHERE category = ?", (category,)
+        return self.conn.execute(sql + " ORDER BY key", args).fetchall()
+
+    def category_assets(self, category: str) -> dict[str, list[Asset]]:
+        """Every file of a category's entries, by key: ``assets`` for a whole
+        category in one query (``GET /v1/misc/{category}``)."""
+        rows = self.conn.execute(
+            f"SELECT ak.pokemon_key AS key, {_ASSET_COLUMNS}, ak.match,"
+            " (SELECT COUNT(*) FROM asset_key x WHERE x.asset_id = a.id) AS nkeys"
+            " FROM misc_key m JOIN asset_key ak ON ak.pokemon_key = m.key AND ak.domain = 'misc'"
+            " JOIN asset a ON a.id = ak.asset_id JOIN source s ON s.id = a.source_id"
+            " WHERE m.category = ? ORDER BY a.source_id, a.kind, a.path", (category,)).fetchall()
+        out: dict[str, list[Asset]] = {}
+        for r in rows:
+            out.setdefault(r["key"], []).append(_asset(r, keys=r["nkeys"], match=r["match"]))
+        return out
 
 
 CHOOSERS: dict[str, type[DomainChooser]] = {ITEM: ItemChooser, MISC: MiscChooser}

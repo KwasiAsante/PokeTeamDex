@@ -47,7 +47,8 @@ API answers 403.
 """
 
 TAGS = [
-    {"name": "lookup", "description": "Read-only and public. Which file fills each image field for a Pokémon."},
+    {"name": "lookup", "description": "Read-only and public. Which file fills each image field for a Pokémon, an item "
+                                  "or a misc entry (ribbons, marks, type icons…)."},
     {"name": "admin: preferences",
      "description": "The rules and pins that choose the files. Every change flushes the backend's image "
                     "cache (`cache_flush` in the response says how that went; a failed flush doesn't undo "
