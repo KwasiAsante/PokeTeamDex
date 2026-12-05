@@ -50,6 +50,7 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `ps_import_parser_test.dart` | ~15 | `parsePsTeam()` — nature line parsing (real PS syntax + legacy prefix), Gigantamax/Tera Type/Happiness parsing, period-stripping in species names |
 | `ps_directory_uri_test.dart` | 8 | `PsExportService.directoryPathFromUri()` — the `pickDirectory()` URI round-trips to the same path (spaces, non-ASCII, `#`/`%`, UNC, drive and POSIX roots); non-file URIs give null |
 | `sync_service_test.dart` | ~25 | Push drain (happy path, retry, discard after 5), pull merge (create/update/delete), conflict resolution (local newer / remote newer / remote deleted) |
+| `background_sync_test.dart` | 3 | `runBackgroundSync()` (#479): signed in it pushes queued ops and pulls using the stored base URL and token; signed out (null or empty token) it does nothing and leaves the queue |
 | `format_models_test.dart` | ~20 | `GameFormat.fromJson()`, `GenerationMechanics.forGen()`, `PsMoveEntry`/`PsItemEntry`/`PsAbilityEntry` parsing |
 | `form_filter_test.dart` | ~55 | `filterFormChips()` — regional variants, Mega, Gigantamax, alternate forms; `varietyNamesForFormChips()` — default-variety stand-in only when the source list doesn't already carry one |
 | `pokedex_filter_test.dart` | 2 | `kGameToPokedexNames` — every game maps to a regional dex PokéAPI has (snapshot of its 35 dex names); BDSP uses `original-sinnoh` (#384) |
