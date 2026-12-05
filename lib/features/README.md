@@ -75,7 +75,7 @@ The core team builder feature — the most complex module.
 - EV grid (0–252/stat, 510 total cap with overflow block)
 - IV grid (0–31/stat, renamed DVs with max 15 in Gen 1–2)
 - Tera Type selector (18-type chips, Gen 9 / SV formats only)
-- Ribbon catalog — gen-gated chip-grid picker; chip images are the backend's `/misc/ribbon` images (`RibbonAvatar`, #425), keyed by each `RibbonInfo.miscKey` in `data/ribbon_catalog.dart`; 17 ribbons with no art show the fallback icon
+- Ribbon catalog — gen-gated chip-grid picker. The list is `shared/ribbons.json` (#490: 106 ribbons in 7 categories, PokeSprite's `misc.json` names checked against PKHeX), loaded by `RibbonCatalog` in `data/ribbon_catalog.dart`. A ribbon's id is its misc name; chip images are the backend's `/misc/ribbon` images (`RibbonAvatar`, #425), with the fallback icon for the 5 newer ribbons until they get custom art. IDs stored before #490 are mapped on load (`legacyIds`) and saved under the new ID; retired IDs (`retiredIds`, e.g. `bt-normal`) are kept and listed under "No longer in the ribbon list", removable
 - Mega/Dynamax/Gigantamax/Alpha toggles (gated by generation)
 - Contest stat sliders + radar chart (Gen 3–4 / no-format only)
 - Pokémon Identity section (instance chain browser)

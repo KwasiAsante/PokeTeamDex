@@ -34,6 +34,8 @@ from app.index.names import norm
 
 PS_ITEMS_FILE = "ps_data/items.json"  # in shared/
 MISC_JSON = "data/misc.json"  # in the pokesprite source
+# Entries misc.json lacks (#490): the newer ribbons, same shape plus "key".
+MISC_EXTRA = Path(__file__).with_name("misc_extra.json")
 
 # The backend's CatalogService: _merge_item / _preload_kind cut this off
 # PokéAPI names, and _ps_slug makes Showdown-only names.
@@ -215,8 +217,9 @@ def _misc_name(path: str) -> str:
     return re.sub(r"-gen\d+$", "", stem)
 
 
-def load_misc(path: Path) -> Misc | None:
-    """Misc keys from PokeSprite's ``data/misc.json``; None without it."""
+def load_misc(path: Path, extra: Path = MISC_EXTRA) -> Misc | None:
+    """Misc keys from PokeSprite's ``data/misc.json`` plus ``misc_extra.json``;
+    None without misc.json."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -240,4 +243,20 @@ def load_misc(path: Path) -> Misc | None:
             entries[key] = MiscEntry(key, category, name, entry)
             for variant, f in variants:
                 files[f] = MiscFile(key, variant, f.rsplit(".", 1)[0].endswith("--shadow"))
+    _add_extra(entries, extra)
     return Misc(entries, files)
+
+
+def _add_extra(entries: dict[str, MiscEntry], path: Path) -> None:
+    """Entries ``misc_extra.json`` adds (#490): keys with no PokeSprite file,
+    for custom art. One misc.json already has keeps misc.json's."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    for category_raw, items in raw.items():
+        if category_raw.startswith("_"):
+            continue
+        category = MISC_CATEGORIES.get(category_raw, category_raw)
+        for entry in items:
+            data = {k: v for k, v in entry.items() if k != "key"}
+            key = f"{category}/{entry['key']}"
+            name = (data.get("name") or {}).get("eng") or key
+            entries.setdefault(key, MiscEntry(key, category, name, data))

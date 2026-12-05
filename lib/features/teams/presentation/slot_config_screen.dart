@@ -254,14 +254,15 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     _isAlpha = slot.isAlpha;
     _teraType = slot.teraType;
 
-    // Ribbons
+    // Ribbons. IDs stored before #490 are mapped to today's, so they show
+    // as selected and are saved under the new ID; retired ones are kept.
     _ribbons.clear();
     final ribbonJson = slot.ribbons;
     if (ribbonJson != null && ribbonJson.isNotEmpty) {
       try {
-        _ribbons.addAll(
-          (jsonDecode(ribbonJson) as List).cast<String>(),
-        );
+        _ribbons.addAll((jsonDecode(ribbonJson) as List)
+            .cast<String>()
+            .map(RibbonCatalog.instance.canonicalId));
       } catch (_) {}
     }
     _contestCtrls[0].text = (slot.contestCool      ?? 0).toString();
@@ -318,8 +319,9 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
           inst.inheritedRibbons != null &&
           inst.inheritedRibbons!.isNotEmpty) {
         try {
-          ribbons.addAll(
-              (jsonDecode(inst.inheritedRibbons!) as List).cast<String>());
+          ribbons.addAll((jsonDecode(inst.inheritedRibbons!) as List)
+              .cast<String>()
+              .map(RibbonCatalog.instance.canonicalId));
         } catch (_) {}
       }
     }
@@ -2900,7 +2902,12 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     // Pre-filter the catalog: inherited ribbons are already shown above and
     // should not appear again as selectable options. When a format is set,
     // also hide ribbons introduced in a later generation.
-    final selectableCatalog = kRibbonCatalog
+    final catalog = RibbonCatalog.instance;
+    // Awarded IDs that name no ribbon (retired by #490, or unknown): shown
+    // on their own so they can be removed; #491 cleans the stored ones up.
+    final unlisted = _ribbons.where((id) => catalog.lookup(id) == null).toList()
+      ..sort();
+    final selectableCatalog = catalog.categories
         .map((cat) => (
               name: cat.name,
               ribbons: cat.ribbons
@@ -2938,14 +2945,10 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
             spacing: 6,
             runSpacing: 6,
             children: inheritedOnly.map((id) {
-              // Find ribbon metadata for display name / sprite.
-              final ribbon = kRibbonCatalog
-                  .expand((c) => c.ribbons)
-                  .where((r) => r.id == id)
-                  .firstOrNull;
               return Chip(
-                avatar: RibbonAvatar(ribbon: ribbon, size: 16, iconSize: 14),
-                label: Text(ribbon?.name ?? id),
+                avatar: RibbonAvatar(
+                    ribbon: catalog.lookup(id), size: 16, iconSize: 14),
+                label: Text(catalog.displayName(id)),
                 visualDensity: VisualDensity.compact,
                 labelStyle: textTheme.labelSmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
@@ -2971,6 +2974,37 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
                   ?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ),
+        if (unlisted.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4, top: 8),
+            child: Text(
+              'No longer in the ribbon list',
+              style: textTheme.labelMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: unlisted
+                .map((id) => InputChip(
+                      key: ValueKey('unlisted-ribbon-$id'),
+                      avatar: const RibbonAvatar(
+                          ribbon: null, size: 20, iconSize: 16),
+                      label: Text(catalog.displayName(id)),
+                      visualDensity: VisualDensity.compact,
+                      labelStyle: textTheme.labelSmall,
+                      deleteButtonTooltipMessage: 'Remove',
+                      onDeleted: () => setState(() {
+                        _ribbons.remove(id);
+                        _dirty = true;
+                      }),
+                    ))
+                .toList(),
+          ),
+        ],
         for (final category in selectableCatalog) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 4, top: 8),

@@ -1,0 +1,10 @@
+{
+  "_comment": "Misc entries PokeSprite's data/misc.json (pinned c5aaa61, July 2022) lacks (#490). Each gets a '<category>/<name>' key like a misc.json entry, so it is listed by /v1/misc and custom art can be uploaded and pinned for it; it has no image until then. An entry misc.json gains later wins over the one here. Names and generations checked against PKHeX's RibbonIndex (Common8 / Common9).",
+  "ribbon": [
+    {"key": "hisui-ribbon", "name": {"eng": "Hisui Ribbon"}, "origin_gen": 8},
+    {"key": "twinkling-star-ribbon", "name": {"eng": "Twinkling Star Ribbon"}, "origin_gen": 8},
+    {"key": "paldea-champion-ribbon", "name": {"eng": "Paldea Champion Ribbon"}, "origin_gen": 9},
+    {"key": "once-in-a-lifetime-ribbon", "name": {"eng": "Once-in-a-Lifetime Ribbon"}, "origin_gen": 9},
+    {"key": "partner-ribbon", "name": {"eng": "Partner Ribbon"}, "origin_gen": 9}
+  ]
+}

@@ -1,6 +1,6 @@
-// Ribbon images from the backend's /misc/ribbon (#425). The app holds each
-// ribbon's misc key; the image is the sprite service's choice. Ribbon IDs
-// (stored in team_slots.ribbons) don't change.
+// Ribbon images from the backend's /misc/ribbon (#425) and the ribbon
+// catalog from shared/ribbons.json (#490). A ribbon's id is its misc name; the
+// image is the sprite service's choice.
 
 import 'dart:async';
 import 'dart:convert';
@@ -22,18 +22,39 @@ BackendMiscCategory _fixture() => BackendMiscCategory.fromJson(
     jsonDecode(File('test/fixtures/misc_ribbon.json').readAsStringSync())
         as Map<String, dynamic>);
 
-// Ribbons with no art from any source (and, for the Battle Tower and
-// Battle Tree (Super) entries, no real ribbon of that name).
-const _withoutArt = {
-  'bt-normal', 'bt-great', 'bt-ultra', 'bt-master', 'btree-super',
-  'twinkling-star', 'once-in-day', 'count-50', 'count-100', 'count-1000',
-  'count-2000', 'count-5000', 'count-10000', 'count-25000', 'count-50000',
-  'count-75000', 'count-100000',
+/// The ribbons the sprite service adds to misc.json (#490): no art yet.
+Map<String, String> _extraNames() {
+  final raw = jsonDecode(
+          File('sprites/app/index/misc_extra.json').readAsStringSync())
+      as Map<String, dynamic>;
+  return {
+    for (final e in (raw['ribbon'] as List).cast<Map<String, dynamic>>())
+      'ribbon/${e['key']}': (e['name'] as Map<String, dynamic>)['eng'] as String,
+  };
+}
+
+// Every ribbon ID the app stored before #490 (the hand-written catalog).
+final _oldIds = {
+  'champion', 'sinnoh-champ', 'kalos-champ', 'alola-champ', 'galar-champ',
+  'regional-champ', 'national-champ', 'world-champ', 'battle-champ',
+  'bt-normal', 'bt-great', 'bt-ultra', 'bt-master', 'bf-ability',
+  'bf-great-ability', 'bf-double', 'bf-multi', 'bf-pair', 'bf-world',
+  'btree-normal', 'btree-super', 'btree-master', 'legend',
+  for (final c in ['cool', 'beautiful', 'cute', 'clever', 'tough'])
+    for (final t in ['normal', 'great', 'ultra', 'master']) '$c-$t',
+  'contest-memory', 'effort', 'best-friend', 'footprint', 'alert', 'shock',
+  'downcast', 'careless', 'relax', 'snooze', 'smile', 'royal', 'gorgeous',
+  'gorgeous-royal', 'classic', 'premier', 'birthday', 'special', 'souvenir',
+  'wishing', 'country', 'national', 'earth', 'world', 'event', 'festival',
+  'twinkling-star', 'master-rank', 'once-in-day',
+  for (final n in [50, 100, 1000, 2000, 5000, 10000, 25000, 50000, 75000,
+      100000])
+    'count-$n',
 };
 
 Future<void> _pump(
   WidgetTester tester,
-  RibbonInfo ribbon,
+  RibbonInfo? ribbon,
   Future<BackendMiscCategory> Function() ribbons,
 ) async {
   await pumpTestApp(
@@ -55,33 +76,77 @@ String? _imageUrl(WidgetTester tester) {
 }
 
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await RibbonCatalog.initialize();
+  });
+
   group('ribbon catalog', () {
-    final all = kRibbonCatalog.expand((c) => c.ribbons).toList();
+    late RibbonCatalog catalog;
+    late List<RibbonInfo> all;
+    setUp(() {
+      catalog = RibbonCatalog.instance;
+      all = catalog.categories.expand((c) => c.ribbons).toList();
+    });
 
-    test('every misc key exists in /misc/ribbon with an image', () {
+    test('every ribbon is in /misc/ribbon or misc_extra.json, by its name', () {
+      final names = {
+        for (final e in _fixture().entries) e.key: e.name,
+        ..._extraNames(),
+      };
+      expect([for (final r in all) if (names[r.miscKey] != r.name) r.id],
+          isEmpty);
+    });
+
+    test('only the misc_extra.json ribbons lack art', () {
       final sprites = _fixture().spritesByKey;
-      final missing = [
-        for (final r in all)
-          if (r.miscKey != null && !sprites.containsKey(r.miscKey)) r.miscKey,
-      ];
-      expect(missing, isEmpty);
+      expect({for (final r in all) if (!sprites.containsKey(r.miscKey)) r.miscKey},
+          _extraNames().keys.toSet());
     });
 
-    test('exactly the ribbons without art have no misc key', () {
-      expect({for (final r in all) if (r.miscKey == null) r.id}, _withoutArt);
+    test('106 unique ribbons in 7 categories, gens 3-9', () {
+      expect(all.length, 106);
+      expect(catalog.byId.length, all.length);
+      expect(catalog.categories.map((c) => c.name), [
+        'Champion', 'Battle', 'Contest (Hoenn)', 'Contest (Sinnoh)', 'Contest',
+        'Memorial', 'Event',
+      ]);
+      expect(all.every((r) => r.minGen >= 3 && r.minGen <= 9), isTrue);
     });
 
-    test('ribbon IDs are unique and unchanged in number', () {
-      expect(all.length, 82);
-      expect(kRibbonById.length, all.length);
+    test('never-distributed ribbons and the gold looks are not listed', () {
+      for (final n in ['marine', 'land', 'sky', 'red', 'green', 'blue',
+          'festival', 'carnival', 'history']) {
+        expect(catalog.byId, isNot(contains('$n-ribbon')));
+      }
+      expect(catalog.byId, isNot(contains('battle-memory-ribbon-gold')));
     });
 
-    test('the contest ribbons are the Hoenn ones', () {
-      expect(kRibbonById['cool-great']!.miscKey, 'ribbon/cool-ribbon-super-hoenn');
-      expect(kRibbonById['beautiful-master']!.miscKey,
-          'ribbon/beauty-ribbon-master-hoenn');
-      expect(kRibbonById['clever-normal']!.miscKey, 'ribbon/smart-ribbon-hoenn');
-      expect(kRibbonById['btree-normal']!.miscKey, 'ribbon/battle-tree-great-ribbon');
+    test('event ribbons use PKHeX\'s gen, not misc.json\'s', () {
+      expect(catalog.byId['battle-champion-ribbon']!.minGen, 3);
+      expect(catalog.byId['wishing-ribbon']!.minGen, 4);
+      expect(catalog.byId['twinkling-star-ribbon']!.minGen, 8);
+    });
+
+    test('every old ID maps to a ribbon or is retired, never both', () {
+      expect({...catalog.legacyIds.keys, ...catalog.retiredIds.keys}, _oldIds);
+      expect(catalog.legacyIds.keys.toSet().intersection(catalog.retiredIds.keys.toSet()),
+          isEmpty);
+      expect([for (final v in catalog.legacyIds.values) if (!catalog.byId.containsKey(v)) v],
+          isEmpty);
+      expect(catalog.byId.keys.toSet().intersection(_oldIds), isEmpty);
+    });
+
+    test('old IDs resolve; contest ones to the Hoenn ribbons', () {
+      expect(catalog.lookup('cool-great')!.id, 'cool-ribbon-super-hoenn');
+      expect(catalog.lookup('clever-normal')!.id, 'smart-ribbon-hoenn');
+      expect(catalog.lookup('btree-normal')!.id, 'battle-tree-great-ribbon');
+      expect(catalog.lookup('twinkling-star')!.id, 'twinkling-star-ribbon');
+      expect(catalog.lookup('champion-ribbon')!.name, 'Champion Ribbon');
+      expect(catalog.canonicalId('bt-normal'), 'bt-normal');
+      expect(catalog.lookup('bt-normal'), isNull);
+      expect(catalog.displayName('bt-normal'), 'Battle Tower (Normal)');
+      expect(catalog.displayName('made-up'), 'made-up');
     });
   });
 
@@ -95,14 +160,22 @@ void main() {
 
   group('RibbonAvatar', () {
     testWidgets('shows the /misc/ribbon image for the ribbon', (tester) async {
-      await _pump(tester, kRibbonById['champion']!, () async => _fixture());
+      await _pump(tester, RibbonCatalog.instance.byId['champion-ribbon']!, () async => _fixture());
       expect(_imageUrl(tester),
           _fixture().spritesByKey['ribbon/champion-ribbon']);
       expect(_imageUrl(tester), startsWith('https://sprites.example.test/files/'));
     });
 
     testWidgets('a ribbon without art shows the fallback icon', (tester) async {
-      await _pump(tester, kRibbonById['count-50']!, () async => _fixture());
+      await _pump(tester, RibbonCatalog.instance.byId['twinkling-star-ribbon']!,
+          () async => _fixture());
+      expect(_imageUrl(tester), isNull);
+      expect(find.byIcon(Icons.workspace_premium_rounded), findsOneWidget);
+    });
+
+    testWidgets('a retired ribbon (null) shows the fallback icon',
+        (tester) async {
+      await _pump(tester, null, () async => _fixture());
       expect(_imageUrl(tester), isNull);
       expect(find.byIcon(Icons.workspace_premium_rounded), findsOneWidget);
     });
@@ -110,7 +183,7 @@ void main() {
     testWidgets('the fallback icon while loading, then the image',
         (tester) async {
       final loading = Completer<BackendMiscCategory>();
-      await _pump(tester, kRibbonById['effort']!, () => loading.future);
+      await _pump(tester, RibbonCatalog.instance.byId['effort-ribbon']!, () => loading.future);
       expect(_imageUrl(tester), isNull);
       expect(find.byIcon(Icons.workspace_premium_rounded), findsOneWidget);
       loading.complete(_fixture());
@@ -120,7 +193,7 @@ void main() {
     });
 
     testWidgets('the fallback icon when /misc/ribbon fails', (tester) async {
-      await _pump(tester, kRibbonById['champion']!,
+      await _pump(tester, RibbonCatalog.instance.byId['champion-ribbon']!,
           () async => throw Exception('offline'));
       expect(_imageUrl(tester), isNull);
       expect(find.byIcon(Icons.workspace_premium_rounded), findsOneWidget);
