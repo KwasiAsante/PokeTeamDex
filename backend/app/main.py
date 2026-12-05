@@ -12,6 +12,7 @@ from app.core.logging import setup_logging
 from app.database import AsyncSessionLocal
 from app.routers import admin, auth, folders, instances, logs, ps_data, sync, teams
 from app.routers.catalog import router as catalog_router
+from app.routers.misc import router as misc_router
 from app.routers.pokemon import router as pokemon_router
 from app.routers.teams import slots_router
 from app.schemas.meta import HealthResponse
@@ -85,6 +86,14 @@ app = FastAPI(
             ),
         },
         {
+            "name": "misc",
+            "description": (
+                "Ribbons, marks, origin marks, type icons and the other misc art, from the "
+                "sprite service (its choice, admin pins included). Kept for 5 minutes; the last "
+                "answer is stored and served while the sprite service is down."
+            ),
+        },
+        {
             "name": "logs",
             "description": "Ingest structured log lines from Flutter devices and forward to Loki.",
         },
@@ -123,6 +132,7 @@ app.include_router(admin.router)
 app.include_router(logs.router)
 app.include_router(pokemon_router)
 app.include_router(catalog_router)
+app.include_router(misc_router)
 
 
 @app.middleware("http")
@@ -165,6 +175,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         status_code=exc.status_code,
         content={"detail": exc.detail},
         headers={
+            **(exc.headers or {}),  # e.g. Retry-After on /misc's 503 (#424)
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Headers": "*",
             "Access-Control-Allow-Methods": "*",

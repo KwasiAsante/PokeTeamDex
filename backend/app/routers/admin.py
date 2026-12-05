@@ -149,9 +149,8 @@ async def clear_catalog_cache(
             detail="Provide ?kinds=move (repeatable) or ?all=true",
         )
 
-    stmt = delete(CatalogCache)
-    if kinds:
-        stmt = stmt.where(CatalogCache.kind.in_(kinds))
+    # Only the catalog's own kinds: the misc copies (#424) share the table.
+    stmt = delete(CatalogCache).where(CatalogCache.kind.in_(kinds or CATALOG_KINDS))
     result = await db.execute(stmt)
     await db.commit()
 
@@ -159,6 +158,20 @@ async def clear_catalog_cache(
     asyncio.create_task(catalog_service.preload_and_persist())
 
     return {"status": "ok", "deleted": result.rowcount}
+
+
+@router.delete("/cache/misc", status_code=status.HTTP_200_OK, summary="Drop the misc copy")
+async def clear_misc_cache(x_admin_secret: AdminSecret) -> dict:
+    """Drop the in-memory copy of `/misc` (#424), so the next request asks the
+    sprite service again instead of waiting up to 5 minutes. The sprite
+    service calls this after a misc preference or file change. The stored
+    copy stays: it's only served while the sprite service is down.
+    `deleted` is the number of answers dropped (the category list and each
+    category asked for)."""
+    from app.services.misc_service import misc_service
+
+    _require_admin_secret(x_admin_secret)
+    return {"status": "ok", "deleted": misc_service.evict()}
 
 
 @router.delete("/cache/pokemon", status_code=status.HTTP_200_OK, summary="Evict Pokémon cache entries")

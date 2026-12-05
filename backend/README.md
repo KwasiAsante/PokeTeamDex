@@ -35,10 +35,11 @@ backend/
 │   │   ├── instances.py  # Pokémon instance CRUD
 │   │   ├── sync.py       # GET /sync/pull, POST /sync/push
 │   │   ├── ps_data.py    # GET /ps-data/version, GET /ps-data/file/:name
-│   │   ├── admin.py      # POST /admin/notify-update, GET /admin/version, DELETE /admin/cache/pokemon, DELETE /admin/cache/catalog
+│   │   ├── admin.py      # POST /admin/notify-update, GET /admin/version, DELETE /admin/cache/pokemon, /catalog, /misc
 │   │   ├── logs.py       # POST /logs/device — forwards Flutter device logs to Loki
 │   │   ├── pokemon.py    # GET /pokemon/{id}/resolved, /varieties, /forms, /smogon, /moves, /flavor-text
-│   │   └── catalog.py    # GET /moves, /items, /abilities (list + single-entry)
+│   │   ├── catalog.py    # GET /moves, /items, /abilities (list + single-entry)
+│   │   └── misc.py       # GET /misc, /misc/{category}, /misc/{category}/{name} (#424)
 │   ├── models/
 │   │   ├── user.py       # User ORM model
 │   │   ├── team.py       # Tag, Team, TeamSlot, TeamFolder, PokemonInstance ORM models
@@ -50,10 +51,12 @@ backend/
 │   │   ├── pokemon_resolved.py  # PokemonResolvedResponse, VarietiesResponse, FormsResponse,
 │   │   │   # SmogonResponse, MovesResponse, FlavorTextResponse, SmogonSet, EventMove, SpriteUrls
 │   │   ├── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
+│   │   ├── misc.py       # MiscEntry, MiscCategoryResponse, MiscCategoriesResponse (#424)
 │   │   └── meta.py       # HealthResponse, AppVersionResponse, PsDataVersionResponse (#405)
 │   ├── services/
 │   │   ├── pokemon_resolver.py  # PokemonResolverService — PS data loader + aggregation logic
-│   │   ├── sprite_service.py    # SpriteServiceClient — Pokémon (#358) and item (#420) sprite URLs from the sprite service
+│   │   ├── sprite_service.py    # SpriteServiceClient — Pokémon (#358) and item (#420) sprite URLs, misc (#424) from the sprite service
+│   │   ├── misc_service.py      # MiscService — /misc: 5-minute memory copy + last good answer in catalog_cache (#424)
 │   │   ├── catalog_service.py   # CatalogService — moves/items/abilities PokéAPI+PS consolidation
 │   │   └── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
@@ -219,4 +222,14 @@ Evicts rows from the `pokemon_resolved` cache table by ID (repeatable `ids` quer
 
 ### DELETE /admin/cache/catalog?kinds=move&kinds=item&all=false
 
-Evicts rows from the `catalog_cache` table by kind (repeatable `kinds` query param: `move`/`item`/`ability`) or entirely (`?all=true`); resets the matching in-memory state and kicks off a background re-preload. Requires `X-Admin-Secret` header. Use after running `sync_ps_data.py` with updated move/item/ability data, or after fixing a catalog-affecting bug (e.g. gen-derivation logic), so it's reflected immediately instead of waiting out the 7-day TTL.
+Evicts rows from the `catalog_cache` table by kind (repeatable `kinds` query param: `move`/`item`/`ability`) or every catalog row (`?all=true`; the `misc` rows below are kept); resets the matching in-memory state and kicks off a background re-preload. Requires `X-Admin-Secret` header. Use after running `sync_ps_data.py` with updated move/item/ability data, or after fixing a catalog-affecting bug (e.g. gen-derivation logic), so it's reflected immediately instead of waiting out the 7-day TTL.
+
+### GET /misc, GET /misc/{category}?q=, GET /misc/{category}/{name}
+
+Ribbons, marks, origin marks, special attributes, type icons and logos, body styles and move-category seals (#424), from the sprite service's `/v1/misc`: the category list with counts, every entry of a category (`q` keeps entries whose name or key contains it, case ignored), or one entry (404 for an unknown category or name). Each entry has `key` (`ribbon/champion-ribbon`), English `name`, `names`, `description`, `origin_gen`, `extra` (the category's other data), `sprite` (the sprite service's choice, admin pins included) and `variants` (every image by variant). No authentication.
+
+`MiscService` keeps each answer in memory for 5 minutes and stores the last good one in `catalog_cache` (kind `misc`; the list as `_categories`, each category under its name). While the sprite service is down (same client and 30 s cooldown as the sprite overlays), the last answer is served: from memory, else the stored copy, so a restart during an outage still answers. With nothing known at all, `503` with `Retry-After: 30`.
+
+### DELETE /admin/cache/misc
+
+Drops `MiscService`'s memory copy so the next request asks the sprite service again; the stored copy stays as the outage fallback. Returns `deleted` = answers dropped. Requires `X-Admin-Secret`. The sprite service calls it after a misc preference or file change (`BACKEND_URL` and `BACKEND_ADMIN_SECRET` in its env).
