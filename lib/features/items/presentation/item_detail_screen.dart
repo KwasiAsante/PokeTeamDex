@@ -42,14 +42,23 @@ class ItemDetailScreen extends ConsumerWidget {
           },
         ),
       ),
-      data: (item) => _ItemDetailBody(item: item),
+      data: (item) => _ItemDetailBody(
+        item: item,
+        // The catalog's icon is the sprite service's choice (#421), like the
+        // item list's. PokéAPI's own URL only while the catalog entry loads
+        // or can't be fetched.
+        spriteUrl: catalogAsync.hasValue
+            ? catalogAsync.requireValue.sprite
+            : item.spriteUrl,
+      ),
     );
   }
 }
 
 class _ItemDetailBody extends StatelessWidget {
   final ItemEntry item;
-  const _ItemDetailBody({required this.item});
+  final String? spriteUrl;
+  const _ItemDetailBody({required this.item, required this.spriteUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +71,7 @@ class _ItemDetailBody extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Header(item: item),
+            _Header(item: item, spriteUrl: spriteUrl),
             if ((item.cost != null && item.cost! > 0) ||
                 item.flingPower != null ||
                 item.flingEffectName != null)
@@ -120,7 +129,8 @@ class _ItemDetailBody extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   final ItemEntry item;
-  const _Header({required this.item});
+  final String? spriteUrl;
+  const _Header({required this.item, required this.spriteUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -141,11 +151,12 @@ class _Header extends StatelessWidget {
               color: colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: item.spriteUrl != null
+            child: spriteUrl != null
                 ? Padding(
                     padding: const EdgeInsets.all(8),
                     child: CachedNetworkImage(
-                      imageUrl: item.spriteUrl!,
+                      key: const ValueKey('item-header-sprite'),
+                      imageUrl: spriteUrl!,
                       fit: BoxFit.contain,
                       errorWidget: (_, _, _) => Icon(
                         Icons.inventory_2_outlined,

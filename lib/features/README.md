@@ -117,7 +117,7 @@ Moves browser with full detail.
 Items browser.
 
 - Search by name; pocket filter; sort A→Z / Z→A / ID↑ / ID↓
-- `ItemDetailBottomSheet` — sprite, fling power, attributes, effect, flavor text, baby trigger, move taught, Held by Pokémon
+- `ItemDetailBottomSheet` — sprite (the catalog's, from the sprite service; PokéAPI's only while it loads or offline), fling power, attributes, effect, flavor text, baby trigger, move taught, Held by Pokémon
 
 ---
 
