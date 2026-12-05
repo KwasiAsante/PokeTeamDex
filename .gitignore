@@ -60,3 +60,5 @@ android/key.properties
 .env.prod
 
 .worktrees/
+# Widget Preview related
+.widget_preview/
