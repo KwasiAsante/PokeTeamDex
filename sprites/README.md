@@ -35,7 +35,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/lookup/prefs.py` | Preferences: rules per slot/field and gen, per-Pokémon rules and pins, and the items and misc sections (#417); YAML and database load/save |
 | `app/lookup/chooser.py` | `Chooser`: pins, then rules, applied to one key's indexed files → one file per `SpriteUrlsFull` field |
 | `app/lookup/item_chooser.py` | `ItemChooser` (#417): an item's pin, own rule, then the global `sprite` rule → its one file; `MiscChooser` (#418): the same with the category's rule; both on `DomainChooser` |
-| `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve`, and the same three for items under `/v1/items` (#417) |
+| `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve`, the same three for items under `/v1/items` (#417), and misc categories and entries under `/v1/misc` (#423) |
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
 | `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
@@ -72,6 +72,10 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `GET /v1/items/{key}/resolved?explain=` | `{"key", "sprite", "why"}`: the item's chosen file (#417). `why` only with `explain=true`. 404 for a name that isn't an item |
 | `POST /v1/items/resolve` | `{"keys": [...]}` → `{"results": {key: {"sprite": url or null} or null}}`, up to 500 keys; the backend's call for `/items` (#420) |
 | `GET /v1/items/{key}/assets` | Every indexed file for the item, grouped by source and kind (`item`) |
+| `GET /v1/misc` | `{"categories": [{"category", "count"}]}`: the misc categories the index has (#423) |
+| `GET /v1/misc/{category}` | `{"category", "count", "entries"}`: every entry with `key`, `name` (English), `names` (`eng`, `jpn`, `jpn_ro`), `description`, `origin_gen`, `extra` (the category's other `misc.json` fields: a mark's `id` and `title`, a type logo's `colors`, `attributes`), `sprite` (the chosen URL) and `variants` (variant → URL for every file: `gen-8`, `home`, `gen-4/shadow`…; custom art as `custom[/<label>]`). The backend's source for `/misc` (#424). 404 for an unknown category |
+| `GET /v1/misc/{category}/{name}?explain=` | One entry, the same shape, plus `why` with `explain=true`. 404 for an unknown category or entry |
+| `GET /v1/misc/{category}/{name}/assets` | Every indexed file for the entry, grouped by source and kind (`misc`) |
 
 An item `key` is the backend catalog's item name (`leftovers`, `normalium-z`, `tm01`); an old name answers like its item (`leek` → `stick`). A Pokémon `key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
 
@@ -281,7 +285,7 @@ Measured on 2026-12-04 against PokeAPI/sprites `master` and PokeSprite `c5aaa61`
 | `species`, `pokemon_type`, `form_type`, `dex_number` | Generation per species, types per Pokémon (and per form where they differ, e.g. Arceus), regional dex numbers: the admin UI's list filters (schema 3, #359). Empty until `pokeapi-data` includes the type and dex CSVs |
 | `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359). A file with a key leaves the queue; its `unmatched` row stays, so removing the key puts it back |
 | `ignored_file` | Unmatched files marked as not needed, by source + path, with a note (schema 4, #359) |
-| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds. Like `manual_key`, both have a `domain` in their primary key (schema 6, #416): `pokemon`, `item` (#417) or `misc` (used once the misc lookup ships, #423). An item or misc rule's `slot` column holds its target, its `pokemon_key` the item or misc key |
+| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds. Like `manual_key`, both have a `domain` in their primary key (schema 6, #416): `pokemon`, `item` (#417) or `misc` (#423). An item or misc rule's `slot` column holds its target, its `pokemon_key` the item or misc key |
 
 Schema version 6 (#416) adds `domain` to `asset_key`, `manual_key`, `pref_rule` and `pref_pin` (every existing row becomes `pokemon`) and the `item_key` and `misc_key` tables. Opening an older index upgrades it in one transaction and keeps every preference and hand-made match; item and misc files appear after the next import of `pokeapi-data`, `pokeapi` and `pokesprite` (they bring the new CSVs and folders), which rebuilds the index.
 
@@ -312,7 +316,7 @@ Bonus art is never chosen. When several files match, the one indexed under the f
 
 ### Item preferences (#417)
 
-An item has one field, `sprite`, and one scope, `any`. Its pin wins, then its own rule, then the global `sprite` rule; a candidate filters by `source`, `kind`, `gen`, `game` and `style` (styles: see "Items and misc" under Index). Among several matching files, the one indexed under the fewest keys, then the first by path. An old name (`leek`) answers like its item (`stick`), and a rule or pin sent for it is stored on the item. They live in the `items:` section of `preferences.yaml` (`misc:` is the same, with categories as rule targets, #423):
+An item has one field, `sprite`, and one scope, `any`. Its pin wins, then its own rule, then the global `sprite` rule; a candidate filters by `source`, `kind`, `gen`, `game` and `style` (styles: see "Items and misc" under Index). Among several matching files, the one indexed under the fewest keys, then the first by path. An old name (`leek`) answers like its item (`stick`), and a rule or pin sent for it is stored on the item. They live in the `items:` section of `preferences.yaml`:
 
 ```yaml
 items:
@@ -335,9 +339,29 @@ Each domain is seeded on its own: an index that already has Pokémon preferences
 
 Measured on 2026-12-04 against the local index: all 2,150 catalog items resolve but `mail`, `pink-bow` and `polkadot-bow` (no file anywhere): 922 from PokeSprite, 1,225 from PokéAPI.
 
+### Misc preferences (#423)
+
+Misc works like items (one field, `sprite`; scope `any`; pin, then the entry's own rule), but the global rules are **per category**: a misc entry falls back to its category's rule (`ribbon`, `mark`, `origin-mark`, `special-attribute`, `type`, `type-logo`, `body-style`, `seal`). A file's style is its `misc.json` variant. The seed (`misc:` in `preferences.yaml`) puts each category's newest full set first, then the older ones:
+
+| Category | Order |
+|---|---|
+| `ribbon` | `gen-8`, `gen-7`, `gen-6`, `gen-5`, `gen-4`, `gen-3` (each ribbon's newest art) |
+| `mark` | `gen-8` |
+| `origin-mark` | `home`, `legends-arceus` |
+| `special-attribute` | `gen-8`, `legends-arceus`, `gen-7`, `gen-6`, `gen-4` (never a `/shadow` copy) |
+| `type` | `gen-8`, `masters`, `go` |
+| `type-logo` | `gen-8`, `legends-arceus` |
+| `body-style` | `gen-8`, `gen-6` |
+| `seal` | `home`, `gen-8`, `gen-4` |
+
+The misc section is seeded on its own, like items: an existing index gets it the first time it's opened after #423. `/v1/misc/{category}` returns every variant's URL as well, so the app can show another variant (a Legends Arceus origin mark) without a rule change.
+
+Measured on 2026-12-04 against the local index: all 226 misc entries resolve; ribbons 53 `gen-8`, 2 `gen-6`, 32 `gen-4`, 25 `gen-3`; a whole category takes about 30 ms.
+
 ```bash
 python -m app.lookup resolve xerneas --gen 6 --explain   # chosen files and the rule behind each
 python -m app.lookup resolve --item leftovers --explain  # an item's chosen file (#417)
+python -m app.lookup resolve --misc ribbon/champion-ribbon --explain  # a misc entry's (#423)
 python -m app.lookup prefs export [FILE]                 # database → YAML
 python -m app.lookup prefs load [FILE]                   # YAML → database (default: preferences.yaml)
 python -m app.lookup snapshot [-v]                       # compare with the backend's URLs; exits 1 on a difference

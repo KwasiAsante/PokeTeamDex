@@ -9,15 +9,23 @@ URLs of files that /files already serves.
     GET  /v1/items/{key}/resolved          the chosen item sprite
     POST /v1/items/resolve                 the same for many items at once
 
+    GET  /v1/misc                          the misc categories (#423)
+    GET  /v1/misc/{category}               every entry of a category, with its chosen file
+    GET  /v1/misc/{category}/{name}        one entry (?explain=true adds the rule)
+    GET  /v1/misc/{category}/{name}/assets every indexed file for an entry
+
 ``key`` is a PokéAPI Pokémon or form name (``giratina-origin``,
 ``shellos-east``). The backend (#358) uses ``POST /v1/resolve`` for
 ``/varieties`` and ``/forms``. An item key is the backend catalog's item name
 (``leftovers``, ``normalium-z``); the backend (#420) uses
-``POST /v1/items/resolve`` for ``/items``.
+``POST /v1/items/resolve`` for ``/items``. A misc key is
+``<category>/<name>`` (``ribbon/champion-ribbon``); the backend (#424) serves
+``GET /v1/misc/{category}`` as its ``/misc``.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from typing import Annotated
@@ -26,10 +34,11 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.config import Settings
+from app.index.build import MISC_SOURCE
 from app.index.db import connect, index_path, normalize_key
 from app.lookup import prefs as prefs_mod
-from app.lookup.chooser import Chooser, IndexOutdated, sprite_urls
-from app.lookup.item_chooser import ItemChooser
+from app.lookup.chooser import Asset, Chooser, IndexOutdated, sprite_urls
+from app.lookup.item_chooser import ItemChooser, MiscChooser
 from app.openapi import gen_schema
 from app.schemas import AssetsResponse
 
@@ -308,3 +317,170 @@ def item_resolve_many(body: ItemResolveRequest, request: Request,
         choice = chooser.choose(key)
         results[asked] = ItemSprite(sprite=settings.file_url(choice.asset.file) if choice else None)
     return ItemResolveResponse(results=results)
+
+
+# ── misc (#423) ──────────────────────────────────────────────────────────────
+
+# misc.json fields that have their own response field (or none: ``files`` is
+# ``variants``, ``resolution`` describes the files). The rest is ``extra``.
+_MISC_OWN_FIELDS = {"name", "description", "origin_gen", "files", "resolution"}
+
+
+class MiscCategory(BaseModel):
+    """A misc category and how many entries it has."""
+
+    category: str = Field(description="Category name as used in URLs and keys, e.g. 'ribbon', 'origin-mark'.")
+    count: int = Field(description="Entries in the category.")
+
+
+class MiscCategories(BaseModel):
+    """Every misc category the index has."""
+
+    categories: list[MiscCategory]
+
+
+class MiscEntry(BaseModel):
+    """One misc entry (a ribbon, a mark, a type icon…) and its images."""
+
+    key: str = Field(description="'<category>/<name>', e.g. 'ribbon/champion-ribbon'.")
+    category: str
+    name: str = Field(description="English name, e.g. 'Champion Ribbon'.")
+    names: dict[str, str | None] = Field(
+        description="The names data/misc.json has: 'eng', 'jpn', 'jpn_ro' (Japanese romanised; may be null).")
+    description: str | None = Field(description="English description, where data/misc.json has one.")
+    origin_gen: int | None = Field(description="Generation the entry first appeared in, where known.")
+    extra: dict = Field(
+        description="The category's other data/misc.json fields, as given: a mark's 'id' and 'title', "
+                    "a type logo's 'colors' per variant, 'attributes' such as is_all_white…")
+    sprite: str | None = Field(description="Public URL of the chosen file, or null when no rule finds one.")
+    variants: dict[str, str] = Field(
+        description="Every file the entry has, by variant → URL: PokeSprite's variant ('gen-8', 'home', "
+                    "'legends-arceus', 'gen-4/shadow'…); another source's file as '<source>[/<label>]' "
+                    "(custom art: 'custom', 'custom/gold'). For showing a variant the rules don't choose.")
+    why: str | None = Field(
+        default=None,
+        description="Only with ?explain=true: the rule that chose the file: 'pin' or "
+                    "'<category>.any[<rank>]' (e.g. 'ribbon.any[2]', 'ribbon/x: sprite.any[0]').")
+
+
+class MiscCategoryEntries(BaseModel):
+    """Every entry of one category."""
+
+    category: str
+    count: int
+    entries: list[MiscEntry]
+
+
+Category = Annotated[str, Path(description="Misc category, e.g. 'ribbon', 'mark', 'origin-mark', 'type'.",
+                               examples=["ribbon"])]
+MiscName = Annotated[str, Path(description="Entry name within its category, e.g. 'champion-ribbon'.",
+                               examples=["champion-ribbon"])]
+
+_UNKNOWN_CATEGORY = {404: {"description": "Not a misc category."}}
+_UNKNOWN_MISC = {404: {"description": "Not a misc category, or no such entry in it."}}
+
+
+def get_misc_chooser(request: Request) -> Iterator[MiscChooser]:
+    path = index_path(_settings(request).data_dir)
+    if not path.is_file():
+        raise HTTPException(503, "no sprite index yet: import sources and build it (python -m app.index build)")
+    conn = connect(path)
+    try:
+        prefs_mod.ensure_seeded(conn)
+        yield MiscChooser(conn, prefs_mod.load(conn))
+    except sqlite3.Error as exc:
+        raise HTTPException(503, f"sprite index unavailable: {exc}") from None
+    finally:
+        conn.close()
+
+
+def _variant(a: Asset) -> str:
+    if a.source == MISC_SOURCE:
+        return a.style
+    return f"{a.source}/{a.style}" if a.style else a.source
+
+
+def _misc_entry(chooser: MiscChooser, settings: Settings, row: sqlite3.Row, assets: list[Asset],
+                explain: bool) -> MiscEntry:
+    data = json.loads(row["data"])
+    names = data.get("name") if isinstance(data.get("name"), dict) else {}
+    desc = data.get("description")
+    variants: dict[str, str] = {}
+    for a in assets:
+        if not a.bonus:
+            variants.setdefault(_variant(a), settings.file_url(a.file))
+    choice = chooser.choose(row["key"], assets)
+    return MiscEntry(
+        key=row["key"], category=row["category"], name=row["name"], names=names,
+        description=(desc.get("eng") if isinstance(desc, dict) else desc) or None,
+        origin_gen=data.get("origin_gen") if isinstance(data.get("origin_gen"), int) else None,
+        extra={k: v for k, v in data.items() if k not in _MISC_OWN_FIELDS},
+        sprite=settings.file_url(choice.asset.file) if choice else None, variants=variants,
+        why=(choice.why if choice else None) if explain else None)
+
+
+def _known_category(chooser: MiscChooser, category: str) -> str:
+    category = normalize_key(category)
+    if category not in chooser.categories():
+        raise HTTPException(404, f"{category!r} is not a misc category")
+    return category
+
+
+def _misc_row(chooser: MiscChooser, category: str, name: str) -> sqlite3.Row:
+    category = _known_category(chooser, category)
+    key = f"{category}/{normalize_key(name)}"
+    row = chooser.conn.execute("SELECT key, category, name, data FROM misc_key WHERE key = ?", (key,)).fetchone()
+    if row is None:
+        raise HTTPException(404, f"no {category} named {normalize_key(name)!r}")
+    return row
+
+
+@router.get("/misc", response_model=MiscCategories, summary="Misc categories",
+            responses=_NO_INDEX)
+def misc_categories(chooser: MiscChooser = Depends(get_misc_chooser)) -> MiscCategories:
+    """The misc categories (ribbons, marks, origin marks, special attributes,
+    type icons and logos, body styles, move-category seals) and each one's
+    entry count. Empty before PokeSprite's misc files are imported."""
+    return MiscCategories(categories=[MiscCategory(category=c, count=n) for c, n in chooser.categories().items()])
+
+
+@router.get("/misc/{category}", response_model=MiscCategoryEntries, summary="Every entry of a misc category",
+            responses={**_UNKNOWN_CATEGORY, **_NO_INDEX})
+def misc_category(category: Category, request: Request,
+                  chooser: MiscChooser = Depends(get_misc_chooser)) -> MiscCategoryEntries:
+    """Every entry with its names, description, origin gen, the category's
+    extra data, the chosen file (``sprite``: the entry's pin, else the first
+    candidate of its own rule or its category's) and every variant's file.
+    The backend (#424) serves this to the app."""
+    category = _known_category(chooser, category)
+    settings = _settings(request)
+    assets = chooser.category_assets(category)
+    entries = [_misc_entry(chooser, settings, row, assets.get(row["key"], []), False)
+               for row in chooser.entries(category)]
+    return MiscCategoryEntries(category=category, count=len(entries), entries=entries)
+
+
+@router.get("/misc/{category}/{name}", response_model=MiscEntry, response_model_exclude_none=False,
+            summary="One misc entry", responses={**_UNKNOWN_MISC, **_NO_INDEX})
+def misc_entry(category: Category, name: MiscName, request: Request,
+               explain: bool = Query(default=False, description="Also return the rule behind the choice (`why`)."),
+               chooser: MiscChooser = Depends(get_misc_chooser)) -> MiscEntry:
+    """One entry, as in ``GET /v1/misc/{category}``."""
+    row = _misc_row(chooser, category, name)
+    return _misc_entry(chooser, _settings(request), row, chooser.assets(row["key"]), explain)
+
+
+@router.get("/misc/{category}/{name}/assets", summary="Every indexed file for a misc entry",
+            responses={**_UNKNOWN_MISC, **_NO_INDEX}, response_model=AssetsResponse,
+            response_model_exclude_unset=True)
+def misc_assets(category: Category, name: MiscName, request: Request,
+                chooser: MiscChooser = Depends(get_misc_chooser)) -> dict:
+    """Every file the index has for the entry, grouped by source, then kind
+    (``misc``), as ``GET /v1/items/{key}/assets``. Used by the admin UI."""
+    key = _misc_row(chooser, category, name)["key"]
+    settings = _settings(request)
+    grouped: dict[str, dict[str, list[dict]]] = {}
+    for a in chooser.assets(key):
+        grouped.setdefault(a.source, {}).setdefault(a.kind, []).append(a.to_json(settings))
+    return {"key": key, "count": sum(len(v) for s in grouped.values() for v in s.values()),
+            "sources": grouped}

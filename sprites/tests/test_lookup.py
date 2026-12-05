@@ -178,11 +178,11 @@ def test_database_round_trip(data):
     seed = from_yaml(prefs_mod.DEFAULT_YAML.read_text(encoding="utf-8"))
     custom = from_yaml(RULES_YAML)
     prefs_mod.save(conn, custom)
-    # A document without an items section leaves the stored one (#417).
-    assert prefs_mod.load(conn) == dataclasses.replace(custom, items=seed.items)
+    # A document without an items or misc section leaves the stored one (#417, #423).
+    assert prefs_mod.load(conn) == dataclasses.replace(custom, items=seed.items, misc=seed.misc)
     with_items = from_yaml(RULES_YAML + "items: {rules: {sprite: {any: [{source: pokeapi}]}}}\n")
     prefs_mod.save(conn, with_items)
-    assert prefs_mod.load(conn) == with_items
+    assert prefs_mod.load(conn) == dataclasses.replace(with_items, misc=seed.misc)
 
 
 def test_saved_preferences_are_never_reseeded(data):
@@ -191,11 +191,12 @@ def test_saved_preferences_are_never_reseeded(data):
     conn = connect(index_path(data.data_dir))
     only_pins = Preferences(pins={"unown": [Pin("home", "pokeapi", P + "other/home/201.png")]})
     prefs_mod.save(conn, only_pins)
-    # Only the never-saved items section is seeded (#417).
+    # Only the never-saved items and misc sections are seeded (#417, #423).
     assert prefs_mod.ensure_seeded(conn) is True and prefs_mod.ensure_seeded(conn) is False
     loaded = prefs_mod.load(conn)
-    assert loaded.items is not None and dataclasses.replace(loaded, items=None) == only_pins
-    prefs_mod.save(conn, Preferences(items=prefs_mod.DomainPrefs()))
+    assert loaded.items is not None and loaded.misc is not None
+    assert dataclasses.replace(loaded, items=None, misc=None) == only_pins
+    prefs_mod.save(conn, Preferences(items=prefs_mod.DomainPrefs(), misc=prefs_mod.DomainPrefs()))
     assert prefs_mod.ensure_seeded(conn) is False and prefs_mod.load(conn) == Preferences()
     conn.close()
 

@@ -77,9 +77,11 @@ def test_get_and_export_preferences(client):
     r = client.get("/v1/admin/preferences/export", headers=AUTH)
     assert r.headers["content-type"].startswith("application/yaml")
     exported = prefs_mod.from_yaml(r.text)
-    # The items section was empty, so the first request seeded it (#417).
-    assert exported.items == prefs_mod.from_yaml(prefs_mod.DEFAULT_YAML.read_text(encoding="utf-8")).items
-    assert dataclasses.replace(exported, items=None) == prefs_mod.from_yaml(RULES_YAML)
+    # The items and misc sections were empty, so the first request seeded
+    # them (#417, #423).
+    seed = prefs_mod.from_yaml(prefs_mod.DEFAULT_YAML.read_text(encoding="utf-8"))
+    assert (exported.items, exported.misc) == (seed.items, seed.misc)
+    assert dataclasses.replace(exported, items=None, misc=None) == prefs_mod.from_yaml(RULES_YAML)
 
 
 def test_import_yaml_replaces_everything_and_flushes_all(client, flushes):

@@ -110,7 +110,7 @@ def test_misc_rules_and_pins_flush_the_backends_misc_copy(client, data):  # noqa
     r = client.put("/v1/admin/preferences/misc-rules/ribbon/any", headers=AUTH,
                    json=[{"source": "pokesprite"}])
     assert r.json() == {"ok": True, "cache_flush": "ok (misc test)"}
-    assert _prefs(client)["misc"]["rules"] == {"ribbon": {"any": [{"source": "pokesprite"}]}}
+    assert _prefs(client)["misc"]["rules"]["ribbon"] == {"any": [{"source": "pokesprite"}]}
 
     conn = connect(index_path(data.data_dir))
     chooser = MiscChooser(conn, prefs_mod.load(conn))
@@ -130,7 +130,8 @@ def test_misc_rules_and_pins_flush_the_backends_misc_copy(client, data):  # noqa
                  "/v1/admin/preferences/misc-rules/ribbon/any"):
         assert client.delete(path, headers=AUTH).status_code == 200
     assert len(client.misc_flushes) == 6 and client.flushes == []
-    assert "misc" not in _prefs(client)  # nothing left
+    misc = _prefs(client)["misc"]  # only the other categories' seeded rules are left (#423)
+    assert "keys" not in misc and "ribbon" not in misc["rules"] and "origin-mark" in misc["rules"]
 
 
 # ── preview and YAML ─────────────────────────────────────────────────────────
@@ -152,10 +153,13 @@ def test_preview_item_and_misc_rules(client):
     assert _sprite(client, "leftovers")["why"] == "sprite.any[0]"  # nothing saved
 
     r = client.post("/v1/admin/preferences/preview", headers=AUTH, json={"rule": {
-        "domain": "misc", "key": None, "target": "ribbon", "scope": "any", "cands": [{"source": "pokesprite"}]}})
+        "domain": "misc", "key": None, "target": "ribbon", "scope": "any",
+        "cands": [{"source": "custom", "style": "fan"}]}})
     (group,) = r.json()["fields"]
     assert group["domain"] == "misc" and [i["key"] for i in group["items"]] == ["ribbon/champion-ribbon"]
-    assert group["items"][0]["label"] == "Champion Ribbon" and group["items"][0]["before"] is None
+    (ribbon,) = group["items"]
+    assert ribbon["label"] == "Champion Ribbon" and ribbon["before_why"] == "ribbon.any[5]"  # the seed's gen-3
+    assert ribbon["after"].endswith("/misc/ribbon/champion-ribbon/sprite--fan.png")
 
     r = client.post("/v1/admin/preferences/preview", headers=AUTH, json={"rule": {
         "domain": "item", "key": "leek", "target": "sprite", "scope": "any", "cands": [{"source": "custom"}]}})
