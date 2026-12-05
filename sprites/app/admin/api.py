@@ -227,11 +227,26 @@ def _unusable(conn: sqlite3.Connection, prefs: Preferences) -> list[str]:
             out.append(f"{key}: not a PokéAPI Pokémon or form name, so its rules and pins do nothing")
     for key, pins in sorted(prefs.pins.items()):
         for p in pins:
-            if conn.execute("SELECT 1 FROM asset WHERE source_id = ? AND path = ?",
-                            (p.source, p.path)).fetchone() is None:
+            if not _in_index(conn, p.source, p.path):
                 out.append(f"{key}: {p.field}{f' (gen {p.gen})' if p.gen else ''} pins {p.source}/{p.path},"
                            " which is not in the index")
+    for name, table, section in (("items", "item_key", prefs.items), ("misc", "misc_key", prefs.misc)):
+        if section is None:
+            continue
+        known = {r[0] for r in conn.execute(f"SELECT key FROM {table}")}
+        for key in sorted(set(section.own_rules) | set(section.pins)):
+            if known and key not in known:
+                out.append(f"{name}: {key}: not a{'n item' if name == 'items' else ' misc'} name,"
+                           " so its rules and pins do nothing")
+        for key, pins in sorted(section.pins.items()):
+            for p in pins:
+                if not _in_index(conn, p.source, p.path):
+                    out.append(f"{name}: {key}: pins {p.source}/{p.path}, which is not in the index")
     return out
+
+
+def _in_index(conn: sqlite3.Connection, source: str, path: str) -> bool:
+    return conn.execute("SELECT 1 FROM asset WHERE source_id = ? AND path = ?", (source, path)).fetchone() is not None
 
 
 @router.post("/preferences/preview", summary="What a change would do to the app's images, without saving it",

@@ -255,6 +255,9 @@ def data(tmp_path) -> Settings:
         "sprites/items/normalium-z--held.png": png(30, 30, b"i2"),
         "sprites/items/tm-normal.png": png(30, 30, b"i3"),
         "sprites/items/xyz-thing.png": png(30, 30, b"i4"),
+        "sprites/items/stick.png": png(30, 30, b"i5"),
+        "sprites/items/bike--green.png": png(30, 30, b"i6"),
+        "sprites/items/bike--yellow.png": png(30, 30, b"i7"),
     })
     _publish(s, "pokesprite", {
         "data/item-map.json": json.dumps(ITEM_MAP).encode(),

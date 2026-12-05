@@ -128,6 +128,30 @@ class PokemonPreferences(_Open):
     pins: list[PinEntry] | None = None
 
 
+class DomainPin(_Open):
+    """An item's or misc entry's pinned file (its one field, sprite)."""
+
+    source: str
+    path: str
+    note: str | None = Field(default=None, description="Why it's pinned; left out when empty.")
+
+
+class DomainKeyPreferences(_Open):
+    """One item's or misc entry's own rule and pin."""
+
+    rules: RuleTable | None = Field(default=None, description="'sprite' → 'any' → candidates.")
+    pins: list[DomainPin] | None = Field(default=None, description="At most one.")
+
+
+class DomainPreferences(_Open):
+    """The items or misc section (#417, #423)."""
+
+    rules: RuleTable = Field(description="Global rules: target ('sprite' for items, the category for misc) "
+                                         "→ 'any' → candidates (source, kind, gen, game, style only).")
+    keys: dict[str, DomainKeyPreferences] | None = Field(
+        default=None, description="Per-key rules and pins; left out when there are none.")
+
+
 class PreferencesDocument(_Open):
     """Every rule and pin: the structure of preferences.yaml."""
 
@@ -135,6 +159,11 @@ class PreferencesDocument(_Open):
     rules: RuleTable = Field(description="Global rules: target → scope → candidates.")
     pokemon: dict[str, PokemonPreferences] | None = Field(
         default=None, description="Per-Pokémon rules and pins, by key; left out when there are none.")
+    items: DomainPreferences | None = Field(
+        default=None, description="Item sprite rules and pins (#417); left out when there are none. A document "
+                                  "sent without it leaves the stored item preferences as they are.")
+    misc: DomainPreferences | None = Field(
+        default=None, description="Misc sprite rules and pins (#423); same as items.")
 
 
 class ImportPreferencesResult(OkFlushed):

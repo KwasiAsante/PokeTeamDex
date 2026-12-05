@@ -3,6 +3,7 @@ background imports, the unmatched list and the backend cache flush."""
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 
 import httpx
@@ -75,7 +76,10 @@ def test_get_and_export_preferences(client):
     assert doc["rules"]["home"]["any"] == [{"source": "pokeapi"}, {"source": "showdown"}]
     r = client.get("/v1/admin/preferences/export", headers=AUTH)
     assert r.headers["content-type"].startswith("application/yaml")
-    assert prefs_mod.from_yaml(r.text) == prefs_mod.from_yaml(RULES_YAML)
+    exported = prefs_mod.from_yaml(r.text)
+    # The items section was empty, so the first request seeded it (#417).
+    assert exported.items == prefs_mod.from_yaml(prefs_mod.DEFAULT_YAML.read_text(encoding="utf-8")).items
+    assert dataclasses.replace(exported, items=None) == prefs_mod.from_yaml(RULES_YAML)
 
 
 def test_import_yaml_replaces_everything_and_flushes_all(client, flushes):

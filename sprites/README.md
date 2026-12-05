@@ -32,9 +32,10 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/index/db.py` | SQLite schema of `index.sqlite` |
 | `app/index/build.py` | Index build, coverage and the unmatched queue (to do, expected, ignored, assigned) |
 | `app/index/__main__.py` | CLI: `build`, `unmatched`, `coverage`, `show` |
-| `app/lookup/prefs.py` | Preferences: rules per slot/field and gen, per-Pokémon rules and pins; YAML and database load/save |
+| `app/lookup/prefs.py` | Preferences: rules per slot/field and gen, per-Pokémon rules and pins, and the items and misc sections (#417); YAML and database load/save |
 | `app/lookup/chooser.py` | `Chooser`: pins, then rules, applied to one key's indexed files → one file per `SpriteUrlsFull` field |
-| `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve` |
+| `app/lookup/item_chooser.py` | `ItemChooser` (#417): an item's pin, own rule, then the global `sprite` rule → its one file; `DomainChooser`, shared with misc (#423) |
+| `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve`, and the same three for items under `/v1/items` (#417) |
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
 | `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
@@ -68,8 +69,11 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `GET /v1/pokemon/{key}/resolved?gen=&explain=` | The chosen file per `SpriteUrlsFull` field (same 16 field names as the backend). `gen` omitted = no gen (the Pokédex). `explain=true` adds the rule behind each choice. 404 for an unknown key. |
 | `POST /v1/resolve` | `{"keys": [...], "gen": 5}` → `{"results": {key: sprite_urls or null}}`, up to 500 keys; the backend's call for `/varieties` and `/forms` (#358) |
 | `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
+| `GET /v1/items/{key}/resolved?explain=` | `{"key", "sprite", "why"}`: the item's chosen file (#417). `why` only with `explain=true`. 404 for a name that isn't an item |
+| `POST /v1/items/resolve` | `{"keys": [...]}` → `{"results": {key: {"sprite": url or null} or null}}`, up to 500 keys; the backend's call for `/items` (#420) |
+| `GET /v1/items/{key}/assets` | Every indexed file for the item, grouped by source and kind (`item`) |
 
-`key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
+An item `key` is the backend catalog's item name (`leftovers`, `normalium-z`, `tm01`); an old name answers like its item (`leek` → `stick`). A Pokémon `key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
 
 **Interactive docs**: `/docs` (Swagger UI) and `/redoc` describe every lookup and admin endpoint, with examples. Click **Authorize** and enter `ADMIN_SECRET` as *AdminSecret* to try the admin API from the browser. Gens, targets, scopes, fields, kinds and queue statuses are dropdowns.
 
@@ -269,7 +273,7 @@ Measured on 2026-12-04 against PokeAPI/sprites `master` and PokeSprite `c5aaa61`
 | `species`, `pokemon_type`, `form_type`, `dex_number` | Generation per species, types per Pokémon (and per form where they differ, e.g. Arceus), regional dex numbers: the admin UI's list filters (schema 3, #359). Empty until `pokeapi-data` includes the type and dex CSVs |
 | `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359). A file with a key leaves the queue; its `unmatched` row stays, so removing the key puts it back |
 | `ignored_file` | Unmatched files marked as not needed, by source + path, with a note (schema 4, #359) |
-| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds. Like `manual_key`, both have a `domain` in their primary key (schema 6, #416); only `pokemon` rows are used until item and misc lookups ship (#417, #423) |
+| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds. Like `manual_key`, both have a `domain` in their primary key (schema 6, #416): `pokemon`, `item` (#417) or `misc` (used once the misc lookup ships, #423). An item or misc rule's `slot` column holds its target, its `pokemon_key` the item or misc key |
 
 Schema version 6 (#416) adds `domain` to `asset_key`, `manual_key`, `pref_rule` and `pref_pin` (every existing row becomes `pokemon`) and the `item_key` and `misc_key` tables. Opening an older index upgrades it in one transaction and keeps every preference and hand-made match; item and misc files appear after the next import of `pokeapi-data`, `pokeapi` and `pokesprite` (they bring the new CSVs and folders), which rebuilds the index.
 
@@ -298,8 +302,34 @@ Bonus art is never chosen. When several files match, the one indexed under the f
 
 `preferences.yaml` is the seed and the reviewable copy: the service loads it into a database that has never had preferences (once saved, even with no global rules, they're never re-seeded), and `prefs export` writes the database back out. It's seeded from the backend's sprite URL builders, plus fixes: base Unown's HOME image is `201-a.png`, and base Xerneas's is `716-active.png` (upstream `716.png` is Neutral); both from the investigation. PokéAPI has no form A official artwork for Unown, so its `official_artwork` fields are pinned to the HOME `201-a.png` too (#360, replacing the app's own override). An existing database keeps its preferences: apply new seed pins with the admin API (or the admin UI) rather than `reset`, which would drop your own changes.
 
+### Item preferences (#417)
+
+An item has one field, `sprite`, and one scope, `any`. Its pin wins, then its own rule, then the global `sprite` rule; a candidate filters by `source`, `kind`, `gen`, `game` and `style` (styles: see "Items and misc" under Index). Among several matching files, the one indexed under the fewest keys, then the first by path. An old name (`leek`) answers like its item (`stick`), and a rule or pin sent for it is stored on the item. They live in the `items:` section of `preferences.yaml` (`misc:` is the same, with categories as rule targets, #423):
+
+```yaml
+items:
+  rules:
+    sprite:
+      any:
+      - {source: pokesprite, style: ''}       # PokeSprite's plain icon first
+      - {source: pokeapi, style: generic}     # TMs/HMs: the generic disc, as today
+      - {source: pokeapi, style: ''}
+      - {source: pokeapi}                     # items with only variant icons
+  keys:
+    bike:
+      pins:
+      - {source: pokeapi, path: sprites/items/bike--green.png}
+```
+
+The seed pins the icon PokéAPI shows today for the three items that only have variant icons (`bike`, `contest-costume`, `leaf-letter`); N-Lunarizer, N-Solarizer and Reins of Unity need no pin because PokeSprite has a plain icon. PokéAPI also has its own `tm01.png` … per machine (238); a rule with `{source: pokeapi, style: ''}` before the generic disc would use them.
+
+Each domain is seeded on its own: an index that already has Pokémon preferences gets the items section the first time it's opened, and once saved it's never re-seeded. A document without an `items:` section (an older export, `prefs load` of one) leaves the stored item preferences alone; one with it replaces them, and `reset` restores the seed's.
+
+Measured on 2026-12-04 against the local index: all 2,150 catalog items resolve but `mail`, `pink-bow` and `polkadot-bow` (no file anywhere): 922 from PokeSprite, 1,225 from PokéAPI.
+
 ```bash
 python -m app.lookup resolve xerneas --gen 6 --explain   # chosen files and the rule behind each
+python -m app.lookup resolve --item leftovers --explain  # an item's chosen file (#417)
 python -m app.lookup prefs export [FILE]                 # database → YAML
 python -m app.lookup prefs load [FILE]                   # YAML → database (default: preferences.yaml)
 python -m app.lookup snapshot [-v]                       # compare with the backend's URLs; exits 1 on a difference

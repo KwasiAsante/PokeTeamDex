@@ -2,6 +2,7 @@
 
     python -m app.lookup resolve xerneas --gen 5     # chosen file per SpriteUrlsFull field
     python -m app.lookup resolve xerneas --explain   # ...and the rule that chose it
+    python -m app.lookup resolve --item leftovers --explain  # an item's chosen sprite (#417)
     python -m app.lookup prefs export [FILE]         # database → YAML (stdout by default)
     python -m app.lookup prefs load [FILE]           # YAML → database (default: the repo's preferences.yaml)
     python -m app.lookup snapshot [-v]               # compare with the backend's URLs before #358
@@ -21,6 +22,7 @@ from app.config import Settings
 from app.index.db import connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Chooser
+from app.lookup.item_chooser import ItemChooser
 from app.lookup.snapshot import compare, summary
 
 
@@ -28,8 +30,9 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     parser = argparse.ArgumentParser(prog="python -m app.lookup", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    p_res = sub.add_parser("resolve", help="chosen file per field for one Pokémon/form")
+    p_res = sub.add_parser("resolve", help="chosen file per field for one Pokémon/form, or an item's")
     p_res.add_argument("key")
+    p_res.add_argument("--item", action="store_true", help="the key is an item name")
     p_res.add_argument("--gen", type=int, choices=range(1, 10))
     p_res.add_argument("--explain", action="store_true", help="show the rule behind each choice")
     p_prefs = sub.add_parser("prefs", help="export or load the preferences")
@@ -64,6 +67,16 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             return 1
         prefs_mod.save(conn, loaded)
         echo(f"preferences: loaded {source}")
+        return 0
+
+    if args.command == "resolve" and args.item:
+        items = ItemChooser(conn, prefs_mod.load(conn))
+        if not items.is_key(args.key):
+            echo(f"error: {args.key!r} is not an item name", err=True)
+            return 1
+        choice = items.choose(args.key)
+        target = settings.file_url(choice.asset.file) if choice else "-"
+        print(f"{'sprite':26} {target}" + (f"  [{choice.why}]" if args.explain and choice else ""))
         return 0
 
     chooser = Chooser(conn, prefs_mod.load(conn))

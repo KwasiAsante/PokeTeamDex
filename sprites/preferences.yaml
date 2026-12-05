@@ -116,3 +116,30 @@ pokemon:
     pins:
     - {field: home, source: pokeapi, path: sprites/pokemon/other/home/716-active.png, note: Xerneas base is Active (#357)}
     - {field: home_shiny, source: pokeapi, path: sprites/pokemon/other/home/shiny/716-active.png, note: Xerneas base is Active (#357)}
+# Item sprites (#411, #417): one field, sprite. Styles: '' is an item's plain
+# icon; variants, outlines, older games' copies and so on have a style of their
+# own (sprites/README.md, "Items and misc").
+items:
+  rules:
+    sprite:
+      any:
+      - {source: pokesprite, style: ''}
+      # TMs and HMs: the generic disc, as the catalog shows today. PokeSprite's
+      # discs are one per type, not per machine.
+      - {source: pokeapi, style: generic}
+      - {source: pokeapi, style: ''}
+      # Items with only variant icons (pinned below where it matters).
+      - {source: pokeapi}
+  # The variant PokéAPI's API shows today, for items no source has a plain
+  # icon for. Not needed where PokeSprite has one (N-Lunarizer, N-Solarizer,
+  # Reins of Unity): PokeSprite's plain icon wins.
+  keys:
+    bike:
+      pins:
+      - {source: pokeapi, path: sprites/items/bike--green.png, note: The icon PokéAPI shows (#417)}
+    contest-costume:
+      pins:
+      - {source: pokeapi, path: sprites/items/contest-costume--jacket.png, note: The icon PokéAPI shows (#417)}
+    leaf-letter:
+      pins:
+      - {source: pokeapi, path: sprites/items/leaf-letter--pikachu.png, note: The icon PokéAPI shows (#417)}
