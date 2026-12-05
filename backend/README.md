@@ -53,7 +53,7 @@ backend/
 │   │   └── meta.py       # HealthResponse, AppVersionResponse, PsDataVersionResponse (#405)
 │   ├── services/
 │   │   ├── pokemon_resolver.py  # PokemonResolverService — PS data loader + aggregation logic
-│   │   ├── sprite_service.py    # SpriteServiceClient — sprite URLs from the sprite service (#358)
+│   │   ├── sprite_service.py    # SpriteServiceClient — Pokémon (#358) and item (#420) sprite URLs from the sprite service
 │   │   ├── catalog_service.py   # CatalogService — moves/items/abilities PokéAPI+PS consolidation
 │   │   └── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
@@ -115,7 +115,7 @@ In `/docs`, click **Authorize** to send credentials with every request: *HTTPBea
 | `ALGORITHM` | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` = 30 days |
 | `PUBLIC_BASE_URL` | Public scheme + host, e.g. `https://poketeamdex.duckdns.org`. Prefix of the `/pokemon` navigation URLs (`moves_url`, `resolved_url`, …); set it behind a TLS-terminating proxy, or they come out as `http://`. Empty = taken from the request (local dev). |
-| `SPRITE_SERVICE_URL` | The sprite service (#358), e.g. `http://sprites:8010` (both compose files set this). When set, `/resolved`, `/varieties` and `/forms` take every `sprite_urls` set (and forms' `front_sprite_url`) from it, per response. Empty or unreachable = the URLs built here (upstream GitHub/Showdown). |
+| `SPRITE_SERVICE_URL` | The sprite service (#358), e.g. `http://sprites:8010` (both compose files set this). When set, `/resolved`, `/varieties` and `/forms` take every `sprite_urls` set (and forms' `front_sprite_url`) from it, per response, and `/items` and `/items/{id_or_name}` each item's `sprite` (#420). Empty or unreachable = the URLs built here (upstream GitHub/Showdown) and PokéAPI's item URLs. |
 | `SPRITE_SERVICE_TIMEOUT` | Seconds to wait for the sprite service per request (default 2). After a failure it's skipped for 30 s. |
 
 ## Migrations
@@ -201,13 +201,15 @@ Called by `release.yml`'s `notify-backend` job after a tagged release finishes b
 
 ### GET /moves, GET /items, GET /abilities
 
-Paginated catalogs (`page`/`page_size`, default 50/max 200), consolidated from PokéAPI + Pokémon Showdown. The Pokémon Showdown data (`shared/ps_data/{moves,items,abilities}.json`) defines the canonical set of entries — PokéAPI's own full item list also includes key items, mail, etc. that aren't relevant to a team builder, so it's used only to enrich PS-known entries, not to enumerate them.
+Paginated catalogs (`page`/`page_size`, default 50/max 1000), consolidated from PokéAPI + Pokémon Showdown. The Pokémon Showdown data (`shared/ps_data/{moves,items,abilities}.json`) defines the canonical set of entries — PokéAPI's own full item list also includes key items, mail, etc. that aren't relevant to a team builder, so it's used only to enrich PS-known entries, not to enumerate them.
 
 A one-time background task fetches PokéAPI detail for every entry at startup (same idea as the Smogon preload above). List endpoints return `503` for a short window after a cold start while this is in progress. Single-entry endpoints (`GET /moves/{id_or_name}`, `/items/{id_or_name}`, `/abilities/{id_or_name}`) are always available — they fall back to a live PokéAPI fetch when an entry isn't in the in-memory catalog yet.
 
 - `GET /moves?gen=9&damage_class=physical&is_z_move=false` — filters: `gen`, `damage_class` (physical/special/status), `contest_type`, `is_z_move`, `is_max_move`.
 - `GET /items?category=mega-stones&is_berry=true` — filters: `gen`, `category` (PokéAPI item-category name), `is_mega_stone`, `is_z_crystal`, `is_berry`, `is_plate`, `is_memory`.
 - `GET /abilities?pokemon=pikachu` — with `pokemon` (name or Pokédex species number), ignores pagination/`gen` and returns that Pokémon's abilities directly with `slot` (1, 2, or 3=hidden) populated. Without it, paginated by `gen`.
+
+**Item icons (#420):** with `SPRITE_SERVICE_URL` set, `GET /items` and `GET /items/{id_or_name}` replace each returned item's `sprite` with the sprite service's choice, in one `POST /v1/items/resolve` per response (the page's items only; batches of 500). An item the service has no file for keeps PokéAPI's URL; an item name the service doesn't know keeps it too and is logged once. The in-memory catalog and `catalog_cache` keep PokéAPI's URL, the fallback while the service is down. Pokémon and items share one client (`sprite_client`), so a failure on either skips both for 30 s.
 
 No authentication required. Backed by the `catalog_cache` PostgreSQL table (`kind`, `name`, `pokeapi_id`, `data` JSONB, `fetched_at`, `ttl_days` — 7-day TTL, same pattern as `pokemon_resolved`): on startup `CatalogService.load_from_db()` populates the in-memory maps from any fresh cached rows before falling back to a full PokéAPI+PS preload, and `preload_and_persist()` batch-upserts newly resolved entries back to the table.
 

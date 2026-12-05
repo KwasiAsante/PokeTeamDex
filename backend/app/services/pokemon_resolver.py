@@ -21,10 +21,9 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.models.pokemon_resolved import PokemonResolved
 from app.services.learnset_service import LearnsetService
-from app.services.sprite_service import SpriteServiceClient
+from app.services.sprite_service import SpriteServiceClient, sprite_client
 from app.schemas.pokemon_resolved import (
     AbilityInfo,
     EventMove,
@@ -398,9 +397,8 @@ class PokemonResolverService:
             timeout=30.0, limits=httpx.Limits(max_connections=20)
         )
         # Self-hosted sprite service (#358); disabled when the URL is empty.
-        self._sprites = SpriteServiceClient(
-            settings.sprite_service_url, settings.sprite_service_timeout
-        )
+        # Shared with the item catalog (#420), so both see the same outage.
+        self._sprites: SpriteServiceClient = sprite_client
 
     # ------------------------------------------------------------------
     # Startup loading

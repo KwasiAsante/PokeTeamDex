@@ -47,7 +47,10 @@ class ItemEntry(BaseModel):
     display_name: str = Field(description="Display name, e.g. 'Leftovers'.")
     gen: int = Field(description="Generation the item was introduced in.")
     category: str | None = Field(default=None, description=_POKEAPI_ONLY)
-    sprite: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    sprite: str | None = Field(
+        default=None,
+        description="The item's icon: the sprite service's choice (#420); PokéAPI's URL when the service is "
+                    "unavailable or has no file for it. Null when neither has one.")
     fling_power: int | None = Field(default=None, description=_POKEAPI_ONLY)
     is_mega_stone: bool = Field(default=False, description="A Mega Stone.")
     mega_species: dict[str, str] | None = Field(
