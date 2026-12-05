@@ -5,6 +5,9 @@ Uses the item index of tests/test_items.py: PokéAPI and PokeSprite item
 files, a custom file for an old name (leek), real item names.
 """
 
+import json
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -246,3 +249,44 @@ def test_a_lookup_request_reads_one_snapshot(client, monkeypatch):
     assert len({id(c) for c, _ in seen}) == 1
     with pytest.raises(sqlite3.ProgrammingError):  # closed after the request
         seen[0][0].execute("SELECT 1")
+
+
+# ── item change report (#422) ────────────────────────────────────────────────
+
+
+def test_item_snapshot_outcomes(conn, tmp_path):
+    from app.lookup.item_snapshot import compare_items
+
+    up = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/"
+    snap = tmp_path / "items.json"
+    snap.write_text(json.dumps({"items": {
+        "leftovers": up + "leftovers.png",             # pokesprite
+        "stick": up + "stick.png",                     # same
+        "leek": None,                                  # filled (stick's icon)
+        "bike": up + "bike--green.png",                # changed: pinned to custom art
+        "normalium-z": up + "normalium-z--held.png",   # lost: its own rule finds nothing
+        "made-up-item": up + "made-up-item.png",       # unknown
+    }}), encoding="utf-8")
+    prefs = prefs_mod.load(conn)
+    prefs.items.pins["bike"] = [prefs_mod.Pin("sprite", "custom", "items/leek/sprite.png")]
+    prefs.items.own_rules["normalium-z"] = {"sprite": {"any": [prefs_mod.Candidate(source="pokesprite")]}}
+    report = compare_items(_chooser(conn, prefs), snap)
+    assert {r.key: r.outcome for r in report.rows} == {
+        "leftovers": "pokesprite", "stick": "same", "leek": "filled",
+        "bike": "changed", "normalium-z": "lost", "made-up-item": "unknown"}
+    assert not report.ok  # a lost item fails the report
+
+
+@pytest.mark.skipif(not os.environ.get("SPRITES_SNAPSHOT_DATA_DIR"),
+                    reason="needs a real data folder: SPRITES_SNAPSHOT_DATA_DIR=<dir with index.sqlite>")
+def test_real_item_snapshot():
+    """Acceptance (#422): with the seed preferences no catalog item loses its
+    sprite, and every catalog name is an item key."""
+    from pathlib import Path
+
+    from app.lookup.item_snapshot import compare_items
+
+    c = connect(index_path(Path(os.environ["SPRITES_SNAPSHOT_DATA_DIR"])))
+    report = compare_items(ItemChooser(c, SEED))
+    assert report.ok and not report.counts["unknown"], "\n".join(
+        r.line() for r in report.rows if r.outcome in ("lost", "unknown"))

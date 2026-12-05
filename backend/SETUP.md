@@ -539,6 +539,29 @@ The app also keeps working when the sprite service is down while it holds self-h
 earlier responses: its image widgets fall back to the same file upstream (see
 `lib/services/README.md`).
 
+#### Item icons (#420, #422)
+
+`GET /items` and `GET /items/{id_or_name}` take their `sprite` from the sprite service too: one
+`POST /v1/items/resolve` per page, the same down state and timeout as above. An item the
+service has no file for, or doesn't know, keeps PokéAPI's URL. Roll it out in this order, the
+sprite service first:
+
+```bash
+# 1. Sprite service: the image with item lookup (#417) and the faster lookups (#483).
+docker compose pull sprites && docker compose up -d sprites
+# 2. Import the sources that bring item and misc files (schema 6, #416); this rebuilds the index.
+docker exec poketeamdex_sprites python -m app.importers import pokeapi-data pokeapi pokesprite
+docker exec poketeamdex_sprites python -m app.index unmatched           # 0 item / misc files
+# 3. The change report: exit 0 means no catalog item loses its sprite (sprites/README.md).
+docker exec poketeamdex_sprites python -m app.lookup snapshot --items
+# 4. Only then the API (#420).
+docker compose pull api && docker compose up -d api
+curl -s "https://poketeamdex.duckdns.org/items/leftovers" | grep -o '"sprite":"[^"]*"'
+# → "sprite":"https://sprites.poketeamdex.duckdns.org/files/pokesprite/…/items/hold-item/leftovers.png"
+```
+
+No cache flush: the catalog cache keeps PokéAPI's URLs and the icons are swapped in per response.
+
 ---
 
 ## Generating Migrations
