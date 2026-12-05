@@ -397,7 +397,7 @@
   - [x] Backend: misc controller (/misc) *(#424)*
   - [x] App: ribbons use /misc/ribbon *(#425)*
 
-- [ ] **Ribbon catalog from PokeSprite's misc.json** — replace the hand-written `ribbon_catalog.dart` (made-up Battle Tower Normal–Master, Battle Tree (Super), Once in a Day and Count ribbons) with `/misc/ribbon`'s names and gens, after checking `misc.json` is right; Twinkling Star needs custom art and a key *(#490)*
+- [x] **Ribbon catalog from PokeSprite's misc.json** — replace the hand-written `ribbon_catalog.dart` (made-up Battle Tower Normal–Master, Battle Tree (Super), Once in a Day and Count ribbons) with `/misc/ribbon`'s names and gens, after checking `misc.json` is right; Twinkling Star needs custom art and a key *(#490)*
   - [ ] Clean up ribbon IDs stored on team slots and instances: old → new ID map, drop the fake ribbons, migrate app (Drift) and backend (Alembic) together so sync doesn't bring old IDs back *(#491)*
 
 - [ ] **Team list and team slot fetching** — each slot calls `/pokemon/{id}/resolved` (+ `/varieties`/`/forms` for forms) on every app start, about 500 requests for 44 teams, very slow on Windows; stale-while-revalidate cache, lazy folder teams, base URL in memory + concurrency limit, gated team detail fetches, batch prefetch as a follow-up; see `docs/investigation/451-team-slot-fetching.md` *(#451)*
