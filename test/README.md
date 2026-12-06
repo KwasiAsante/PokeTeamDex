@@ -112,7 +112,7 @@ Tests that exercise multiple layers together against a real in-memory SQLite dat
 
 ---
 
-## Services Tests (`test/services/pokemon_resolved/`)
+## Services Tests (`test/services/`)
 
 Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/services/README.md`](../lib/services/README.md#pokemon_resolved)).
 
@@ -124,6 +124,7 @@ Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/servi
 | `sprite_url_builder_icon_test.dart` | Icon URL selection after the upstream removal of `generation-viii/icons` (#327): `iconUrlCandidates()` folder chain (incl. legacy-URL rewrite and `female/`), `buildIconUrl()`, `apiIconUrl()` preference order; box icons (#332): `BoxIconMap` lookup, priority over the PokéAPI icon for base/Mega/G-Max/variety/Gen 9/form-entry cosmetic, PokéAPI fallback for uncovered names (Z-A Mega, Unown-B); shiny/female box icons (#334): `BoxIconMap` variants, `iconShiny`/`iconFemale`/`iconFemaleShiny` from the map, PokéAPI female ignored for covered names, uncovered names keep PokéAPI female + shiny front sprite, form-entry shiny |
 | `sprite_url_builder_gen6_test.dart` | Gen 6 battle-sprite fallbacks: PokéAPI's renamed `omega-ruby-alpha-sapphire` folder and response key (#375), and Showdown shinies from `dex-shiny/` since there's no `gen6-shiny/` (#369) |
 | `resolved_pokemon_provider_test.dart` | `resolvedPokemonProvider` overriding `pokemonResolvedCacheProvider`/`pokemonBackendRepositoryProvider` to exercise the PokéAPI fallback path without Hive or a live backend; female form entries carry the base `home_female` as artwork (#360); a second session renders the cached entry at once and rebuilds with the backend's changed data after the background refresh, with one backend call (#496) |
+| `api/api_client_test.dart` | `ApiClient` (#498), through a fake `HttpClientAdapter`: the base URL is read from the database once and then follows a settings change; at most `kMaxConcurrentPokemonRequests` `/pokemon/*` GETs in flight with the rest following; a failed request frees its slot; `/sync/*` and non-GET requests aren't held |
 | `util/backend_provider_utils_test.dart` | `withBackendFallback`: cache read/write failures never lose a result, a malformed entry is a miss, cache then offline fallback, `BackendUnavailableException`; stale-while-revalidate (#496): a fresh entry returns without waiting, a changed payload is cached and calls `onRefreshed`, an unchanged one writes nothing, once per key per session, a failed refresh keeps the cache, an expired entry and `revalidate: false` still wait for the backend, at most `kMaxConcurrentRevalidations` refreshes at once |
 
 ---

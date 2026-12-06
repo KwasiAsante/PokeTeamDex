@@ -10,7 +10,7 @@ Thin wrappers around Dio for backend communication.
 
 | File | Class | Purpose |
 | ---- | ----- | ------- |
-| `api_client.dart` | `ApiClient` | Dio instance; injects `Authorization: Bearer <token>` header on every request; base URL from `AppConfigs`; a 401 on a request that carried a token calls `expireSession` (signs out, #438) |
+| `api_client.dart` | `ApiClient` | Dio instance; injects `Authorization: Bearer <token>` header on every request; base URL from `AppConfigs`, read once and then kept in memory, following the setting via `watchApiBaseUrl()` (#498); `GET /pokemon/*` capped at `kMaxConcurrentPokemonRequests` (6) in flight, the rest queued in order and a slot freed on response, error or cancel; other requests aren't held (#498); a 401 on a request that carried a token calls `expireSession` (signs out, #438) |
 | `auth_api.dart` | `AuthApiClient` | `login(email, password)`, `register(email, password)` — returns JWT token |
 | `team_sync_api.dart` | `TeamSyncApi` | `push(ops)` → `SyncPushResponse`, `pull(since)` → `SyncPullResponse` |
 
