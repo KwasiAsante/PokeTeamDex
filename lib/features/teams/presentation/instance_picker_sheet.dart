@@ -184,8 +184,9 @@ class _SlotTile extends ConsumerWidget {
     // Resolve the HOME sprite via the backend-resolved data, mirroring
     // _SlotSpriteFormAware in teams_screen.dart. resolved.spriteUrls is the
     // base-species default; an active form (variety or cosmetic) overrides
-    // it when present. pokemonHomeUrl/pokemonHomeShinyUrl are the last-resort
-    // fallback, used only while backend data is loading or unavailable.
+    // it when present. While backend data loads (or if it's unavailable)
+    // there is no URL and PokemonSprite shows its placeholder: the app never
+    // builds a sprite URL itself (#360, #516).
     final resolved = ref
         .watch(resolvedPokemonProvider((id: slot.pokemonId, gen: null)))
         .asData
@@ -261,8 +262,6 @@ class _SlotTile extends ConsumerWidget {
           (activeSpriteSource?.homeShiny ?? activeSpriteSource?.home) ??
           homeShinyUrl;
     }
-    homeUrl ??= pokemonHomeUrl(slot.pokemonId);
-    homeShinyUrl ??= pokemonHomeShinyUrl(slot.pokemonId);
 
     return ListTile(
       leading: SizedBox(

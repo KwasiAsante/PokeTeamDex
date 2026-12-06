@@ -68,11 +68,3 @@ class PokemonSprite extends StatelessWidget {
         child: const Icon(Icons.catching_pokemon, color: Color(0xFFBDBDBD)),
       );
 }
-
-// Helper — build a PokéAPI HOME artwork URL from a numeric Pokémon id.
-// HOME sprites have higher quality than official artwork for most Pokémon.
-String pokemonHomeUrl(int id) =>
-    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/$id.png';
-
-String pokemonHomeShinyUrl(int id) =>
-    'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/$id.png';

@@ -1,12 +1,11 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
+import 'package:poke_team_dex/features/teams/presentation/teams_screen.dart'
+    show TeamSlotThumbnail;
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
-import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import 'package:poke_team_dex/shared/utils/snack_bar.dart';
-import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -473,6 +472,7 @@ class _SlotPickerBody extends StatelessWidget {
         return _SlotTile(
           slotNumber: slotNumber,
           existingSlot: existing,
+          formatLabel: targetTeam.formatLabel,
           onTap: () => onSlotSelected(slotNumber),
         );
       },
@@ -484,11 +484,13 @@ class _SlotTile extends StatelessWidget {
   const _SlotTile({
     required this.slotNumber,
     required this.existingSlot,
+    required this.formatLabel,
     required this.onTap,
   });
 
   final int slotNumber;
   final TeamSlot? existingSlot;
+  final String? formatLabel;
   final VoidCallback onTap;
 
   @override
@@ -501,12 +503,7 @@ class _SlotTile extends StatelessWidget {
         width: 40,
         height: 40,
         child: occupied
-            ? CachedNetworkImage(
-                imageUrl: pokemonHomeUrl(existingSlot!.pokemonId),
-                cacheManager: SpriteCacheManager.instance,
-                errorWidget: (_, _, _) =>
-                    Icon(Icons.catching_pokemon, color: cs.onSurfaceVariant),
-              )
+            ? TeamSlotThumbnail(slot: existingSlot!, formatLabel: formatLabel)
             : Icon(Icons.add_circle_outline, color: cs.primary),
       ),
       title: Text(

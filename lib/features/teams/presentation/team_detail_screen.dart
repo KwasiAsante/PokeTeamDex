@@ -21,6 +21,8 @@ import 'package:poke_team_dex/features/teams/providers/team_detail_providers.dar
 import 'package:poke_team_dex/services/format/format_models.dart';
 import 'package:poke_team_dex/services/format/format_providers.dart';
 import 'package:poke_team_dex/features/teams/presentation/move_copy_slot_sheet.dart';
+import 'package:poke_team_dex/features/teams/presentation/teams_screen.dart'
+    show TeamSlotThumbnail;
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
 import 'package:poke_team_dex/features/teams/services/showdown_export.dart';
@@ -558,7 +560,8 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
     if (assigned.length > 6) {
       final result = await showDialog<List<TeamSlot>>(
         context: context,
-        builder: (_) => _DemoteSlotSelectionDialog(slots: assigned),
+        builder: (_) => _DemoteSlotSelectionDialog(
+            slots: assigned, formatLabel: team.formatLabel),
       );
       if (result == null || !context.mounted) return;
       toKeep = result;
@@ -1609,7 +1612,9 @@ class _ActionButton extends StatelessWidget {
 
 class _DemoteSlotSelectionDialog extends StatefulWidget {
   final List<TeamSlot> slots;
-  const _DemoteSlotSelectionDialog({required this.slots});
+  final String? formatLabel;
+
+  const _DemoteSlotSelectionDialog({required this.slots, this.formatLabel});
 
   @override
   State<_DemoteSlotSelectionDialog> createState() =>
@@ -1663,13 +1668,9 @@ class _DemoteSlotSelectionDialogState
                                 _selected.remove(slot.id);
                               }
                             }),
-                    secondary: CachedNetworkImage(
-                      imageUrl: pokemonHomeUrl(slot.pokemonId),
-                      cacheManager: SpriteCacheManager.instance,
-                      width: 40,
-                      height: 40,
-                      errorWidget: (_, _, _) =>
-                          const Icon(Icons.catching_pokemon, size: 40),
+                    secondary: TeamSlotThumbnail(
+                      slot: slot,
+                      formatLabel: widget.formatLabel,
                     ),
                     title: Text(
                       slot.nickname?.trim().isNotEmpty == true
