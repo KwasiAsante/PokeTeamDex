@@ -1,5 +1,8 @@
 // Dynamax / Gigantamax move data for Gen 8 (Sword & Shield).
 
+import 'package:poke_team_dex/services/pokemon_resolved/models.dart'
+    show VarietyBackendData;
+
 // ── Max Moves (Dynamax) ───────────────────────────────────────────────────────
 
 /// Maps move type → type-appropriate Max Move name (PokéAPI format).
@@ -85,6 +88,29 @@ const Map<String, ({String moveName, String type})> kGMaxMovesBySpecies = {
     if (speciesName.startsWith(entry.key)) return entry.value;
   }
   return null;
+}
+
+/// The G-Max variety to show for a slot, from the backend's varieties
+/// (`pokemonVarietiesProvider`), or null (#515).
+///
+/// [baseName] is the slot's active battle-form variety name, else the
+/// Pokémon's default variety name. The backend names each G-Max variety
+/// `<baseName>-gmax`: `charizard-gmax`, `urshifu-rapid-strike-gmax`,
+/// `toxtricity-low-key-gmax`. Its `spriteUrls` are the sprite service's, so
+/// G-Max art follows sprite admin pins like every other image (#360).
+///
+/// The caller checks the slot's own flags (`hasGigantamax &&
+/// gigantamaxEnabled`) and, where it has one, the format's mechanics.
+VarietyBackendData? gmaxVarietyFor(
+  List<VarietyBackendData>? varieties,
+  String? baseName,
+) {
+  if (varieties == null || baseName == null) return null;
+  if (gmaxMoveForSpecies(baseName) == null) return null;
+  final name = '$baseName-gmax';
+  return varieties
+      .where((v) => v.isGmax == true && v.name == name)
+      .firstOrNull;
 }
 
 /// Returns the Max Move name for a given move, or null when Dynamax doesn't
