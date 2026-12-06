@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/database/app_database.dart';
@@ -515,6 +515,204 @@ void main() {
       await tester.tap(find.byTooltip('Manage tags'));
       await tester.pumpAndSettle();
       expect(find.text('Manage tags'), findsOneWidget); // the route stub
+      await cleanUp(tester);
+    });
+  });
+  // #497: folder teams used to sit in a shrink-wrapped list that built every
+  // tile (and fetched every slot sprite) even off screen.
+  group('TeamsScreen lazy folders (#497)', () {
+    Future<int> folder(AppDatabase db, String name, int order) => db
+        .into(db.teamFolders)
+        .insert(
+          TeamFoldersCompanion(name: Value(name), sortOrder: Value(order)),
+        );
+
+    Future<void> teams(
+      AppDatabase db,
+      int folderId,
+      String prefix,
+      int n,
+    ) async {
+      for (var i = 0; i < n; i++) {
+        await db
+            .into(db.teams)
+            .insert(
+              TeamsCompanion(
+                name: Value('$prefix $i'),
+                folderId: Value(folderId),
+                sortOrder: Value(i),
+              ),
+            );
+      }
+    }
+
+    Future<List<String>> namesIn(AppDatabase db, int folderId) async {
+      final rows =
+          await (db.select(db.teams)
+                ..where((t) => t.folderId.equals(folderId))
+                ..orderBy([(t) => OrderingTerm(expression: t.sortOrder)]))
+              .get();
+      return rows.map((t) => t.name).toList();
+    }
+
+    Future<void> cleanUp(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+
+    Finder inTile(String team, IconData icon) => find.descendant(
+      of: find.widgetWithText(ListTile, team),
+      matching: find.byIcon(icon),
+    );
+
+    Future<void> dragTo(WidgetTester tester, Finder from, Offset to) async {
+      final g = await tester.startGesture(tester.getCenter(from));
+      await tester.pump();
+      final start = tester.getCenter(from);
+      for (var i = 1; i <= 10; i++) {
+        await g.moveTo(Offset.lerp(start, to, i / 10)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('only the teams on screen are built', (tester) async {
+      final db = openTestDatabase();
+      final id = await folder(db, 'Big', 0);
+      await teams(db, id, 'Team', 40);
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Team 0'), findsOneWidget);
+      expect(find.text('Team 39'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Team 39'),
+        400,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('Team 39'), findsOneWidget);
+      expect(find.text('Team 0'), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('the filtered view builds folder teams lazily too', (
+      tester,
+    ) async {
+      final db = openTestDatabase();
+      final id = await folder(db, 'Big', 0);
+      await teams(db, id, 'Team', 40);
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(SearchBar), 'team');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Big'), findsOneWidget);
+      expect(find.text('Team 0'), findsOneWidget);
+      expect(find.text('Team 39'), findsNothing);
+      expect(find.byIcon(Icons.drag_handle), findsNothing);
+      await cleanUp(tester);
+    });
+
+    testWidgets('dragging a team reorders it within its folder', (
+      tester,
+    ) async {
+      final db = openTestDatabase();
+      final id = await folder(db, 'VGC', 0);
+      await teams(db, id, 'Team', 3);
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      // Down by one row: from Team 0's handle to the same spot on Team 1.
+      final handle = inTile('Team 0', Icons.drag_handle);
+      final rowHeight =
+          tester.getCenter(find.widgetWithText(ListTile, 'Team 1')).dy -
+          tester.getCenter(find.widgetWithText(ListTile, 'Team 0')).dy;
+      await dragTo(
+        tester,
+        handle,
+        tester.getCenter(handle) + Offset(0, rowHeight + 4),
+      );
+
+      expect(await namesIn(db, id), ['Team 1', 'Team 0', 'Team 2']);
+      await cleanUp(tester);
+    });
+
+    testWidgets('dropping a team on another folder moves it there', (
+      tester,
+    ) async {
+      final db = openTestDatabase();
+      final a = await folder(db, 'Folder A', 0);
+      final b = await folder(db, 'Folder B', 1);
+      await teams(db, a, 'Team', 2);
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      await dragTo(
+        tester,
+        inTile('Team 0', Icons.drive_file_move_outline),
+        tester.getCenter(find.text('Folder B')),
+      );
+
+      expect(await namesIn(db, a), ['Team 1']);
+      expect(await namesIn(db, b), ['Team 0']);
+      await cleanUp(tester);
+    });
+
+    testWidgets('dropping a folder on another folder takes its place', (
+      tester,
+    ) async {
+      final db = openTestDatabase();
+      await folder(db, 'Folder A', 0);
+      await folder(db, 'Folder B', 1);
+      await folder(db, 'Folder C', 2);
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+
+      final handle = find.descendant(
+        of: find.widgetWithText(ListTile, 'Folder C'),
+        matching: find.byType(Draggable<TeamFolder>),
+      );
+      await dragTo(tester, handle, tester.getCenter(find.text('Folder A')));
+
+      final order = await (db.select(
+        db.teamFolders,
+      )..orderBy([(f) => OrderingTerm(expression: f.sortOrder)])).get();
+      expect(order.map((f) => f.name), ['Folder C', 'Folder A', 'Folder B']);
+      expect(
+        tester.getTopLeft(find.text('Folder C')).dy,
+        lessThan(tester.getTopLeft(find.text('Folder A')).dy),
+      );
+      await cleanUp(tester);
+    });
+
+    testWidgets('a folder collapses and expands', (tester) async {
+      final db = openTestDatabase();
+      final id = await folder(db, 'VGC', 0);
+      await teams(db, id, 'Team', 2);
+
+      await pumpTestApp(tester, const TeamsScreen(), db: db);
+      await tester.pumpAndSettle();
+      expect(find.text('Team 0'), findsOneWidget);
+
+      await tester.tap(find.text('VGC'));
+      await tester.pumpAndSettle();
+      expect(find.text('Team 0'), findsNothing);
+
+      await tester.tap(find.text('VGC'));
+      await tester.pumpAndSettle();
+      expect(find.text('Team 0'), findsOneWidget);
       await cleanUp(tester);
     });
   });
