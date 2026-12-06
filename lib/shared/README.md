@@ -31,6 +31,7 @@ Reusable UI components used across multiple features.
 | `skeleton_box.dart` | `SkeletonBox` | Animated shimmer placeholder for loading states in list tiles and detail screens |
 | `stat_bar.dart` | `StatBar` | Animated progress bar for base stat display; fill animates on first render via `AnimationController` |
 | `move_type_chip.dart` | `MoveTypeChip` | Compact type-coloured chip for move list tiles |
+| `machine_disc.dart` | `MachineDisc` | One game's TM/HM/TR disc (#525), from the backend catalog's `machines[].sprite` (the sprite service's choice); a disc icon while the URL is null (service down, no file). Used by the item and move detail machine cards |
 | `shutdown_dialog.dart` | `ShutdownDialog` | Confirmation dialog shown on desktop when the window is closed while a sync is in progress |
 
 ---
@@ -48,4 +49,5 @@ Reusable UI components used across multiple features.
 | File | Exports | Purpose |
 |------|---------|---------|
 | `stat_calculator.dart` | `StatCalculator` | Gen III+ stat formula for HP and non-HP stats; used by the slot config real-time stat preview |
+| `version_groups.dart` | `versionGroupLabel()`, `kVersionGroupLabels` | Short labels for every PokéAPI version group (`scarlet-violet` → `Scarlet/Violet`, `legends-za` → `Legends: Z-A`), shared by the move, item and ability detail screens (#525; replaced three copies that missed the DLCs, Let's Go, Z-A and keyed BD/SP wrongly) |
 | `snack_bar.dart` | `showAppSnackBar()`, `snackBarError()` | Floating `SnackBar` helpers with `SnackBarBehavior.floating` applied consistently |

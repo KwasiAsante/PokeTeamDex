@@ -4,12 +4,17 @@ import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/data/pokemon_data_resolver.dart';
 import 'package:poke_team_dex/features/moves/providers/moves_provider.dart'
     show catalogMoveProvider, contestEffectProvider, machineProvider, superContestEffectProvider;
+import 'package:poke_team_dex/features/items/providers/items_provider.dart'
+    show catalogItemProvider;
 import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
+import 'package:poke_team_dex/services/catalog/catalog_models.dart';
 import 'package:poke_team_dex/services/pokeapi/models/move_entry.dart';
 import 'package:poke_team_dex/shared/theme/pokemon_type_colors.dart';
+import 'package:poke_team_dex/shared/utils/version_groups.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
+import 'package:poke_team_dex/shared/widgets/machine_disc.dart';
 import 'package:poke_team_dex/shared/widgets/move_type_chip.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
 import 'package:poke_team_dex/shared/widgets/skeleton_box.dart';
@@ -63,12 +68,8 @@ class _MoveDetailBody extends ConsumerWidget {
     final typeColor = move.typeName != null
         ? (PokemonTypeColors.colors[move.typeName] ?? colorScheme.primary)
         : colorScheme.primary;
-    final displayName = ref
-            .watch(catalogMoveProvider(moveName))
-            .asData
-            ?.value
-            .displayName ??
-        _fmt(moveName);
+    final catalog = ref.watch(catalogMoveProvider(moveName)).asData?.value;
+    final displayName = catalog?.displayName ?? _fmt(moveName);
 
     return Scaffold(
       appBar: AppBar(
@@ -103,7 +104,14 @@ class _MoveDetailBody extends ConsumerWidget {
                 (move.contestCombos != null && move.contestCombos!.hasAny))
               _Section(
                   title: 'Contest', child: _ContestCard(move: move)),
-            if (move.machines.isNotEmpty)
+            // The backend's machine data (#525); offline without it,
+            // PokéAPI's machine refs as before.
+            if (catalog != null && catalog.machines.isNotEmpty)
+              _Section(
+                title: 'TM / HM / TR',
+                child: MoveMachinesCard(machines: catalog.machines),
+              )
+            else if (move.machines.isNotEmpty)
               _Section(
                 title: 'TM / HM / TR',
                 child: _MachinesCard(machines: move.machines),
@@ -313,7 +321,7 @@ class _FlavorSectionState extends State<_FlavorSection> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
-                    label: Text(_vgLabel(e.versionGroupName),
+                    label: Text(versionGroupLabel(e.versionGroupName),
                         style: const TextStyle(fontSize: 11)),
                     selected: _selectedVg == e.versionGroupName,
                     onSelected: (_) =>
@@ -360,7 +368,7 @@ class _PastValuesCard extends StatelessWidget {
             children: [
               SizedBox(
                 width: 110,
-                child: Text(_vgLabel(pv.versionGroupName),
+                child: Text(versionGroupLabel(pv.versionGroupName),
                     style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant)),
               ),
@@ -556,6 +564,62 @@ class _HeartBarSkeleton extends StatelessWidget {
 
 // ── Machines ──────────────────────────────────────────────────────────────────
 
+/// The machine that teaches the move per game, from the backend catalog
+/// (#525): disc, game, and the machine's label (links to the item). Newest
+/// game first. Each game's disc is on its item's catalog entry, so this
+/// reads one entry per distinct TM (usually one to three).
+class MoveMachinesCard extends ConsumerWidget {
+  final List<BackendMoveMachine> machines;
+  const MoveMachinesCard({super.key, required this.machines});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        for (final m in machines.reversed)
+          Padding(
+            key: ValueKey('move-machine-${m.versionGroup}'),
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                MachineDisc(url: _disc(ref, m)),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 110,
+                  child: Text(versionGroupLabel(m.versionGroup),
+                      style: textTheme.bodySmall
+                          ?.copyWith(color: colorScheme.onSurfaceVariant)),
+                ),
+                GestureDetector(
+                  onTap: () => context.push('/items/${m.item}'),
+                  child: Text(
+                    m.label,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.bold,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  static String? _disc(WidgetRef ref, BackendMoveMachine m) {
+    final item = ref.watch(catalogItemProvider(m.item)).asData?.value;
+    if (item == null) return null;
+    for (final g in item.machines) {
+      if (g.versionGroup == m.versionGroup) return g.sprite;
+    }
+    return null;
+  }
+}
+
 class _MachinesCard extends ConsumerWidget {
   final List<MoveMachineRef> machines;
   const _MachinesCard({required this.machines});
@@ -584,7 +648,7 @@ class _MachineTile extends ConsumerWidget {
         children: [
           SizedBox(
             width: 130,
-            child: Text(_vgLabel(machine.versionGroupName),
+            child: Text(versionGroupLabel(machine.versionGroupName),
                 style: textTheme.bodySmall
                     ?.copyWith(color: colorScheme.onSurfaceVariant)),
           ),
@@ -816,23 +880,4 @@ String _targetLabel(String t) {
     'fainting-pokemon': 'Fainting Pokémon',
   };
   return m[t] ?? _fmt(t);
-}
-
-String _vgLabel(String vg) {
-  const m = {
-    'red-blue': 'Red/Blue', 'yellow': 'Yellow',
-    'gold-silver': 'Gold/Silver', 'crystal': 'Crystal',
-    'ruby-sapphire': 'Ruby/Sapphire', 'emerald': 'Emerald',
-    'firered-leafgreen': 'FR/LG',
-    'diamond-pearl': 'Diamond/Pearl', 'platinum': 'Platinum',
-    'heartgold-soulsilver': 'HG/SS',
-    'black-white': 'Black/White', 'black-2-white-2': 'B2/W2',
-    'x-y': 'X/Y', 'omega-ruby-alpha-sapphire': 'OR/AS',
-    'sun-moon': 'Sun/Moon', 'ultra-sun-ultra-moon': 'US/UM',
-    'sword-shield': 'Sword/Shield',
-    'brilliant-diamond-and-shining-pearl': 'BD/SP',
-    'legends-arceus': 'Legends: Arceus',
-    'scarlet-violet': 'Scarlet/Violet',
-  };
-  return m[vg] ?? _fmt(vg);
 }

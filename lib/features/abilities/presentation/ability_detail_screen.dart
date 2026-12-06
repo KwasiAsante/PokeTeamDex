@@ -7,6 +7,7 @@ import 'package:poke_team_dex/features/abilities/providers/abilities_provider.da
 import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
 import 'package:poke_team_dex/services/pokeapi/models/ability_entry.dart';
+import 'package:poke_team_dex/shared/utils/version_groups.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
@@ -123,7 +124,7 @@ class _EffectChangesCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_vgLabel(c.versionGroupName),
+              Text(versionGroupLabel(c.versionGroupName),
                   style: textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.primary)),
@@ -178,7 +179,7 @@ class _FlavorSectionState extends State<_FlavorSection> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
-                    label: Text(_vgLabel(e.versionGroupName),
+                    label: Text(versionGroupLabel(e.versionGroupName),
                         style: const TextStyle(fontSize: 11)),
                     selected: _selectedVg == e.versionGroupName,
                     onSelected: (_) =>
@@ -407,22 +408,3 @@ String _fmt(String s) => s
     .split('-')
     .map((p) => p.isEmpty ? '' : '${p[0].toUpperCase()}${p.substring(1)}')
     .join(' ');
-
-String _vgLabel(String vg) {
-  const m = {
-    'red-blue': 'Red/Blue', 'yellow': 'Yellow',
-    'gold-silver': 'Gold/Silver', 'crystal': 'Crystal',
-    'ruby-sapphire': 'Ruby/Sapphire', 'emerald': 'Emerald',
-    'firered-leafgreen': 'FR/LG',
-    'diamond-pearl': 'Diamond/Pearl', 'platinum': 'Platinum',
-    'heartgold-soulsilver': 'HG/SS',
-    'black-white': 'Black/White', 'black-2-white-2': 'B2/W2',
-    'x-y': 'X/Y', 'omega-ruby-alpha-sapphire': 'OR/AS',
-    'sun-moon': 'Sun/Moon', 'ultra-sun-ultra-moon': 'US/UM',
-    'sword-shield': 'Sword/Shield',
-    'brilliant-diamond-and-shining-pearl': 'BD/SP',
-    'legends-arceus': 'Legends: Arceus',
-    'scarlet-violet': 'Scarlet/Violet',
-  };
-  return m[vg] ?? _fmt(vg);
-}

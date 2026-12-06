@@ -24,6 +24,9 @@ class BackendMoveEntry {
   final String? effectShort;
   final String? effect;
 
+  /// The TM/HM/TR that teaches it, per game, in release order (#522).
+  final List<BackendMoveMachine> machines;
+
   const BackendMoveEntry({
     this.pokeApiId,
     required this.name,
@@ -44,6 +47,7 @@ class BackendMoveEntry {
     this.target,
     this.effectShort,
     this.effect,
+    this.machines = const [],
   });
 
   factory BackendMoveEntry.fromJson(Map<String, dynamic> json) {
@@ -73,6 +77,7 @@ class BackendMoveEntry {
       target: json['target'] as String?,
       effectShort: json['effect_short'] as String?,
       effect: json['effect'] as String?,
+      machines: _list(json['machines'], BackendMoveMachine.fromJson),
     );
   }
 
@@ -96,6 +101,86 @@ class BackendMoveEntry {
         'target': target,
         'effect_short': effectShort,
         'effect': effect,
+        'machines': machines.map((m) => m.toJson()).toList(),
+      };
+}
+
+List<T> _list<T>(Object? raw, T Function(Map<String, dynamic>) parse) =>
+    raw is List
+        ? raw.map((e) => parse(Map<String, dynamic>.from(e as Map))).toList()
+        : const [];
+
+/// One game's machine that teaches a move (`MoveEntry.machines`, #522).
+class BackendMoveMachine {
+  final String versionGroup;
+  final int? gen;
+
+  /// The item, e.g. `tm02`.
+  final String item;
+
+  /// Its label, e.g. `TM02`.
+  final String label;
+
+  const BackendMoveMachine({
+    required this.versionGroup,
+    this.gen,
+    required this.item,
+    required this.label,
+  });
+
+  factory BackendMoveMachine.fromJson(Map<String, dynamic> json) =>
+      BackendMoveMachine(
+        versionGroup: json['version_group'] as String,
+        gen: (json['gen'] as num?)?.toInt(),
+        item: json['item'] as String,
+        label: json['label'] as String? ?? (json['item'] as String).toUpperCase(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'version_group': versionGroup,
+        'gen': gen,
+        'item': item,
+        'label': label,
+      };
+}
+
+/// One game's machine of a TM/HM/TR item (`ItemEntry.machines`, #522): the
+/// move it teaches there, the move's type at the time, and that game's disc
+/// from the sprite service (#524; null when it has none or is down).
+class BackendItemMachine {
+  final String versionGroup;
+  final int? gen;
+  final String label;
+  final String move;
+  final String type;
+  final String? sprite;
+
+  const BackendItemMachine({
+    required this.versionGroup,
+    this.gen,
+    required this.label,
+    required this.move,
+    required this.type,
+    this.sprite,
+  });
+
+  factory BackendItemMachine.fromJson(Map<String, dynamic> json) =>
+      BackendItemMachine(
+        versionGroup: json['version_group'] as String,
+        gen: (json['gen'] as num?)?.toInt(),
+        label: json['label'] as String? ?? '',
+        move: json['move'] as String,
+        type: (json['type'] as String? ?? 'unknown').toLowerCase(),
+        sprite: json['sprite'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'version_group': versionGroup,
+        'gen': gen,
+        'label': label,
+        'move': move,
+        'type': type,
+        'sprite': sprite,
       };
 }
 
@@ -117,6 +202,12 @@ class BackendItemEntry {
   final String? effectShort;
   final String? effect;
 
+  /// `tm`, `hm` or `tr` for a machine item, else null (#522).
+  final String? machineKind;
+
+  /// A machine item's move per game, in release order; [] otherwise.
+  final List<BackendItemMachine> machines;
+
   const BackendItemEntry({
     this.pokeApiId,
     required this.name,
@@ -134,6 +225,8 @@ class BackendItemEntry {
     this.isBattleRelevant = false,
     this.effectShort,
     this.effect,
+    this.machineKind,
+    this.machines = const [],
   });
 
   factory BackendItemEntry.fromJson(Map<String, dynamic> json) =>
@@ -155,6 +248,8 @@ class BackendItemEntry {
         isBattleRelevant: json['is_battle_relevant'] as bool? ?? false,
         effectShort: json['effect_short'] as String?,
         effect: json['effect'] as String?,
+        machineKind: json['machine_kind'] as String?,
+        machines: _list(json['machines'], BackendItemMachine.fromJson),
       );
 
   Map<String, dynamic> toJson() => {
@@ -174,6 +269,8 @@ class BackendItemEntry {
         'is_battle_relevant': isBattleRelevant,
         'effect_short': effectShort,
         'effect': effect,
+        'machine_kind': machineKind,
+        'machines': machines.map((m) => m.toJson()).toList(),
       };
 
   String get categoryLabel => category != null ? _titleCase(category!) : '';
