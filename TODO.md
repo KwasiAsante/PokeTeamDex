@@ -418,7 +418,8 @@
 
 - [x] **Client-built sprite URLs in the slot picker and location detail** — slot picker shows `PokemonListEntry.imageUrl` (PokéAPI artwork or a built GitHub URL) though it has `resolved.spriteUrls`; location detail builds Showdown gen 5 URLs from the name; `EvolutionNode.spriteUrl` is unused (#360 rule) *(#517)*
 
-- [ ] **Broken links in `/pokemon/{id}/resolved`** — `moves_url`, `smogon_url`, `varieties_url`, `forms_url` and `flavor_text_url` point at `/pokemon/{id}/<x>` routes that don't exist (the real ones are `/pokemon/<x>/{id}`); fix, alias or drop them *(#494)*
+- [ ] **Broken links in `/pokemon/{id}/resolved`** — `moves_url`, `smogon_url`, `varieties_url`, `forms_url` and `flavor_text_url` point at `/pokemon/{id}/<x>` routes that don't exist (the real ones are `/pokemon/<x>/{id}`); investigation done: fix the builder, flush the cache once after deploy *(#494)*
+  - [ ] Fix the `/resolved` navigation links and test them against the routes; flush the cache after deploy *(#531)*
 
 - [ ] **Investigate TMs, HMs and TRs** — machine data (one machine per version group: its move and type), per-type disc sprites, whether the backend item catalog needs a refactor (every TM/HM is `gen: 1` today, no move or machine data), and how to make better use of PokéAPI's `/machine` data (today only the app calls it, once per row) *(#467)* — investigation merged (#519), plan in `docs/investigation/467-machine-items.md`
   - [x] Script: generate `shared/machines.json` from PokéAPI CSVs (per item and game: label, move, type at the time, default game) *(#521)*
