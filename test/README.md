@@ -84,6 +84,7 @@ Flutter widget tests pumped via `pumpTestApp()`. Each test:
 | `manage_tags_screen_test.dart` | 4 | `ManageTagsScreen` (#464): empty state + create from the FAB, rename clash refused with a snackbar, recolour, delete confirmation with usage count strips the tag |
 | `team_slot_sprite_test.dart` | 2 | `TeamSlotSprite` loading state (#504): a plain slot and a form slot, with backend data that never arrives, show a static icon-sized box (no `CircularProgressIndicator`) and settle |
 | `team_detail_screen_test.dart` | 4 | Team name in AppBar, empty team, format label, AppBar action icons |
+| `team_detail_slot_fetch_test.dart` | 5 | Slot card forms/varieties requests (#499): a plain slot and a G-Max-only slot request neither; a variety form (Rotom-Wash) still shows its types and sprite; a form-entry cosmetic (Shellos East) still shows its sprite without `pokemonByNameProvider`; a Mega (Rayquaza, by Dragon Ascent) requests varieties only and shows the Mega art |
 | `pokemon_detail_screen_test.dart` | 4 | Renders without crash, Pokémon name, tab bar, stats section |
 | `slot_config_ev_iv_test.dart` | 6 | Renders without crash, Save button, EV overflow snackbar, EV total display, IV defaults, female header falls back to the backend `home_female` (#360) |
 

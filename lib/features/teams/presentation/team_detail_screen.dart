@@ -794,8 +794,16 @@ class _FilledSlotCard extends ConsumerWidget {
         : null;
     final formatGen = format?.gen;
     final resolvedAsync = ref.watch(resolvedPokemonProvider((id: slot.pokemonId, gen: formatGen)));
-    final formsData = ref.watch(pokemonFormsProvider((id: slot.pokemonId, gen: formatGen))).asData?.value;
-    final varietiesData = ref.watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: formatGen))).asData?.value;
+    // Forms and varieties are only read for an active form (both) or a Mega
+    // (varieties), so a plain or G-Max-only slot doesn't request them (#499).
+    // G-Max reads only formVariety's name, which needs a form anyway.
+    final hasForm = slot.formName != null && slot.formName!.isNotEmpty;
+    final formsData = hasForm
+        ? ref.watch(pokemonFormsProvider((id: slot.pokemonId, gen: formatGen))).asData?.value
+        : null;
+    final varietiesData = hasForm || slot.isMegaEvolved
+        ? ref.watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: formatGen))).asData?.value
+        : null;
     final itemAsync = slot.heldItemName != null
         ? ref.watch(catalogItemProvider(slot.heldItemName!))
         : null;
