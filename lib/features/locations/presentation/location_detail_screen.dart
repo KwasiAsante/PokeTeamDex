@@ -1,12 +1,15 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:change_case/change_case.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:poke_team_dex/data/pokemon_data_resolver.dart';
 import 'package:poke_team_dex/features/locations/providers/locations_provider.dart';
+import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
+import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
+    show iconUrlCandidates;
+import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
-import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 class LocationDetailScreen extends ConsumerStatefulWidget {
   final String locationName;
@@ -234,8 +237,9 @@ class _AreaTileState extends ConsumerState<_AreaTile> {
     final rows = <_EncounterRow>[];
 
     for (final enc in encounters) {
-      final pokemonName =
-          (enc['pokemon'] as Map)['name'] as String;
+      final pokemon = enc['pokemon'] as Map;
+      final pokemonName = pokemon['name'] as String;
+      final pokemonId = _pokemonIdFromUrl(pokemon['url'] as String?);
       final versionDetails = enc['version_details'] as List? ?? [];
 
       for (final vd in versionDetails) {
@@ -243,6 +247,7 @@ class _AreaTileState extends ConsumerState<_AreaTile> {
         for (final detail
             in (vd['encounter_details'] as List? ?? [])) {
           rows.add(_EncounterRow(
+            pokemonId: pokemonId,
             pokemonName: pokemonName,
             method: (detail['method'] as Map)['name'] as String,
             minLevel: detail['min_level'] as int,
@@ -336,7 +341,18 @@ class _AreaTileState extends ConsumerState<_AreaTile> {
 
 // ── Encounter row data class ──────────────────────────────────────────────────
 
+/// The Pokémon id from a PokéAPI resource URL (`…/pokemon/10091/`), or null.
+/// Regional forms keep their variety id, so they get their own icon.
+int? _pokemonIdFromUrl(String? url) {
+  if (url == null) return null;
+  final segments =
+      Uri.tryParse(url)?.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segments == null || segments.isEmpty) return null;
+  return int.tryParse(segments.last);
+}
+
 class _EncounterRow {
+  final int? pokemonId;
   final String pokemonName;
   final String method;
   final int minLevel;
@@ -344,6 +360,7 @@ class _EncounterRow {
   final int chance;
 
   const _EncounterRow({
+    required this.pokemonId,
     required this.pokemonName,
     required this.method,
     required this.minLevel,
@@ -352,19 +369,30 @@ class _EncounterRow {
   });
 }
 
-class _EncounterListTile extends StatelessWidget {
+class _EncounterListTile extends ConsumerWidget {
   final _EncounterRow row;
   const _EncounterListTile({required this.row});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
 
-    // Derive national dex ID from name for sprite
-    // We can't easily get the ID without an API call, so use the raw name URL
-    final spriteUrl =
-        'https://play.pokemonshowdown.com/sprites/gen5/${row.pokemonName}.png';
+    // The backend icon, like the move, ability and item lists (#517): the
+    // sprite service's choice, admin pins included.
+    final id = row.pokemonId;
+    final sprites = id == null
+        ? null
+        : ref
+            .watch(resolvedPokemonProvider((id: id, gen: null)))
+            .asData
+            ?.value
+            .spriteUrls;
+    final iconUrl = sprites?.icon ??
+        sprites?.gameFront ??
+        (id == null ? null : PokemonDataResolver.iconFallbackUrl(id));
+    final errorIcon = Icon(Icons.catching_pokemon,
+        size: 32, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4));
 
     final levelStr = row.minLevel == row.maxLevel
         ? '${row.minLevel}'
@@ -375,15 +403,21 @@ class _EncounterListTile extends StatelessWidget {
       child: Row(
         children: [
           // Sprite (48×36 — icon aspect ratio)
-          CachedNetworkImage(
-            imageUrl: spriteUrl,
-            cacheManager: SpriteCacheManager.instance,
-            width: 48,
-            height: 36,
-            fit: BoxFit.contain,
-            errorWidget: (_, _, _) => const Icon(Icons.catching_pokemon,
-                size: 32),
-          ),
+          if (iconUrl == null)
+            SizedBox(width: 48, height: 36, child: errorIcon)
+          else
+            FallbackNetworkImage(
+              // Icon URLs expand to every PokeAPI icon folder (#327).
+              urls: [
+                ...iconUrlCandidates(iconUrl),
+                if (sprites?.gameFront != null) sprites!.gameFront!,
+              ],
+              width: 48,
+              height: 36,
+              fit: BoxFit.contain,
+              scale: IconScale.relative,
+              errorWidget: (_) => errorIcon,
+            ),
           const SizedBox(width: 4),
           // Name
           Expanded(

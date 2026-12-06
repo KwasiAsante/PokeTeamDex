@@ -60,7 +60,7 @@ The core team builder feature — the most complex module.
 | `TeamsScreen` | Folder hierarchy; create/rename/delete teams and folders; drag-reorder; drag-to-folder; each folder is a `SliverMainAxisGroup` (header + its teams' `SliverReorderableList`, or `SliverList` in a filtered view) inside the one `CustomScrollView`, so only on-screen team tiles build and fetch sprites (#497); a folder is reordered by dragging its icon onto another folder's header (it takes that folder's place) or with the move buttons/menu; search bar + Sort / Folder / Format / Tags / Kind chips (#460, #464) — drag reordering only in the default view (folder order, no search or filter); tag chips (max 3 + "+N") on team tiles and folder headers, "Tags…" in team and folder menus opens `AssignTagsSheet`, AppBar "Manage tags" button opens `/teams/tags` (#464); folder overflow menu's "Save All Teams" saves every team/box in the folder sequentially with a live progress dialog, re-triggering each team's PS export; `TeamSlotSprite` is the form/Mega/G-Max/shiny-aware slot icon, and `TeamSlotThumbnail` the same icon at list-tile size for dialogs that list slots (box → team, move/copy, #516) |
 | `ManageTagsScreen` | `/teams/tags` (#464): create, rename (refuses a name another tag has), recolour from `kTagPalette`, drag-reorder and delete tags; each row shows how many teams and folders use it, and the delete confirmation names that count |
 | `TeamDetailScreen` | 6-slot list with filled/empty slot cards (a card requests `pokemonFormsProvider` only for an active form and `pokemonVarietiesProvider` only for an active form, Mega or G-Max, #499/#515; artwork priority G-Max > Mega > form > base, G-Max art from the backend `-gmax` variety via `gmaxVarietyFor()`, never PokéAPI, #515); "Demote to Team" for a box of more than 6 opens "Select Pokémon for Team", each row with the slot's `TeamSlotThumbnail` (#516); Showdown export; format picker; rename; "Save All" re-triggers the PS export instead of leaving the exported `.txt` stale |
-| `SlotPickerScreen` | Browse Pokédex to assign a Pokémon to a slot (format auto-filters to eligible Pokémon) |
+| `SlotPickerScreen` | Browse Pokédex to assign a Pokémon to a slot (format auto-filters to eligible Pokémon); each tile shows the backend official artwork from `resolvedPokemonProvider` (#517) |
 | `SlotConfigScreen` | Full slot configuration — all per-Pokémon fields |
 
 **SlotConfigScreen** sections:
@@ -148,7 +148,7 @@ Type effectiveness reference.
 Locations browser.
 
 - Browse by region
-- `LocationDetailScreen` — collapsible location areas, version filter chips, encounter table (sprite, method, level range, encounter rate %)
+- `LocationDetailScreen` — collapsible location areas, version filter chips, encounter table (sprite, method, level range, encounter rate %); each sprite is the backend icon for the encounter's Pokémon id (from its PokéAPI URL, so regional forms keep their variety id), like the move, ability and item lists (#517)
 
 ---
 

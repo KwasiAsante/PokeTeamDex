@@ -28,4 +28,32 @@ void main() {
     }
     expect(offenders, isEmpty);
   });
+
+  // #517: the slot picker built a GitHub URL and location detail a Showdown
+  // one. Sprite hosts belong only in the documented offline fallbacks.
+  test('no sprite host URL in lib/ outside the offline fallbacks', () {
+    const allowed = {
+      'lib/services/pokemon_resolved/sprite_url_builder.dart',
+      'lib/services/pokemon_resolved/self_hosted_sprites.dart',
+      'lib/data/pokemon_data_resolver.dart',
+      'lib/features/pokedex/providers/resolved_pokemon_provider.dart',
+    };
+    final host =
+        RegExp(r'pokemonshowdown\.com/sprites|githubusercontent\.com/PokeAPI/sprites');
+    final offenders = <String>[];
+    final files = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart'))
+        .where((f) => !allowed.contains(f.path.replaceAll(r'\', '/')));
+    for (final file in files) {
+      final lines = file.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (host.hasMatch(lines[i])) {
+          offenders.add('${file.path}:${i + 1} ${lines[i].trim()}');
+        }
+      }
+    }
+    expect(offenders, isEmpty);
+  });
 }
