@@ -26,6 +26,7 @@ import 'package:poke_team_dex/utils/app_logger.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:poke_team_dex/shared/widgets/shutdown_dialog.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 import 'package:workmanager/workmanager.dart';
 
 const _syncTaskName = 'poketeamdex.sync';
@@ -102,6 +103,9 @@ void main() async {
   await Hive.openBox('pokeapi_cache');
   await Hive.openBox(kBackendFallbackBoxName);
   await clearBackendFallbackCacheIfStale();
+  // The old default image cache is unused since #505; empty it in the
+  // background so it never delays the first frame.
+  unawaited(clearLegacyImageCache());
 
   await PokemonDataRegistry.initialize();
 

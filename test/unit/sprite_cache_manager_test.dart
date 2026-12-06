@@ -27,6 +27,59 @@ void main() {
     });
   });
 
+  group('clearLegacyImageCache', () {
+    late Directory temp;
+    setUp(() => temp = Directory.systemTemp.createTempSync('legacy_cache_'));
+    tearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+
+    Directory legacyDir() => Directory('${temp.path}/${DefaultCacheManager.key}');
+
+    test('empties the old index and deletes its temp folder, orphans included',
+        () async {
+      legacyDir().createSync();
+      File('${legacyDir().path}/indexed.png').writeAsStringSync('x');
+      File('${legacyDir().path}/orphan.gif').writeAsStringSync('x');
+      final spriteDir = Directory('${temp.path}/${SpriteCacheManager.key}')
+        ..createSync();
+      var emptied = 0;
+
+      await clearLegacyImageCacheWith(
+        emptyIndex: () async => emptied++,
+        tempDir: () async => temp,
+      );
+
+      expect(emptied, 1);
+      expect(legacyDir().existsSync(), isFalse);
+      // The new cache's folder is untouched.
+      expect(spriteDir.existsSync(), isTrue);
+    });
+
+    test('does nothing when the old folder is already gone', () async {
+      await clearLegacyImageCacheWith(
+        emptyIndex: () async {},
+        tempDir: () async => temp,
+      );
+      expect(legacyDir().existsSync(), isFalse);
+    });
+
+    test('a failing index still deletes the folder, and nothing throws',
+        () async {
+      legacyDir().createSync();
+      await clearLegacyImageCacheWith(
+        emptyIndex: () async => throw StateError('index unreadable'),
+        tempDir: () async => temp,
+      );
+      expect(legacyDir().existsSync(), isFalse);
+
+      await clearLegacyImageCacheWith(
+        emptyIndex: () async {},
+        tempDir: () async => throw StateError('no temp dir'),
+      );
+    });
+  });
+
   testWidgets('FallbackNetworkImage loads through SpriteCacheManager',
       (tester) async {
     const url = 'https://example.com/icon.png';
