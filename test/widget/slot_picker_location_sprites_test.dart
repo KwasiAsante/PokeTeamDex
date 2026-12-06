@@ -19,8 +19,8 @@ import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_database.dart';
 
-// #517: the slot picker showed PokéAPI list artwork (or a GitHub URL built
-// from the id) and location detail a Showdown gen 5 URL built from the name.
+// #517: the slot picker showed a GitHub front sprite URL built from the id
+// and location detail a Showdown gen 5 URL built from the name.
 // Both now show the backend's sprite URLs (#360), so sprite admin pins apply.
 
 ResolvedPokemon _resolved(int id, String name) => ResolvedPokemon(
@@ -33,6 +33,7 @@ ResolvedPokemon _resolved(int id, String name) => ResolvedPokemon(
         home: 'https://s/$name-home.png',
         officialArtwork: 'https://s/$name-art.png',
         icon: 'https://s/$name-icon.png',
+        gameFront: 'https://s/$name-front.png',
       ),
     );
 
@@ -47,21 +48,16 @@ Future<void> _cleanUp(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('slot picker: a tile shows the backend official artwork',
+  testWidgets('slot picker: a tile shows the backend front sprite',
       (tester) async {
     final db = openTestDatabase();
     final teamId = await db
         .into(db.teams)
         .insert(const TeamsCompanion(name: Value('Team')));
-    // PokéAPI list data with its own artwork: must not be what's shown.
+    // Like the real `/pokemon?limit=…` list: a name and URL, no sprites.
     final entry = PokemonListEntry.fromJson({
       'name': 'pikachu',
       'url': 'https://pokeapi.co/api/v2/pokemon/25/',
-      'sprites': {
-        'other': {
-          'official-artwork': {'front_default': 'https://pokeapi/25.png'},
-        },
-      },
     });
 
     await pumpTestApp(
@@ -80,7 +76,7 @@ void main() {
     expect(tile, findsOneWidget);
     final sprite = tester.widget<PokemonSprite>(
         find.descendant(of: tile, matching: find.byType(PokemonSprite)));
-    expect(sprite.defaultUrl, 'https://s/pikachu-art.png');
+    expect(sprite.defaultUrl, 'https://s/pikachu-front.png');
     await _cleanUp(tester);
   });
 

@@ -351,13 +351,13 @@ class _PickerTile extends ConsumerWidget {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      // Backend artwork (#517), like the Pokédex list: the sprite service's
-      // choice, admin pins included. Placeholder until it resolves.
+      // The backend's front sprite (#517): the sprite service's choice, admin
+      // pins included. Placeholder until it resolves.
       leading: CircleAvatar(
         backgroundColor: colorScheme.primaryContainer,
         child: ClipOval(
           child: PokemonSprite(
-            defaultUrl: sprites?.officialArtwork ?? sprites?.home,
+            defaultUrl: sprites?.gameFront,
             size: 40,
           ),
         ),
