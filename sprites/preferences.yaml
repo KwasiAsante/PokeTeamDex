@@ -123,9 +123,12 @@ items:
   rules:
     sprite:
       any:
+      # Machines (#523): PokeSprite's disc in the type of the move each game's
+      # TM/HM/TR teaches (tm02@scarlet-violet: Fairy); tm02 itself takes its
+      # newest game's. Then PokéAPI's type discs, then its generic disc (also
+      # what Curse's ??? TM03 in Gen 2 gets: no disc has that colour).
       - {source: pokesprite, style: ''}
-      # TMs and HMs: the generic disc, as the catalog shows today. PokeSprite's
-      # discs are one per type, not per machine.
+      - {source: pokeapi, style: disc}
       - {source: pokeapi, style: generic}
       - {source: pokeapi, style: ''}
       # Items with only variant icons (pinned below where it matters).

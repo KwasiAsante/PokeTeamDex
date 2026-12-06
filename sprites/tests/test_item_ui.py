@@ -97,6 +97,40 @@ def test_item_page(ui):
     assert 'href="/admin/items/leftovers/rules/sprite/any"' in html
 
 
+def test_machine_games_are_on_their_items_page(ui):
+    # Not in the list: each game's machine is on its item's page (#523).
+    listing = ui.get("/admin/items", params={"q": "tm0"}).text
+    assert 'href="/admin/items/tm02"' in listing and "tm02@" not in listing
+    html = ui.get("/admin/items/tm02").text
+    assert '<section class="card" id="games">' in html
+    rows = re.findall(r'href="/admin/items/(tm02%40[a-z-]+)">([^<]+)</a></td>', html)
+    assert rows == [("tm02%40legends-za", "Legends Za"), ("tm02%40scarlet-violet", "Scarlet Violet"),
+                    ("tm02%40gold-silver", "Gold Silver")]  # newest first
+    assert "Charm" in html and "fairy" in html and "Default game" in html
+    assert ">TM02<" in html or "<h1>TM02" in html
+
+
+def test_one_games_machine_page(ui):
+    r = ui.get("/admin/items/tm02@scarlet-violet")
+    assert r.status_code == 200
+    html = r.text
+    # Back to its item; what it teaches; its own pins and rule.
+    assert '<a href="/admin/items/tm02">TM02</a>' in html
+    assert "<th>Game</th><td>Scarlet Violet</td>" in html and "<th>Move</th><td>Charm</td>" in html
+    assert "<th>Type</th><td>fairy</td>" in html
+    assert 'data-pins-api="/v1/admin/items/tm02%40scarlet-violet/pins"' in html
+    assert 'data-path="sprites/items/tm-fairy.png"' in html and 'id="games"' not in html
+
+
+def test_machine_game_pins_through_the_api(ui):
+    pin = {"source": "pokeapi", "path": "sprites/items/tm-normal.png", "note": "test"}
+    assert ui.put("/v1/admin/items/tm02@scarlet-violet/pins/sprite", headers=UI, json=pin).status_code == 200
+    resolved = ui.get("/v1/items/tm02@scarlet-violet/resolved", params={"explain": "true"}).json()
+    assert resolved["why"] == "pin" and resolved["sprite"].endswith("tm-normal.png")
+    # The item and its other games keep their own choice.
+    assert ui.get("/v1/items/tm02@legends-za/resolved", params={"explain": "true"}).json()["why"] != "pin"
+
+
 def test_old_names_and_unknown_items(ui):
     r = ui.get("/admin/items/leek")
     assert r.status_code == 303 and r.headers["location"] == "/admin/items/stick"
@@ -211,7 +245,7 @@ def test_defaults_options_and_reset(ui):
     # Each pick puts its option first and keeps the rest of the list.
     assert {"source": "pokeapi", "style": "outline"} not in [b[0] for b in bodies]
     pokeapi_plain = next(b for b in bodies if b[0] == {"source": "pokeapi", "style": ""})
-    assert pokeapi_plain[1] == {"source": "pokesprite", "style": ""} and len(pokeapi_plain) == 4
+    assert pokeapi_plain[1] == {"source": "pokesprite", "style": ""} and len(pokeapi_plain) == 5
     assert set(_attr(html, "data-api")) == {"/v1/admin/preferences/item-rules/sprite/any"}
     assert "thumb pick-option chosen" in html  # the current first candidate
     assert ui.get("/admin/defaults/domain-options", params={"domain": "misc", "target": "nope"}).status_code == 404

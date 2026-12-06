@@ -51,9 +51,16 @@ def _picked(conn, key, prefs=None):
 def test_seed_prefers_pokesprite_then_pokeapi(conn):
     assert _picked(conn, "leftovers") == ("pokesprite", "items/hold-item/leftovers.png", "sprite.any[0]")
     # No PokeSprite file here: PokéAPI's plain icon (a Z-Crystal's --held).
-    assert _picked(conn, "normalium-z") == ("pokeapi", "sprites/items/normalium-z--held.png", "sprite.any[2]")
-    # TMs: the generic disc, as the catalog shows today.
-    assert _picked(conn, "tm01") == ("pokeapi", "sprites/items/tm-normal.png", "sprite.any[1]")
+    assert _picked(conn, "normalium-z") == ("pokeapi", "sprites/items/normalium-z--held.png", "sprite.any[3]")
+    # Machines (#523): PokeSprite's disc in the type of the move (tm01: Normal
+    # in every game, so tm01 itself too) ...
+    assert _picked(conn, "tm01") == ("pokesprite", "items/tm/normal.png", "sprite.any[0]")
+    assert _picked(conn, "tm01@red-blue") == ("pokesprite", "items/tm/normal.png", "sprite.any[0]")
+    # ... else PokéAPI's type disc (Charm, Fairy, in Scarlet/Violet) ...
+    assert _picked(conn, "tm02@scarlet-violet") == ("pokeapi", "sprites/items/tm-fairy.png", "sprite.any[1]")
+    # ... else the generic disc: no Dragon disc here; Curse was ??? in Gen 2.
+    assert _picked(conn, "tm02") == ("pokeapi", "sprites/items/tm-normal.png", "sprite.any[2]")
+    assert _picked(conn, "tm02@gold-silver") == ("pokeapi", "sprites/items/tm-normal.png", "sprite.any[2]")
     # Variant-only items: the pin, the icon PokéAPI shows.
     assert _picked(conn, "bike") == ("pokeapi", "sprites/items/bike--green.png", "pin")
     # Custom art is never a default.
@@ -61,7 +68,7 @@ def test_seed_prefers_pokesprite_then_pokeapi(conn):
 
 
 def test_old_names_answer_like_their_item(conn):
-    assert _picked(conn, "leek") == _picked(conn, "stick") == ("pokeapi", "sprites/items/stick.png", "sprite.any[2]")
+    assert _picked(conn, "leek") == _picked(conn, "stick") == ("pokeapi", "sprites/items/stick.png", "sprite.any[3]")
     assert {a.path for a in _chooser(conn).assets("leek")} == {"sprites/items/stick.png", "items/leek/sprite.png"}
 
 

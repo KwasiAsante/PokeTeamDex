@@ -6,7 +6,9 @@ pins, rules and uploads are the page's script calling the admin API
 
     GET /admin/items?q=&category=&pocket=&missing=
                                          every item with its chosen icon
-    GET /admin/items/{key}               every file for an item; click one to pin it
+    GET /admin/items/{key}               every file for an item; click one to pin it. A TM/HM/TR's
+                                         page lists each game's machine (#523), whose own page
+                                         (/admin/items/tm02@scarlet-violet) works like any item's
     GET /admin/items/{key}/rules/sprite/any
                                          the item's own rule
     GET /admin/misc?category=&missing=   one tab per misc category, a grid of images
@@ -26,6 +28,8 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
@@ -33,6 +37,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.config import Settings
 from app.importers import custom_import
+from app.index.items import MACHINE_SEP, load_machines, machine_key, split_machine_key
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Choice
 from app.lookup.item_chooser import DomainChooser, ItemChooser, MiscChooser
@@ -52,8 +57,62 @@ CATEGORY_LABELS = {"ribbon": "Ribbons", "mark": "Marks", "origin-mark": "Origin 
 
 def item_label(key: str) -> str:
     """``choice-scarf`` → ``Choice Scarf``: the index has no item display
-    names (the backend's catalog does)."""
-    return " ".join(w.capitalize() for w in key.split("-"))
+    names (the backend's catalog does). A machine is its label (``TM02``),
+    one game's is ``TM02 · Scarlet Violet``."""
+    split = split_machine_key(key)
+    if split:
+        return f"{item_label(split[0])} · {_words(split[1])}"
+    if key[:2] in ("tm", "hm", "tr") and key[2:].isdigit():
+        return key.upper()
+    return _words(key)
+
+
+def _words(slug: str) -> str:
+    return " ".join(w.capitalize() for w in slug.split("-"))
+
+
+@dataclass
+class GameMachine:
+    """One game's machine on its item's page (#523)."""
+
+    key: str
+    game: str
+    move: str
+    type: str
+    url: str | None
+    why: str | None
+
+
+@lru_cache(maxsize=2)
+def _machines_file(path: str, mtime: float) -> dict:
+    return load_machines(Path(path))
+
+
+def _machines_of(settings: Settings, item: str) -> dict | None:
+    """The item's entry in shared/machines.json (read once per change), or None."""
+    path = settings.shared_dir / "machines.json"
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    return _machines_file(str(settings.shared_dir), mtime).get("items", {}).get(item)
+
+
+def _game_machines(chooser: DomainChooser, settings: Settings, item: str) -> list[GameMachine]:
+    """Each game's machine of ``item``, newest first, with its chosen disc."""
+    entry = _machines_of(settings, item)
+    if entry is None:
+        return []
+    out = []
+    for m in reversed(entry["machines"]):
+        key = machine_key(item, m["version_group"])
+        if not chooser.is_key(key):
+            continue
+        choice = chooser.choose(key)
+        out.append(GameMachine(key, _words(m["version_group"]), _words(m["move"]), m["type"],
+                               settings.file_url(choice.asset.file) if choice else None,
+                               choice.why if choice else None))
+    return out
 
 
 def category_label(category: str) -> str:
@@ -132,7 +191,9 @@ def items_page(request: Request, q: str = "", category: str = "", pocket: str = 
         return _no_index(request)
     try:
         chooser = _chooser(conn, ITEM)
+        # Each game's machine (tm02@scarlet-violet) is listed on its item's page.
         rows = conn.execute("SELECT key, category, pocket FROM item_key WHERE alias_of IS NULL"
+                            f" AND instr(key, '{MACHINE_SEP}') = 0"
                             " ORDER BY key").fetchall()
         categories = sorted({r["category"] for r in rows if r["category"]})
         pockets = sorted({r["pocket"] for r in rows if r["pocket"]})
@@ -235,6 +296,8 @@ def _entry_page(request: Request, domain: str, key: str) -> Response:
         target = chooser.target(key)
         info: list[tuple[str, str]] = []
         data: dict = {}
+        games: list[GameMachine] = []
+        parent: str | None = None
         if domain == ITEM:
             row = conn.execute("SELECT item_id, category, pocket FROM item_key WHERE key = ?", (key,)).fetchone()
             aliases = [r[0] for r in conn.execute("SELECT key FROM item_key WHERE alias_of = ? ORDER BY key", (key,))]
@@ -243,6 +306,20 @@ def _entry_page(request: Request, domain: str, key: str) -> Response:
             if aliases:
                 info.append(("Old names", ", ".join(aliases)))
             label = item_label(key)
+            split = split_machine_key(key)
+            if split:  # one game's machine (#523)
+                parent, vg = split
+                m = next((m for m in (_machines_of(settings, parent) or {}).get("machines", [])
+                          if m["version_group"] == vg), None)
+                info[0:0] = [("Machine", item_label(parent)), ("Game", _words(vg))]
+                if m:
+                    info[2:2] = [("Move", _words(m["move"])), ("Type", m["type"])]
+            else:
+                games = _game_machines(chooser, settings, key)
+                if games:
+                    entry = _machines_of(settings, key)
+                    info.append(("Default game", f"{_words(entry['default'])} (the newest: its disc is this "
+                                                 "item's own unless pinned)"))
         else:
             row = conn.execute("SELECT name, category, data FROM misc_key WHERE key = ?", (key,)).fetchone()
             data = json.loads(row["data"])
@@ -265,9 +342,10 @@ def _entry_page(request: Request, domain: str, key: str) -> Response:
         own=[d.describe(c) for c in own] if own is not None else None, info=info,
         extra=json.dumps(data, ensure_ascii=False, indent=1) if data else "",
         page=page_url(domain, key), api=api_base(domain, key), pixel=domain == ITEM,
-        target=target, global_rule=global_rule_page(domain, target),
-        list_url="/admin/items" if domain == ITEM else f"/admin/misc?category={quote(target)}",
-        list_label="Items" if domain == ITEM else category_label(target))
+        target=target, global_rule=global_rule_page(domain, target), games=games,
+        list_url=(page_url(ITEM, parent) if parent else "/admin/items") if domain == ITEM
+        else f"/admin/misc?category={quote(target)}",
+        list_label=(item_label(parent) if parent else "Items") if domain == ITEM else category_label(target))
 
 
 @router.get("/items/{key}")

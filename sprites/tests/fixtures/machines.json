@@ -1,0 +1,16 @@
+{
+ "source":{"repo":"PokeAPI/pokeapi","sha":"fixture"},
+ "version_groups":{
+  "red-blue":{"gen":1,"order":3},
+  "gold-silver":{"gen":2,"order":5},
+  "scarlet-violet":{"gen":9,"order":27},
+  "legends-za":{"gen":9,"order":30}
+ },
+ "items":{
+  "tm01":{"label":"TM01","kind":"tm","first_gen":1,"default":"scarlet-violet","machines":[{"version_group":"red-blue","move":"mega-punch","type":"normal"},{"version_group":"scarlet-violet","move":"take-down","type":"normal"}]},
+  "tm02":{"label":"TM02","kind":"tm","first_gen":1,"default":"legends-za","machines":[{"version_group":"gold-silver","move":"curse","type":"unknown"},{"version_group":"scarlet-violet","move":"charm","type":"fairy"},{"version_group":"legends-za","move":"dragon-claw","type":"dragon"}]},
+  "tm99":{"label":"TM99","kind":"tm","first_gen":9,"default":"scarlet-violet","machines":[{"version_group":"scarlet-violet","move":"fake-tears","type":"dark"}]},
+  "hm01":{"label":"HM01","kind":"hm","first_gen":1,"default":"red-blue","machines":[{"version_group":"red-blue","move":"cut","type":"normal"}]}
+ },
+ "moves":{}
+}

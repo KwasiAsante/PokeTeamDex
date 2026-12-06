@@ -15,6 +15,14 @@ Twelve Showdown-only items are older names of items that have art
 (``ALIASES``). They answer like the item they alias, like a Pokémon's default
 form (#390); no file or preference is stored under them.
 
+**Machines** (#523). A TM, HM or TR teaches a different move in each game
+(``shared/machines.json``, #521): ``tm02`` is Charm (Fairy) in Scarlet/Violet
+and Dragon Claw (Dragon) in Legends Z-A. Each game's machine is a key of its
+own, ``<item>@<version-group>`` (``tm02@scarlet-violet``), so it has its own
+choice, pins and rules like any item. Disc art is one file per type, so a disc
+(``items/tm/fairy.png``) is indexed under every machine key of its kind and
+type, and under each item whose default game (the newest) it matches.
+
 **Misc** (PokeSprite's ``misc/``: ribbons, marks, origin marks, …). PokéAPI
 has none of them, so the key list is PokeSprite's own ``data/misc.json``.
 A key is ``<category>/<name>``: the category singular (``origin-mark``,
@@ -33,6 +41,8 @@ from pathlib import Path
 from app.index.names import norm
 
 PS_ITEMS_FILE = "ps_data/items.json"  # in shared/
+MACHINES_FILE = "machines.json"  # in shared/ (scripts/sync_machines.py, #521)
+MACHINE_SEP = "@"  # tm02@scarlet-violet
 MISC_JSON = "data/misc.json"  # in the pokesprite source
 # Entries misc.json lacks (#490): the newer ribbons, same shape plus "key".
 MISC_EXTRA = Path(__file__).with_name("misc_extra.json")
@@ -74,6 +84,27 @@ MISC_CATEGORIES: dict[str, str] = {
 }
 
 
+def machine_key(item: str, version_group: str) -> str:
+    """One game's machine: ``tm02`` in ``scarlet-violet`` → ``tm02@scarlet-violet``."""
+    return f"{item}{MACHINE_SEP}{version_group}"
+
+
+def split_machine_key(key: str) -> tuple[str, str] | None:
+    """``tm02@scarlet-violet`` → (``tm02``, ``scarlet-violet``); None for any other key."""
+    item, sep, vg = key.partition(MACHINE_SEP)
+    return (item, vg) if sep and item and vg else None
+
+
+def load_machines(shared_dir: Path | None) -> dict:
+    """``shared/machines.json``, or an empty table without it."""
+    if shared_dir is None:
+        return {}
+    try:
+        return json.loads((shared_dir / MACHINES_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
 def catalog_name(identifier: str) -> str:
     """A PokéAPI item identifier → the backend catalog's name for it."""
     return _CATALOG_SUFFIX.sub("", identifier)
@@ -106,6 +137,9 @@ class Items:
     identifiers: dict[str, str]  # every PokéAPI identifier → its key
     # Gen 8 game index → identifier (PokeSprite's data/item-map.json numbers).
     game_index_8: dict[int, str] = field(default_factory=dict)
+    # (kind, type) → the keys its disc stands for: machine keys and items
+    # whose default game's machine is of that kind and type (#523).
+    discs: dict[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
     by_norm: dict[str, set[str]] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -127,9 +161,14 @@ class Items:
         return next(iter(hits)) if len(hits) == 1 else None
 
     def machines(self, prefix: str) -> tuple[str, ...]:
-        """Every TM (``tm``) or HM (``hm``) key: tm01 … tm100, hm01 …"""
-        pattern = re.compile(rf"{prefix}\d+")
+        """Every TM (``tm``) or HM (``hm``) key: tm01 … tm100, hm01 …, and
+        each game's (tm01@red-blue …)."""
+        pattern = re.compile(rf"{prefix}\d+(?:{MACHINE_SEP}[a-z0-9-]+)?")
         return tuple(sorted(k for k in self.items if pattern.fullmatch(k)))
+
+    def disc_keys(self, kind: str, type_: str) -> tuple[str, ...]:
+        """The keys a ``kind`` (tm/hm/tr) disc in ``type_``'s colour stands for."""
+        return self.discs.get((kind, type_), ())
 
 
 def load_items(csv_dir: Path, shared_dir: Path | None = None) -> Items | None:
@@ -171,7 +210,26 @@ def load_items(csv_dir: Path, shared_dir: Path | None = None) -> Items | None:
     for key, item in items.items():
         if item.alias_of and item.alias_of not in items:
             items[key] = Item(key, None, None, None)
-    return Items(items, identifiers, game_index_8)
+    discs = _add_machines(items, load_machines(shared_dir))
+    return Items(items, identifiers, game_index_8, discs)
+
+
+def _add_machines(items: dict[str, Item], machines: dict) -> dict[tuple[str, str], tuple[str, ...]]:
+    """Add each game's machine key (with its item's id, category and pocket)
+    and return the disc → keys map. Items the CSVs don't have are skipped."""
+    discs: dict[tuple[str, str], list[str]] = {}
+    for name, entry in machines.get("items", {}).items():
+        parent = items.get(name)
+        if parent is None:
+            continue
+        kind = entry["kind"]
+        for m in entry["machines"]:
+            key = machine_key(name, m["version_group"])
+            items[key] = Item(key, parent.item_id, parent.category, parent.pocket)
+            discs.setdefault((kind, m["type"]), []).append(key)
+            if m["version_group"] == entry["default"]:
+                discs[(kind, m["type"])].append(name)
+    return {k: tuple(sorted(v)) for k, v in discs.items()}
 
 
 def _showdown_items(shared_dir: Path | None) -> list[str]:
