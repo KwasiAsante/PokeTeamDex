@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.routers import catalog as catalog_router
-from app.schemas.catalog import ItemEntry
+from app.schemas.catalog import ItemEntry, ItemMachine
 from app.services.catalog_service import CatalogService
 from app.services.sprite_service import MAX_BATCH, RETRY_AFTER, SpriteServiceClient
 
@@ -162,6 +162,68 @@ async def test_unknown_item_names_are_logged_once(catalog, caplog):
     await catalog.with_item_sprites(entries)
     lines = [r.getMessage() for r in caplog.records if "doesn't know" in r.getMessage()]
     assert lines == ["sprite service doesn't know 1 item name(s): made-up-item"]
+
+
+# ── machines (#524) ─────────────────────────────────────────────────────────
+
+
+def _tm02() -> ItemEntry:
+    return ItemEntry(name="tm02", display_name="TM02", gen=1, sprite=f"{POKEAPI}/tm-normal.png",
+                     machine_kind="tm", machines=[
+                         ItemMachine(version_group="red-blue", gen=1, label="TM02", move="razor-wind", type="normal"),
+                         ItemMachine(version_group="scarlet-violet", gen=9, label="TM02", move="charm", type="fairy"),
+                         ItemMachine(version_group="legends-za", gen=9, label="TM02", move="dragon-claw",
+                                     type="dragon")])
+
+
+@pytest.fixture
+def discs(fake) -> FakeService:
+    disc = f"{SELF}/pokesprite/r/items/tm"
+    fake.icons |= {"tm02": f"{disc}/dragon.png", "tm02@legends-za": f"{disc}/dragon.png",
+                   "tm02@scarlet-violet": f"{disc}/fairy.png"}
+    fake.no_file |= {"tm02@red-blue"}
+    return fake
+
+
+@pytest.mark.asyncio
+async def test_machine_games_get_their_disc_in_the_same_call(catalog, discs):
+    [got] = await catalog.with_item_sprites([_tm02()])
+    disc = f"{SELF}/pokesprite/r/items/tm"
+    assert got.sprite == f"{disc}/dragon.png"  # the default (newest) game's disc
+    assert [(m.version_group, m.sprite) for m in got.machines] == [
+        ("red-blue", None),  # known, no file
+        ("scarlet-violet", f"{disc}/fairy.png"),
+        ("legends-za", f"{disc}/dragon.png")]
+    assert discs.calls == [("/v1/items/resolve", {"keys": [
+        "tm02", "tm02@red-blue", "tm02@scarlet-violet", "tm02@legends-za"]})]
+
+
+@pytest.mark.asyncio
+async def test_machine_sprites_while_the_service_is_down(catalog, discs):
+    discs.status = 503
+    entry = _tm02()
+    [got] = await catalog.with_item_sprites([entry])
+    assert got == entry and all(m.sprite is None for m in got.machines)
+    assert got.sprite == f"{POKEAPI}/tm-normal.png"
+
+
+@pytest.mark.asyncio
+async def test_an_index_without_game_keys_is_logged_once(catalog, fake, caplog):
+    # tm02 itself is known (an index from before #523), its games are not.
+    fake.icons["tm02"] = f"{SELF}/pokeapi/r/sprites/items/tm-normal.png"
+    caplog.set_level(logging.WARNING, logger="app.services.catalog_service")
+    for _ in range(2):
+        [got] = await catalog.with_item_sprites([_tm02()])
+        assert all(m.sprite is None for m in got.machines)
+    lines = [r.getMessage() for r in caplog.records if "per-game" in r.getMessage()]
+    assert lines == ["sprite service has no per-game keys for 1 machine item(s): tm02"]
+    assert not [r for r in caplog.records if "doesn't know" in r.getMessage()]
+
+
+@pytest.mark.asyncio
+async def test_other_items_have_no_machines_to_fill(catalog, discs):
+    [got] = await catalog.with_item_sprites([catalog._items["leftovers"]])
+    assert got.machines == [] and discs.calls[-1][1] == {"keys": ["leftovers"]}
 
 
 # ── routes ──────────────────────────────────────────────────────────────────
