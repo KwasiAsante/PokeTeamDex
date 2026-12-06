@@ -413,6 +413,10 @@
   - [x] Stale-while-revalidate: extend a cache entry's expiry when a background refresh finds it unchanged, so entries don't lapse every 7 days *(#510)*
 
 - [ ] **Client-built G-Max and HOME artwork URLs** — the team detail card fetches the `-gmax` variety from PokéAPI and builds its HOME artwork URL with `pokemonHomeUrl()` (Mega uses the backend `spriteUrls`), bypassing sprite admin pins (#360 rule); `pokemonHomeUrl`/`pokemonHomeShinyUrl` are also used in slot config, instance picker and move copy *(#493)*
+  - [ ] G-Max artwork from backend varieties, one shared G-Max lookup for the team list, instance picker, team detail and slot config (G-Max > Mega > form > base) *(#515)*
+  - [ ] Slot thumbnails (box → team dialog, move/copy sheet) from the team list icon; delete `pokemonHomeUrl`/`pokemonHomeShinyUrl` *(#516)*
+
+- [ ] **Client-built sprite URLs in the slot picker and location detail** — slot picker shows `PokemonListEntry.imageUrl` (PokéAPI artwork or a built GitHub URL) though it has `resolved.spriteUrls`; location detail builds Showdown gen 5 URLs from the name; `EvolutionNode.spriteUrl` is unused (#360 rule) *(#517)*
 
 - [ ] **Broken links in `/pokemon/{id}/resolved`** — `moves_url`, `smogon_url`, `varieties_url`, `forms_url` and `flavor_text_url` point at `/pokemon/{id}/<x>` routes that don't exist (the real ones are `/pokemon/<x>/{id}`); fix, alias or drop them *(#494)*
 
