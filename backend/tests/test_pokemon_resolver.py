@@ -1145,8 +1145,81 @@ async def test_resolve_slim_response_omits_moves_and_flavor(async_db_session):
 
     assert result.moves == {}
     assert result.flavor_text_entries == []
-    assert result.moves_url is not None
-    assert result.flavor_text_url is not None
+
+
+# ---------------------------------------------------------------------------
+# Navigation links resolve to real routes (#531)
+# ---------------------------------------------------------------------------
+
+_LINK_BASE = "http://test"
+
+
+def _routes_for(url: str) -> list[tuple[str, dict]]:
+    """Every GET route (path template, path params) in the app's OpenAPI
+    schema that fully matches ``url``'s path. A link that only looks right
+    (``/pokemon/6/moves``) matches none and 404s."""
+    import re
+    from app.main import app
+
+    assert url.startswith(_LINK_BASE + "/"), url
+    path = url[len(_LINK_BASE):]
+    found = []
+    for template, methods in app.openapi()["paths"].items():
+        if "get" not in methods:
+            continue
+        pattern = "^" + re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^/]+)", re.escape(template)) + "$"
+        m = re.match(pattern, path)
+        if m:
+            found.append((template, m.groupdict()))
+    return found
+
+
+@pytest.mark.asyncio
+async def test_resolve_links_match_real_routes(async_db_session):
+    """Each /resolved navigation link is a real route for this Pokémon.
+    They were built as /pokemon/{id}/<resource>, which 404s (#494)."""
+    from app.services.pokemon_resolver import pokemon_resolver_service
+
+    with patch.object(
+        pokemon_resolver_service, "_fetch_pokeapi",
+        new=AsyncMock(return_value=(_make_mock_pokemon_data(), _make_mock_species_data(),
+                                    {"english_name": "Charizard", "gen": 1, "species_name": "charizard"})),
+    ), patch.object(
+        pokemon_resolver_service, "_fetch_varieties", new=AsyncMock(return_value=[])
+    ), patch.object(
+        pokemon_resolver_service, "_fetch_forms", new=AsyncMock(return_value=[])
+    ):
+        result = await pokemon_resolver_service.resolve(6, 9, [], async_db_session, _LINK_BASE)
+
+    expected = {
+        "moves_url": "/pokemon/moves/{name_or_id}",
+        "smogon_url": "/pokemon/smogon/{name_or_id}",
+        "varieties_url": "/pokemon/varieties/{name_or_id}",
+        "forms_url": "/pokemon/forms/{name_or_id}",
+        "flavor_text_url": "/pokemon/flavor-text/{name_or_id}",
+    }
+    for field, route in expected.items():
+        assert _routes_for(getattr(result, field)) == [(route, {"name_or_id": "6"})], field
+
+
+@pytest.mark.asyncio
+async def test_variety_resolved_url_matches_real_route():
+    """A variety's resolved_url is the variety's own /resolved route. Built
+    on the slim path too (here: the variety fetch fails)."""
+    from app.services.pokemon_resolver import pokemon_resolver_service
+
+    http = MagicMock()
+    http.get = AsyncMock(return_value=MagicMock(status_code=500))
+    raw = [{
+        "is_default": False,
+        "pokemon": {"name": "charizard-mega-x", "url": "https://pokeapi.co/api/v2/pokemon/10034/"},
+    }]
+    with patch.object(pokemon_resolver_service, "_pokeapi_http", http):
+        varieties = await pokemon_resolver_service._fetch_varieties(raw, "charizard", 9, _LINK_BASE)
+
+    assert len(varieties) == 1
+    assert _routes_for(varieties[0].resolved_url) == [
+        ("/pokemon/{name_or_id}/resolved", {"name_or_id": "10034"})]
 
 
 @pytest.mark.asyncio
