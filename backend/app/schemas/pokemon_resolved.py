@@ -34,6 +34,11 @@ class MoveLearnDetail(BaseModel):
     level: int | None = Field(description="Level learned at; null for every method except level-up.")
     via_prevo: bool = Field(default=False, description="True when the move is inherited from a pre-evolution.")
     prevo: str | None = Field(default=None, description="Showdown ID of the pre-evolution that teaches it.")
+    machine: str | None = Field(
+        default=None,
+        description="For method 'machine': the TM/HM/TR item that teaches it in this version group, e.g. 'tm24' "
+                    "(its label and disc are on /items/{name}). Null for other methods and for Showdown "
+                    "supplement rows.")
 
 
 class MoveSummary(BaseModel):

@@ -391,10 +391,15 @@ BackendItemEntry _mergeItem(
   ItemEntry? pokeApiEntry,
   String slug,
 ) {
-  final displayName = raw?['name'] as String? ?? _titleCaseSlug(slug);
-  // Items have no reliable PokéAPI generation field — PS's `gen` is the
-  // authoritative source (see backend `_pokeapi_gen` doc comment).
-  final gen = (raw?['gen'] as num?)?.toInt() ?? 1;
+  // Mirrors the backend's `_merge_item` (#522): Showdown's name and gen when it
+  // has the item, else PokéAPI's English name and the lowest `game_indices`
+  // generation. The backend checks shared/machines.json first for TMs/HMs/TRs;
+  // the app doesn't bundle it, so offline a few glitch-indexed machines
+  // (TM51–55, HM08) report an earlier gen than online.
+  final displayName =
+      raw?['name'] as String? ?? pokeApiEntry?.englishName ?? _titleCaseSlug(slug);
+  final gen =
+      (raw?['gen'] as num?)?.toInt() ?? pokeApiEntry?.introducedGen ?? 1;
   final megaSpeciesRaw = raw?['mega_species'] as Map<String, dynamic>?;
 
   return BackendItemEntry(

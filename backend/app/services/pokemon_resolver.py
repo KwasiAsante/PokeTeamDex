@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.pokemon_resolved import PokemonResolved
 from app.services.learnset_service import LearnsetService
+from app.services.machine_data import machine_data
 from app.services.sprite_service import SpriteServiceClient, sprite_client
 from app.schemas.pokemon_resolved import (
     AbilityInfo,
@@ -1339,11 +1340,15 @@ class PokemonResolverService:
                         continue
                 else:
                     _g = data_gen
+                _method: str = _d["move_learn_method"]["name"]
                 _moves_by_gen.setdefault(_g, {}).setdefault(_move_name, []).append(
                     MoveLearnDetail(
                         version_group=_vg,
-                        method=_d["move_learn_method"]["name"],
+                        method=_method,
                         level=_d.get("level_learned_at", 0),
+                        # The TM/HM/TR for this game (#522). Showdown supplement
+                        # rows know only a gen, so they never get one.
+                        machine=machine_data.item_for(_vg, _move_name) if _method == "machine" else None,
                     )
                 )
         moves_dict: dict[int, list[MoveSummary]] = {

@@ -32,11 +32,14 @@ from app.schemas.catalog import (
     AbilitiesListResponse,
     AbilityEntry,
     ItemEntry,
+    ItemMachine,
     ItemsListResponse,
     MoveEntry,
+    MoveMachine,
     MovesListResponse,
 )
 from app.services.learnset_service import normalize_ps_id
+from app.services.machine_data import MachineData, machine_data
 from app.services.sprite_service import SpriteServiceClient, sprite_client
 
 logger = logging.getLogger(__name__)
@@ -79,6 +82,12 @@ _Z_VARIES_NAMES: frozenset[str] = frozenset({
 })
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
 
+# Stored in every catalog_cache row. Bump it when merged fields change meaning,
+# so load_from_db rebuilds instead of serving old rows. 2: item gen and
+# display_name fallbacks, machine fields (#522).
+CATALOG_VERSION = 2
+_VERSION_KEY = "_catalog_version"
+
 _ROMAN_TO_GEN: dict[str, int] = {
     "i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5,
     "vi": 6, "vii": 7, "viii": 8, "ix": 9,
@@ -115,13 +124,64 @@ def _pokeapi_gen(pokeapi_data: dict) -> int | None:
     PS's raw TS source doesn't carry a `gen` key the sync script assumed
     existed). PokéAPI's own `generation` field is reliable and already fetched
     during preload, so it takes priority over the PS field for these two
-    resources. Items have no equivalent PokéAPI field, but their PS `gen`
-    field is already correct, so no override is needed there.
+    resources. Items have no equivalent PokéAPI field: their PS `gen` is
+    correct, and items PS lacks use _game_indices_gen (#522).
     """
     gen_name = (pokeapi_data.get("generation") or {}).get("name")
     if not gen_name:
         return None
     return _ROMAN_TO_GEN.get(gen_name.split("-")[-1])
+
+
+def _game_indices_gen(pokeapi_data: dict) -> int | None:
+    """The lowest generation in a PokéAPI item's ``game_indices``: the
+    generation it was introduced in. PokéAPI items have no ``generation``
+    field; this agrees with Showdown's gen for 536 of the 554 items both have
+    (#467), the rest being Showdown counting from when an item became usable
+    in battle."""
+    gens = [
+        _ROMAN_TO_GEN.get((g.get("generation") or {}).get("name", "").split("-")[-1])
+        for g in pokeapi_data.get("game_indices", [])
+    ]
+    gens = [g for g in gens if g is not None]
+    return min(gens) if gens else None
+
+
+def _en_name(pokeapi_data: dict) -> str | None:
+    """PokéAPI's English display name, e.g. 'TM02' for tm02."""
+    return next(
+        (n.get("name") for n in pokeapi_data.get("names", []) if (n.get("language") or {}).get("name") == "en"),
+        None,
+    )
+
+
+def _item_machines(machines: MachineData, name: str) -> tuple[str | None, list[ItemMachine]]:
+    """(machine_kind, machines) for a catalog item; (None, []) for a non-machine item."""
+    entry = machines.item(name)
+    if entry is None:
+        return None, []
+    return entry["kind"], [
+        ItemMachine(
+            version_group=m["version_group"],
+            gen=machines.gen_of(m["version_group"]) or entry["first_gen"],
+            label=entry["label"],
+            move=m["move"],
+            type=m["type"],
+        )
+        for m in entry["machines"]
+    ]
+
+
+def _move_machines(machines: MachineData, name: str) -> list[MoveMachine]:
+    return [
+        MoveMachine(
+            version_group=row["version_group"],
+            gen=machines.gen_of(row["version_group"]) or 0,
+            item=row["item"],
+            label=machines.label(row["item"]) or row["item"].upper(),
+        )
+        for row in machines.for_move(name)
+    ]
 
 
 def _ps_slug(display_name: str) -> str:
@@ -169,6 +229,8 @@ class CatalogService:
 
         # Item icons come from the sprite service when it's up (#420).
         self._sprites: SpriteServiceClient = sprite_client
+        # TMs/HMs/TRs from shared/machines.json (#522), loaded at startup.
+        self._machines: MachineData = machine_data
         self._unknown_item_keys: set[str] = set()  # logged once each
 
         self._moves: dict[str, MoveEntry] = {}
@@ -422,10 +484,16 @@ class CatalogService:
             target=target,
             effect_short=effect_short,
             effect=effect,
+            machines=_move_machines(self._machines, slug),
         )
 
     def _merge_item(self, ps_id: str, raw: dict, pokeapi_data: dict | None) -> ItemEntry:
+        """Showdown wins for display_name and gen when it has the item; for
+        the ~1,600 items it doesn't (TMs, key items, medicine...), PokéAPI's
+        English name and the first game the item is in (#522)."""
+        in_ps = ps_id in self._items_ps
         display_name = raw.get("name", ps_id)
+        gen = raw.get("gen", 1)
         slug = _ps_slug(display_name)
         pokeapi_id = None
         category = sprite = None
@@ -443,11 +511,23 @@ class CatalogService:
             fling_power = pokeapi_data.get("fling_power")
             effect_short, effect = _first_en_effect(pokeapi_data.get("effect_entries", []))
 
+        machine_kind, machines = _item_machines(self._machines, slug)
+        if not in_ps:
+            if pokeapi_data is not None:
+                display_name = _en_name(pokeapi_data) or display_name
+            machine = self._machines.item(slug)
+            # Machines first: game_indices lists glitch items (TM51-55 in gen 1).
+            gen = (
+                (machine["first_gen"] if machine else None)
+                or (_game_indices_gen(pokeapi_data) if pokeapi_data is not None else None)
+                or 1
+            )
+
         return ItemEntry(
             id=pokeapi_id,
             name=slug,
             display_name=display_name,
-            gen=raw.get("gen", 1),
+            gen=gen,
             category=category,
             sprite=sprite,
             fling_power=fling_power,
@@ -457,9 +537,11 @@ class CatalogService:
             is_berry=raw.get("is_berry", False),
             is_plate=raw.get("is_plate", False),
             is_memory=raw.get("is_memory", False),
-            is_battle_relevant=ps_id in self._items_ps,
+            is_battle_relevant=in_ps,
             effect_short=effect_short,
             effect=effect,
+            machine_kind=machine_kind,
+            machines=machines,
         )
 
     def _merge_ability(self, ps_id: str, raw: dict, pokeapi_data: dict | None) -> AbilityEntry:
@@ -673,6 +755,14 @@ class CatalogService:
         if not rows:
             return False
 
+        # Only catalog kinds: MiscService keeps its own rows (kind "misc") in this table.
+        if any(
+            row.data.get(_VERSION_KEY) != CATALOG_VERSION
+            for row in rows if row.kind in ("move", "item", "ability")
+        ):
+            logger.info("Catalog DB cache is from an older catalog version — falling back to PokéAPI preload")
+            return False
+
         kind_counts: dict[str, int] = {"move": 0, "item": 0, "ability": 0}
         for row in rows:
             if row.kind == "move":
@@ -713,6 +803,7 @@ class CatalogService:
             for name, entry in self._items.items():
                 if not entry.is_battle_relevant and name in ps_item_names:
                     self._items[name] = entry.model_copy(update={"is_battle_relevant": True})
+            self._apply_machines()
             self._loaded = True
             logger.info(
                 "Catalog loaded from DB cache: %d moves, %d items, %d abilities",
@@ -733,6 +824,18 @@ class CatalogService:
         )
         return False
 
+    def _apply_machines(self) -> None:
+        """Machine fields from the loaded shared/machines.json, so a newer file
+        shows without rebuilding the cached catalog."""
+        for name, item in self._items.items():
+            kind, machines = _item_machines(self._machines, name)
+            if kind != item.machine_kind or machines != item.machines:
+                self._items[name] = item.model_copy(update={"machine_kind": kind, "machines": machines})
+        for name, move in self._moves.items():
+            machines = _move_machines(self._machines, name)
+            if machines != move.machines:
+                self._moves[name] = move.model_copy(update={"machines": machines})
+
     async def _persist_to_db(self, db: AsyncSession) -> None:
         """Batch-upsert all in-memory catalog entries to catalog_cache."""
         move_id_for = {v: k for k, v in self._moves_by_id.items()}
@@ -745,21 +848,21 @@ class CatalogService:
             rows.append({
                 "kind": "move", "name": name,
                 "pokeapi_id": move_id_for.get(name),
-                "data": entry.model_dump(mode="json"),
+                "data": {**entry.model_dump(mode="json"), _VERSION_KEY: CATALOG_VERSION},
                 "fetched_at": now, "ttl_days": 7,
             })
         for name, entry in self._items.items():
             rows.append({
                 "kind": "item", "name": name,
                 "pokeapi_id": item_id_for.get(name),
-                "data": entry.model_dump(mode="json"),
+                "data": {**entry.model_dump(mode="json"), _VERSION_KEY: CATALOG_VERSION},
                 "fetched_at": now, "ttl_days": 7,
             })
         for name, entry in self._abilities.items():
             rows.append({
                 "kind": "ability", "name": name,
                 "pokeapi_id": ability_id_for.get(name),
-                "data": entry.model_dump(mode="json"),
+                "data": {**entry.model_dump(mode="json"), _VERSION_KEY: CATALOG_VERSION},
                 "fetched_at": now, "ttl_days": 7,
             })
 

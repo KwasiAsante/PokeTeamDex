@@ -16,6 +16,13 @@ class ItemEntry {
   final bool hasBabyTrigger;
   final List<ItemMachineRef> machines;
 
+  /// PokéAPI's English name (`names[en]`), e.g. "TM02".
+  final String? englishName;
+
+  /// Lowest generation in PokéAPI's `game_indices`: the generation the item
+  /// was introduced in (PokéAPI items have no `generation` field, #522).
+  final int? introducedGen;
+
   const ItemEntry({
     this.id,
     required this.name,
@@ -31,6 +38,8 @@ class ItemEntry {
     this.heldByPokemon = const [],
     this.hasBabyTrigger = false,
     this.machines = const [],
+    this.englishName,
+    this.introducedGen,
   });
 
   factory ItemEntry.fromJson(Map<String, dynamic> json) {
@@ -102,6 +111,24 @@ class ItemEntry {
       );
     }).toList();
 
+    String? englishName;
+    for (final n in (json['names'] as List? ?? [])) {
+      final nMap = n as Map;
+      if ((nMap['language'] as Map?)?['name'] == 'en') {
+        englishName = nMap['name'] as String?;
+        break;
+      }
+    }
+
+    int? introducedGen;
+    for (final g in (json['game_indices'] as List? ?? [])) {
+      final genName = ((g as Map)['generation'] as Map?)?['name'] as String?;
+      final gen = genName == null ? null : _romanGen[genName.split('-').last];
+      if (gen != null && (introducedGen == null || gen < introducedGen)) {
+        introducedGen = gen;
+      }
+    }
+
     return ItemEntry(
       id: json['id'] as int?,
       name: json['name'] as String,
@@ -119,8 +146,22 @@ class ItemEntry {
       heldByPokemon: heldBy,
       hasBabyTrigger: json['baby_trigger_for'] != null,
       machines: machines,
+      englishName: englishName,
+      introducedGen: introducedGen,
     );
   }
+
+  static const _romanGen = {
+    'i': 1,
+    'ii': 2,
+    'iii': 3,
+    'iv': 4,
+    'v': 5,
+    'vi': 6,
+    'vii': 7,
+    'viii': 8,
+    'ix': 9,
+  };
 
   String get displayName => name
       .split('-')
