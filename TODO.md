@@ -425,7 +425,7 @@
   - [x] Script: generate `shared/machines.json` from PokéAPI CSVs (per item and game: label, move, type at the time, default game) *(#521)*
   - [x] Backend: gen and `display_name` for all items (Showdown → machines → `game_indices`), machine data on items, moves and learnsets *(#522)*
   - [x] Sprite service: PokeSprite type discs per item and game, machine-disc rule, per-game pins *(#523)*
-  - [ ] Backend: overlay machine sprites on items *(#524)*
+  - [x] Backend: overlay machine sprites on items *(#524)*
   - [ ] App: item and move detail use backend machine data, drop the `/machine` calls *(#525)*
   - [ ] App: TM numbers in Pokémon learnsets *(#526)*
 
