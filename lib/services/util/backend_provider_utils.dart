@@ -35,6 +35,11 @@ Future<void> clearBackendFallbackCacheIfStale() async {
 /// elsewhere for backend-sourced data (e.g. [PokemonResolvedCache]).
 const _kFreshTTL = Duration(days: 7);
 
+/// How old a cache entry must be before an unchanged background refresh
+/// rewrites it with a new [_kFreshTTL] expiry (#510): at most one write per
+/// key per day, and only for keys the app actually showed.
+const _kExtendAfter = Duration(days: 1);
+
 /// TTL applied to a freshly-computed [offlineFallback] result, and the grace
 /// window during which an expired cache entry is still accepted rather than
 /// treated as a miss (step 2 of the contract below).
@@ -81,7 +86,9 @@ class BackendUnavailableException implements Exception {
 /// - a payload that differs from the cached one is written to the cache
 ///   (7 days) and [onRefreshed] is called — providers pass
 ///   `ref.invalidateSelf`, rebuild, and read the new entry from the cache;
-/// - an unchanged payload changes nothing (no cache write);
+/// - an unchanged payload doesn't call [onRefreshed]; an entry more than a day
+///   old gets a new 7-day expiry (#510), so one the app keeps using never
+///   lapses, while a newer one isn't written at all;
 /// - a failure keeps the cached value.
 /// The session set is what stops the rebuild after [onRefreshed] from
 /// revalidating again. A missing or expired entry follows steps 1–4 above,
@@ -150,7 +157,17 @@ Future<T> withBackendFallback<T>({
           try {
             final result = await backendCall();
             final newPayload = jsonEncode(toJson(result));
-            if (newPayload == fresh.encodedPayload) return;
+            if (newPayload == fresh.encodedPayload) {
+              // Unchanged: push the expiry out so an entry the app keeps
+              // using never lapses into the wait-for-the-backend path every
+              // 7 days (#510). Skipped for entries refreshed in the last day.
+              final remaining = fresh.expiresAt -
+                  DateTime.now().millisecondsSinceEpoch;
+              if (remaining < (_kFreshTTL - _kExtendAfter).inMilliseconds) {
+                writeCache(result, _kFreshTTL);
+              }
+              return;
+            }
             writeCache(result, _kFreshTTL);
             AppLogger().d('[withBackendFallback] refreshed "$cacheKey"');
             onRefreshed?.call();
@@ -218,9 +235,9 @@ final _revalidationQueue = _TaskQueue(kMaxConcurrentRevalidations);
 void resetBackendRevalidation() => _revalidatedKeys.clear();
 
 /// A cache entry that hasn't expired yet, with its payload as stored (JSON
-/// text) for comparing against a refreshed result. Null for a missing,
-/// expired or unreadable entry.
-({T value, String encodedPayload})? _readFresh<T>(
+/// text) for comparing against a refreshed result, and its expiry (epoch ms).
+/// Null for a missing, expired or unreadable entry.
+({T value, String encodedPayload, int expiresAt})? _readFresh<T>(
   Box box,
   String cacheKey,
   T Function(Map<String, dynamic> json) fromJson,
@@ -238,6 +255,7 @@ void resetBackendRevalidation() => _revalidatedKeys.clear();
     return (
       value: fromJson(jsonDecode(encoded) as Map<String, dynamic>),
       encodedPayload: encoded,
+      expiresAt: expiresAt,
     );
   } catch (e, st) {
     AppLogger().w(

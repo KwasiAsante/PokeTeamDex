@@ -199,8 +199,9 @@ void main() {
       expect(calls, 0);
     });
 
-    test('an unchanged payload neither writes nor calls onRefreshed', () async {
-      seed('a', 'SAME');
+    test('an unchanged payload on an entry written in the last day writes '
+        'nothing and does not call onRefreshed', () async {
+      seed('a', 'SAME', expiresIn: const Duration(days: 6, hours: 12));
       var refreshed = 0;
 
       await load('a', () async => 'SAME', onRefreshed: () => refreshed++);
@@ -208,6 +209,43 @@ void main() {
 
       expect(refreshed, 0);
       verifyNever(() => box.put(any(), any()));
+    });
+
+    // #510: without this an entry lapsed 7 days after it was first cached,
+    // and the next start waited on the backend for every slot.
+    test('an unchanged payload on an older entry gets a new 7-day expiry, '
+        'same payload, no onRefreshed', () async {
+      seed('a', 'SAME', expiresIn: const Duration(hours: 2));
+      final before = (store['a'] as Map)['expiresAt'] as int;
+      var refreshed = 0;
+
+      await load('a', () async => 'SAME', onRefreshed: () => refreshed++);
+      await settle();
+
+      expect(refreshed, 0);
+      final entry = store['a'] as Map;
+      expect(entry['payload'], {'v': 'SAME'});
+      final expiresIn = Duration(
+          milliseconds: (entry['expiresAt'] as int) -
+              DateTime.now().millisecondsSinceEpoch);
+      expect(expiresIn, greaterThan(const Duration(days: 6, hours: 23)));
+      expect(entry['expiresAt'] as int, greaterThan(before));
+    });
+
+    test('an extended entry is still served from the cache next session',
+        () async {
+      seed('a', 'SAME', expiresIn: const Duration(hours: 2));
+      await load('a', () async => 'SAME');
+      await settle();
+
+      resetBackendRevalidation();
+      final backend = Completer<String>();
+      final result = await load('a', () => backend.future);
+
+      expect(result, 'SAME');
+      expect(backend.isCompleted, isFalse);
+      backend.complete('SAME');
+      await settle();
     });
 
     test('each key is refreshed once per session', () async {
