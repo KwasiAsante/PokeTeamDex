@@ -34,6 +34,7 @@ import 'package:poke_team_dex/shared/utils/snack_bar.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
 import 'package:poke_team_dex/shared/widgets/type_badge.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 // ── Stat calculator (Gen III+ formula) ───────────────────────────────────────
 
@@ -1137,6 +1138,7 @@ class _FilledSlotCard extends ConsumerWidget {
                                 padding: const EdgeInsets.only(top: 4),
                                 child: CachedNetworkImage(
                                   imageUrl: itemEntry!.sprite!,
+                                  cacheManager: SpriteCacheManager.instance,
                                   width: 36,
                                   height: 36,
                                   errorWidget: (_, _, _) =>
@@ -1669,6 +1671,7 @@ class _DemoteSlotSelectionDialogState
                             }),
                     secondary: CachedNetworkImage(
                       imageUrl: pokemonHomeUrl(slot.pokemonId),
+                      cacheManager: SpriteCacheManager.instance,
                       width: 40,
                       height: 40,
                       errorWidget: (_, _, _) =>

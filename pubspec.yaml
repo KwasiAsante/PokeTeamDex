@@ -45,6 +45,7 @@ dependencies:
   change_case: ^2.2.0
   cached_network_image: ^4.1.1
   cached_network_image_platform_interface: ^5.0.4
+  flutter_cache_manager: ^3.5.0
   drift: ^2.33.0
   drift_flutter: ^0.3.0
   connectivity_plus: ^7.1.1

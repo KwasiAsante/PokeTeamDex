@@ -6,6 +6,7 @@ import 'package:poke_team_dex/features/locations/providers/locations_provider.da
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 class LocationDetailScreen extends ConsumerStatefulWidget {
   final String locationName;
@@ -376,6 +377,7 @@ class _EncounterListTile extends StatelessWidget {
           // Sprite (48×36 — icon aspect ratio)
           CachedNetworkImage(
             imageUrl: spriteUrl,
+            cacheManager: SpriteCacheManager.instance,
             width: 48,
             height: 36,
             fit: BoxFit.contain,

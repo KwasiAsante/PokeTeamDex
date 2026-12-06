@@ -9,6 +9,8 @@ import 'package:poke_team_dex/services/pokemon_resolved/self_hosted_sprites.dart
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
     show IconSource, iconSourceOf;
 
+import 'sprite_cache_manager.dart';
+
 /// How [FallbackNetworkImage] scales Pokémon icons into its box (#231, #333).
 enum IconScale {
   /// Plain [BoxFit] of the whole image — for artwork, sprites, etc.
@@ -106,6 +108,7 @@ class FallbackNetworkImage extends StatelessWidget {
     final layout = _layoutFor(url);
     return CachedNetworkImage(
       imageUrl: url,
+      cacheManager: SpriteCacheManager.instance,
       width: width,
       height: height,
       fit: fit,

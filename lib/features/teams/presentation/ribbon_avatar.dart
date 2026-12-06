@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:poke_team_dex/features/teams/data/ribbon_catalog.dart';
 import 'package:poke_team_dex/services/catalog/misc_providers.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 /// A ribbon chip's image (#425): the backend's `/misc/ribbon` image for the
 /// ribbon's misc key. The fallback icon for a retired or unknown ribbon
@@ -24,6 +25,7 @@ class RibbonAvatar extends ConsumerWidget {
     if (url == null) return fallback;
     return CachedNetworkImage(
       imageUrl: url,
+      cacheManager: SpriteCacheManager.instance,
       width: size,
       height: size,
       fit: BoxFit.contain,
