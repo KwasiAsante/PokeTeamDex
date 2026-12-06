@@ -400,14 +400,14 @@
 - [x] **Ribbon catalog from PokeSprite's misc.json** — replace the hand-written `ribbon_catalog.dart` (made-up Battle Tower Normal–Master, Battle Tree (Super), Once in a Day and Count ribbons) with `/misc/ribbon`'s names and gens, after checking `misc.json` is right; Twinkling Star needs custom art and a key *(#490)*
   - [x] Clean up ribbon IDs stored on team slots and instances: old → new ID map, drop the fake ribbons, migrate app (Drift) and backend (Alembic) together so sync doesn't bring old IDs back *(#491)*
 
-- [ ] **Team list and team slot fetching** — each slot calls `/pokemon/{id}/resolved` (+ `/varieties`/`/forms` for forms) on every app start, about 500 requests for 44 teams, very slow on Windows; stale-while-revalidate cache, lazy folder teams, base URL in memory + concurrency limit, gated team detail fetches, batch prefetch as a follow-up; see `docs/investigation/451-team-slot-fetching.md` *(#451)*
-  - [ ] Profile the team screens on Windows vs Linux; decides Task 6 *(#495)*
+- [x] **Team list and team slot fetching** — each slot calls `/pokemon/{id}/resolved` (+ `/varieties`/`/forms` for forms) on every app start, about 500 requests for 44 teams, very slow on Windows; stale-while-revalidate cache, lazy folder teams, base URL in memory + concurrency limit, gated team detail fetches, batch prefetch as a follow-up; see `docs/investigation/451-team-slot-fetching.md` *(#451)*
+  - [x] Profile the team screens on Windows vs Linux; decides Task 6 — done, Hive ~0.1% CPU so Task 6 not needed *(#495)*
   - [x] Stale-while-revalidate in `withBackendFallback` for the resolved, varieties and forms providers *(#496)*
   - [x] Build folder teams lazily on the team list (slivers instead of `shrinkWrap`/`Column`) *(#497)*
   - [x] API client: base URL in memory and a `/pokemon/*` request limit *(#498)*
-  - [ ] Team detail: fetch forms/varieties only for slots with an active form *(#499)*
+  - [x] Team detail: fetch forms/varieties only for slots with an active form *(#499)*
   - [x] *(Conditional)* Move Hive cache encode/decode off the UI isolate — not needed, profiling showed Hive at ~0.1% CPU *(#500)*
-  - [ ] *(Conditional follow-up)* Batch `/pokemon/resolved` prefetch for team screens *(#501)*
+  - [x] *(Conditional follow-up)* Batch `/pokemon/resolved` prefetch for team screens — not needed, startup down to 101 requests in 4.4 s after #497 *(#501)*
   - [x] Team list: replace per-slot loading spinners with a static placeholder (40% of UI CPU on Windows) *(#504)*
   - [x] Sprite image cache holds only 200 entries, so every start downloads all images again: dedicated sprite `CacheManager` with a higher limit, all platforms *(#505)*
   - [x] Stale-while-revalidate: extend a cache entry's expiry when a background refresh finds it unchanged, so entries don't lapse every 7 days *(#510)*
