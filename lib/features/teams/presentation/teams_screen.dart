@@ -2095,6 +2095,43 @@ class _TeamSpriteRow extends ConsumerWidget {
 
 // ── Team slot sprite (form-aware) ─────────────────────────────────────────────
 
+/// A slot's team list icon at list-tile size, for dialogs that list slots
+/// (box → team, move/copy). Form, Mega, G-Max and shiny aware, and the same
+/// image the team list has already cached (#516).
+class TeamSlotThumbnail extends StatelessWidget {
+  final TeamSlot slot;
+  final String? formatLabel;
+  const TeamSlotThumbnail({
+    super.key,
+    required this.slot,
+    required this.formatLabel,
+  });
+
+  // 38 + TeamSlotSprite's 2 px right padding = the 40 px leading slot.
+  static const double _width = 38;
+  static const double _height = 32;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: Center(
+        child: TeamSlotSprite(
+          slot: slot,
+          formatLabel: formatLabel,
+          width: _width,
+          height: _height,
+          cacheWidth: (_width * dpr).round(),
+          cacheHeight: (_height * dpr).round(),
+        ),
+      ),
+    );
+  }
+}
+
+
 /// Form-aware slot icon. Also used by the detail screen's Teams tab.
 class TeamSlotSprite extends ConsumerWidget {
   final TeamSlot slot;
