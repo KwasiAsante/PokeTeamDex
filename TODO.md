@@ -410,6 +410,7 @@
   - [ ] *(Conditional follow-up)* Batch `/pokemon/resolved` prefetch for team screens *(#501)*
   - [x] Team list: replace per-slot loading spinners with a static placeholder (40% of UI CPU on Windows) *(#504)*
   - [x] Sprite image cache holds only 200 entries, so every start downloads all images again: dedicated sprite `CacheManager` with a higher limit, all platforms *(#505)*
+  - [ ] Stale-while-revalidate: extend a cache entry's expiry when a background refresh finds it unchanged, so entries don't lapse every 7 days *(#510)*
 
 - [ ] **Client-built G-Max and HOME artwork URLs** — the team detail card fetches the `-gmax` variety from PokéAPI and builds its HOME artwork URL with `pokemonHomeUrl()` (Mega uses the backend `spriteUrls`), bypassing sprite admin pins (#360 rule); `pokemonHomeUrl`/`pokemonHomeShinyUrl` are also used in slot config, instance picker and move copy *(#493)*
 
