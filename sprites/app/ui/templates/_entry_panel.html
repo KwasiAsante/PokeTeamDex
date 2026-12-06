@@ -60,6 +60,28 @@
     <p><a href="{{ page }}/rules/sprite/any">{{ 'Edit its rule' if own is not none else 'Add a rule' }}</a></p>
   </section>
 
+  {% if games %}
+  <section class="card" id="games">
+    <h2>Games</h2>
+    <p class="muted small">This machine teaches a different move in each game, so each game has its own disc,
+      pins and rule. Newest first.</p>
+    <table>
+      <thead><tr><th></th><th>Game</th><th>Move</th><th>Type</th><th>Chosen by</th></tr></thead>
+      <tbody>
+      {% for g in games %}
+        <tr>
+          <td><a href="/admin/items/{{ g.key|urlencode }}">{% if g.url %}<img class="pixel" src="{{ g.url }}" alt="" width="32" height="32" loading="lazy">{% else %}<span class="none">none</span>{% endif %}</a></td>
+          <td><a href="/admin/items/{{ g.key|urlencode }}">{{ g.game }}</a></td>
+          <td>{{ g.move }}</td>
+          <td>{{ g.type }}</td>
+          <td>{% if g.why == 'pin' %}<span class="badge pin">pinned</span>{% else %}<span class="muted small">{{ g.why or 'no rule matched' }}</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
   <section class="card" id="about">
     <h2>About</h2>
     <table class="info">

@@ -26,7 +26,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/index/dex.py` | Generations, types and regional dex numbers for the admin UI's list filters, plus the game → regional dex table (same games as the app's Pokédex filter) |
 | `app/index/resolve.py` | `Resolver`: a source's own name (`mrmime`, `garchomp-megaz`, `indeedee-f`) → PokéAPI keys |
 | `app/index/matchers.py` | One matcher per source: folder layout → kind/gen/game/style/shiny/female, file name → keys; alias and known-extra tables |
-| `app/index/items.py` | Item keys (the backend catalog's item names, from PokéAPI's item CSVs plus `shared/ps_data/items.json`; 12 aliases) and misc keys (PokeSprite's `data/misc.json`, plus `misc_extra.json`) (#416) |
+| `app/index/items.py` | Item keys (the backend catalog's item names, from PokéAPI's item CSVs plus `shared/ps_data/items.json`; 12 aliases; each game's machine from `shared/machines.json`, #523) and misc keys (PokeSprite's `data/misc.json`, plus `misc_extra.json`) (#416) |
 | `app/index/misc_extra.json` | Misc entries `misc.json` lacks (#490): the 5 newer ribbons (Hisui, Twinkling Star, Paldea Champion, Once-in-a-Lifetime, Partner). Keys with no PokeSprite file, so they take custom art; `misc.json` wins if it gains one |
 | `app/index/item_matchers.py` | Item and misc matchers for PokéAPI `sprites/items/`, PokeSprite `items/`, `items-outline/`, `misc/` and custom `items/`, `misc/` (#416) |
 | `app/index/imagesize.py` | Width/height from PNG, GIF, WebP and SVG headers |
@@ -277,12 +277,13 @@ python -m app.index show type/fire         # works for item and misc keys too
 **Items and misc (#416).** The same build also files item and misc art, in two more **domains** next to `pokemon`:
 - **Item keys** are the backend catalog's item names (its `/items` `name`): PokéAPI's `items.csv` identifiers with a one-word `--suffix` cut off as the catalog cuts it (`normalium-z--held` → `normalium-z`, `bike--green` → `bike`; `storage-key--galactic-warehouse` keeps its suffix), plus every Showdown item PokéAPI doesn't have (`shared/ps_data/items.json`, slugged like the catalog: `PRZ Cure Berry` → `prz-cure-berry`). 12 of those are older names of items with art and are aliases, like a default form: `leek` → `stick`, `pretty-feather` → `pretty-wing`, and the Gen 2 Berries by effect (`berry` → `oran-berry`, `burnt-berry` → `aspear-berry`, `ice-berry` → `rawst-berry`, `miracle-berry` → `lum-berry`, …; the full list is `ALIASES` in `items.py`).
 - **Misc keys** are `<category>/<name>` from PokeSprite's `data/misc.json` (PokéAPI has none of these): `ribbon/champion-ribbon`, `mark/…`, `origin-mark/galar`, `type/fire`, `type-logo/…`, `body-style/head`, `seal/…`, `special-attribute/shiny-leaf`. A category is singular in a key; the name is its first file's name without `-genN` or `--shadow`. `app/index/misc_extra.json` adds keys `misc.json` lacks (#490: `ribbon/twinkling-star-ribbon` and 4 more newer ribbons), with no file until custom art is uploaded for them.
-- **Styles keep the plain icon unique.** `''` is an item's plain icon (a Z-Crystal's `--held` icon counts as plain). Everything else adds a part, joined with `/`: a `--variant` (`bag`, `green`), `outline` (PokeSprite's `items-outline/`), `genN` (a gen folder or `-genN` suffix), `dream-world`, `berries`, `underground`, `wonder-launcher`, `alt` (a second PokeSprite copy of an item its `item-map.json` already places, e.g. King's Rock under `hold-item/` and `evo-item/`) and `generic` (PokéAPI's `tm-normal`/`hm-normal`, filed under every TM/HM). A misc file's style is its `misc.json` variant (`gen-8`, `home`, `go`, `legends-arceus`, …), plus `/shadow`.
-- **PokeSprite items** are placed by `data/item-map.json` (file → Gen 8 game index → PokéAPI's `item_game_indices.csv` → item); mints share one icon per stat, so one file has four keys. Files the map doesn't number are matched by name (`berry/oran` → `oran-berry`). TM/TR/HM discs of one type's colour are known extras, as are Underground rocks and rotated copies on PokéAPI.
+- **Styles keep the plain icon unique.** `''` is an item's plain icon (a Z-Crystal's `--held` icon counts as plain). Everything else adds a part, joined with `/`: a `--variant` (`bag`, `green`), `outline` (PokeSprite's `items-outline/`), `genN` (a gen folder or `-genN` suffix), `dream-world`, `berries`, `underground`, `wonder-launcher`, `alt` (a second PokeSprite copy of an item its `item-map.json` already places, e.g. King's Rock under `hold-item/` and `evo-item/`), `generic` (PokéAPI's `tm-normal`/`hm-normal`, filed under every TM/HM) and `disc` (PokéAPI's type discs `tm-<type>`/`hm-<type>`; `disc/gen5` in its `gen5/` folder). A misc file's style is its `misc.json` variant (`gen-8`, `home`, `go`, `legends-arceus`, …), plus `/shadow`.
+- **PokeSprite items** are placed by `data/item-map.json` (file → Gen 8 game index → PokéAPI's `item_game_indices.csv` → item); mints share one icon per stat, so one file has four keys. Files the map doesn't number are matched by name (`berry/oran` → `oran-berry`). Underground rocks and rotated copies on PokéAPI are known extras.
+- **Machines (#523).** A TM, HM or TR teaches a different move in each game, so each game's machine is an item key of its own: `<item>@<version-group>` (`tm02@scarlet-violet`), 2,508 of them from `shared/machines.json` (`scripts/sync_machines.py`, #521), with their item's id, category and pocket. Each has its own choice, pins and rule, and `/v1/items/resolve` takes them like any key. Disc art is one file per type: PokeSprite's `items/{tm,tr,hm}/<type>.png` (and `items-outline/`) and PokéAPI's `tm-<type>`/`hm-<type>` are filed under every machine key of that kind and the type of its move in that game (`tm02@scarlet-violet`: Charm, Fairy), and under the item itself when its default game (the newest that has it: `tm02` → Legends Z-A, Dragon Claw, Dragon) matches. Curse's `???` TM03 in Gold/Silver and Crystal has no disc of its colour and gets the generic disc. A disc in a type no machine of its kind has is a known extra, and `tm-case` is an ordinary item. Without `machines.json` there are no machine keys and the discs are known extras. The admin items list shows only the items; an item's page lists each game's machine (move, type, chosen disc), newest first, linking to its page.
 
 Without `items.csv` (an old `pokeapi-data` revision) or `data/misc.json`, the build logs it and leaves those files unmatched until the next import.
 
-Measured on 2026-12-04 against PokeAPI/sprites `master` and PokeSprite `c5aaa61`: 2,177 item keys (12 aliases), 226 misc keys; 0 unmatched item or misc files. All 2,150 backend catalog items are keys; PokeSprite has a plain icon for 910 of them (a file of some kind for 939), and only `mail`, `pink-bow` and `polkadot-bow` have no file from any source. PokéAPI ships a few variant icons twice (`dropped-item--red.png` and `dropped-item-red.png`, also Holo Caster and Xtransceiver); both get the same style, never the plain one.
+Measured on 2026-12-04 against PokeAPI/sprites `master` and PokeSprite `c5aaa61`: 2,177 item keys (12 aliases), 226 misc keys; 0 unmatched item or misc files. Since #523 the index also has 2,508 machine keys (2026-12-06: all with a disc, 2,506 a PokeSprite one). All 2,150 backend catalog items are keys; PokeSprite has a plain icon for 910 of them (a file of some kind for 939), and only `mail`, `pink-bow` and `polkadot-bow` have no file from any source. PokéAPI ships a few variant icons twice (`dropped-item--red.png` and `dropped-item-red.png`, also Holo Caster and Xtransceiver); both get the same style, never the plain one.
 
 | Table | Contents |
 |---|---|
@@ -334,8 +335,9 @@ items:
   rules:
     sprite:
       any:
-      - {source: pokesprite, style: ''}       # PokeSprite's plain icon first
-      - {source: pokeapi, style: generic}     # TMs/HMs: the generic disc, as today
+      - {source: pokesprite, style: ''}       # PokeSprite's plain icon first (machines: the type disc)
+      - {source: pokeapi, style: disc}        # machines: PokéAPI's type disc
+      - {source: pokeapi, style: generic}     # machines: the generic disc (TM03 in Gen 2: ???)
       - {source: pokeapi, style: ''}
       - {source: pokeapi}                     # items with only variant icons
   keys:
@@ -344,7 +346,7 @@ items:
       - {source: pokeapi, path: sprites/items/bike--green.png}
 ```
 
-The seed pins the icon PokéAPI shows today for the three items that only have variant icons (`bike`, `contest-costume`, `leaf-letter`); N-Lunarizer, N-Solarizer and Reins of Unity need no pin because PokeSprite has a plain icon. PokéAPI also has its own `tm01.png` … per machine (238); a rule with `{source: pokeapi, style: ''}` before the generic disc would use them.
+The seed pins the icon PokéAPI shows today for the three items that only have variant icons (`bike`, `contest-costume`, `leaf-letter`); N-Lunarizer, N-Solarizer and Reins of Unity need no pin because PokeSprite has a plain icon. PokéAPI also has its own `tm01.png` … per machine number (238); they mix Legends Z-A and outlined Scarlet/Violet art, so they are not per game and no seed rule reaches them before a disc (`trNN.png` included).
 
 Each domain is seeded on its own: an index that already has Pokémon preferences gets the items section the first time it's opened, and once saved it's never re-seeded. A document without an `items:` section (an older export, `prefs load` of one) leaves the stored item preferences alone; one with it replaces them, and `reset` restores the seed's.
 
@@ -400,12 +402,12 @@ Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and sh
 
 ### Item change report (#422)
 
-`tests/fixtures/item_snapshot.json` holds the sprite of every backend catalog item before #420 (2,150 items, 2,135 with a sprite, all PokéAPI files), captured with `scripts/capture_item_sprite_snapshot.py`. `snapshot --items` maps each URL to the indexed file it names and compares it with the item chooser. Measured 2026-12-04 against the local index with the seed preferences:
+`tests/fixtures/item_snapshot.json` holds the sprite of every backend catalog item before #420 (2,150 items, 2,135 with a sprite, all PokéAPI files), captured with `scripts/capture_item_sprite_snapshot.py`. `snapshot --items` maps each URL to the indexed file it names and compares it with the item chooser. Measured 2026-12-04 against the local index with the seed preferences (machine rows remeasured 2026-12-06 for #523):
 
 | Outcome | Items | Meaning |
 |---|---|---|
-| same | 1,225 | Same PokéAPI file. Items PokeSprite has no plain icon for: 883 (mostly Scarlet/Violet and Legends Z-A items), the 338 TMs, HMs and TRs (PokéAPI's `tm-normal`/`hm-normal` and `trNN`), 3 Legends Z-A Mega Stones (Absolite Z, Garchompite Z, Lucarionite Z) and Ilima's Normalium Z |
-| pokesprite | 910 | Now PokeSprite's icon, the intended default: key items 199, hold items 103, Berries 73, medicine 53, Mega Stones 47, evolution items 39, Poké Balls 38, mail 36, Z-Crystals 35 and smaller groups |
+| same | 887 | Same PokéAPI file. Items PokeSprite has no plain icon for: 883 (mostly Scarlet/Violet and Legends Z-A items), 3 Legends Z-A Mega Stones (Absolite Z, Garchompite Z, Lucarionite Z) and Ilima's Normalium Z |
+| pokesprite | 1,248 | Now PokeSprite's icon, the intended default: key items 199, hold items 103, Berries 73, medicine 53, Mega Stones 47, evolution items 39, Poké Balls 38, mail 36, Z-Crystals 35 and smaller groups (910), and the 338 TMs, HMs and TRs: their default game's type disc (#523), where they had PokéAPI's `tm-normal`/`hm-normal` and `trNN` |
 | changed | 0 | Another file than the two above: a pin or custom art. `-v` lists each |
 | filled | 12 | No catalog sprite before; now the icon of the item they're an old name of: the 10 Gen 2 Berries (Berry → Oran…), `leek` → Stick, `pretty-feather` → Pretty Wing |
 | lost | 0 | Must be 0: the command exits 1 otherwise |

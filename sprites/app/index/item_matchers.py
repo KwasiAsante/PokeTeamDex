@@ -8,6 +8,12 @@ add a part, joined with ``/`` (``outline``, ``bag``, ``outline/bag``,
 ``dream-world``, ``gen5``, ``gen7``). So a rule asking for the plain icon
 (``style: ''``) only ever gets the plain icon. A Z-Crystal's ``--held`` icon
 is its plain icon, as the backend catalog shows it.
+
+Machine discs (#523): PokeSprite's ``items/{tm,tr,hm}/<type>.png`` are the
+plain icon of every machine key of that kind and type (``Items.disc_keys``).
+PokéAPI's ``tm-<type>`` / ``hm-<type>`` are style ``disc`` (``disc/gen5`` in
+its gen5 folder), apart from ``tm-normal`` / ``hm-normal``, the ``generic``
+disc PokéAPI's API shows for every TM / HM.
 """
 
 from __future__ import annotations
@@ -42,7 +48,9 @@ PA_STEM_ALIASES: dict[str, str] = {
 
 _ROTATED = re.compile(r".+-(90|180|270)$")
 _UNDERGROUND = re.compile(r"(blue|green|pale|prism|red)-sphere(-big)?|rock-[a-z]+(-big)?")
-_DISC = re.compile(r"(tm|hm)-[a-z]+")
+_DISC = re.compile(r"(tm|hm)-([a-z]+)")
+TYPES = frozenset({"normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "steel",
+                   "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"})
 _GEN_SUFFIX = re.compile(r"(.+)-gen(\d)$")
 
 # PokeSprite category → the word PokéAPI puts after the name
@@ -109,11 +117,16 @@ class PokeApiItemMatcher:
         stem = PA_STEM_ALIASES.get(stem, stem)
         if stem in ITEM_EXTRAS:
             return replace(m, reason=ITEM_EXTRAS[stem], known=True)
-        if _DISC.fullmatch(stem):
-            if not folder and stem in ("tm-normal", "hm-normal"):
+        disc = _DISC.fullmatch(stem)
+        if disc and disc.group(2) in TYPES:  # not tm-case, the TM Case key item
+            kind, type_ = disc.groups()
+            if not folder and type_ == "normal":
                 # The disc PokéAPI's API shows for every TM / HM.
-                return replace(m, keys=self.items.machines(stem[:2]), style="generic")
-            return replace(m, reason="TM/HM disc in one type's colour, not one item", known=True)
+                return replace(m, keys=self.items.machines(kind), style="generic")
+            keys = self.items.disc_keys(kind, type_)
+            if not keys:
+                return replace(m, reason=f"{kind.upper()} disc in a type no {kind.upper()} has", known=True)
+            return replace(m, keys=keys, style=_style("disc", style))
         if folder == "underground" and (_ROTATED.fullmatch(stem) or _UNDERGROUND.fullmatch(stem)):
             return replace(m, reason="Underground rock, sphere or rotated copy, not an item", known=True)
         keys, variant = _item_keys(self.items, stem)
@@ -172,7 +185,10 @@ class PokeSpriteItemMatcher:
         if self.items is None:
             return replace(m, reason="no item names yet: import pokeapi-data")
         if category in ("tm", "tr", "hm"):
-            return replace(m, reason="TM/TR/HM disc in one type's colour, not one item", known=True)
+            keys = self.items.disc_keys(category, stem)
+            if not keys:
+                return replace(m, reason=f"{category.upper()} disc in a type no {category.upper()} has", known=True)
+            return replace(m, keys=keys)
         name, gen = stem, None
         if hit := _GEN_SUFFIX.fullmatch(stem):
             name, gen = hit.group(1), int(hit.group(2))

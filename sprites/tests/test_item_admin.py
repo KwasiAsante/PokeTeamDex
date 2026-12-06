@@ -81,7 +81,7 @@ def test_item_own_rule_by_old_name(client):
     assert "stick" in _prefs(client)["items"]["keys"]  # stored on its item
     assert _sprite(client, "stick")["why"] == "stick: sprite.any[0]"
     assert client.delete("/v1/admin/items/leek/rules/sprite/any", headers=AUTH).status_code == 200
-    assert _sprite(client, "stick")["why"] == "sprite.any[2]"
+    assert _sprite(client, "stick")["why"] == "sprite.any[3]"
 
 
 def test_item_pin(client):

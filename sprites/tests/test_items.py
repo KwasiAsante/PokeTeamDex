@@ -7,7 +7,9 @@ network.
 """
 
 import json
+import shutil
 import sqlite3
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -27,7 +29,22 @@ from app.index.items import ALIASES, catalog_name, load_items, load_misc, ps_slu
 from app.lookup import prefs as prefs_mod
 from tests.test_index import FIXTURE_CSV, _publish, _quiet, png
 
-SHARED = Path(__file__).resolve().parents[2] / "shared"
+REPO_SHARED = Path(__file__).resolve().parents[2] / "shared"
+MACHINES_FIXTURE = Path(__file__).with_name("fixtures") / "machines.json"
+
+
+def _shared_fixture() -> Path:
+    """shared/ for the tests: the repo's real Showdown items, and a small
+    machines.json (tests/fixtures/machines.json: tm01, tm02, hm01, and tm99,
+    which the item CSVs don't have)."""
+    root = Path(tempfile.mkdtemp(prefix="sprites-shared-"))
+    (root / "ps_data").mkdir()
+    shutil.copy(REPO_SHARED / "ps_data" / "items.json", root / "ps_data" / "items.json")
+    shutil.copy(MACHINES_FIXTURE, root / "machines.json")
+    return root
+
+
+SHARED = _shared_fixture()
 
 # Real data/item-map.json entries: PokeSprite file → Gen 8 game index. 894
 # and 895 are swapped against PokéAPI upstream (the Eevee file is 894, which
@@ -111,7 +128,44 @@ def test_item_keys_are_the_backend_catalogs_names(items):
     assert "normalium-z--held" not in items.items and "bike--green" not in items.items
     assert items.items["leftovers"].item_id == 211
     assert items.items["leftovers"].category == "held-items"
-    assert items.machines("tm") == ("tm01", "tm02") and items.machines("hm") == ("hm01",)
+    assert items.machines("tm") == (
+        "tm01", "tm01@red-blue", "tm01@scarlet-violet",
+        "tm02", "tm02@gold-silver", "tm02@legends-za", "tm02@scarlet-violet")
+    assert items.machines("hm") == ("hm01", "hm01@red-blue")
+
+
+def test_each_games_machine_is_a_key_like_its_item(items):
+    # tm02 teaches Charm (Fairy) in Scarlet/Violet, Dragon Claw (Dragon) in Legends Z-A (#523).
+    sv = items.items["tm02@scarlet-violet"]
+    assert (sv.item_id, sv.category, sv.alias_of) == (306, "all-machines", None)
+    # tm99 isn't in the item CSVs: no keys for it.
+    assert not any(k.startswith("tm99") for k in items.items)
+
+
+def test_disc_keys_by_kind_and_type(items):
+    # A disc stands for each game's machine of its kind and type, and for the
+    # item whose newest game's machine it matches (tm02: Legends Z-A, Dragon).
+    assert items.disc_keys("tm", "fairy") == ("tm02@scarlet-violet",)
+    assert items.disc_keys("tm", "dragon") == ("tm02", "tm02@legends-za")
+    assert items.disc_keys("tm", "normal") == ("tm01", "tm01@red-blue", "tm01@scarlet-violet")
+    assert items.disc_keys("hm", "normal") == ("hm01", "hm01@red-blue")
+    assert items.disc_keys("tm", "unknown") == ("tm02@gold-silver",)  # Curse, ???: no disc has it
+    assert items.disc_keys("tr", "fire") == ()
+
+
+def test_machine_key_helpers():
+    from app.index.items import machine_key, split_machine_key
+    assert machine_key("tm02", "scarlet-violet") == "tm02@scarlet-violet"
+    assert split_machine_key("tm02@scarlet-violet") == ("tm02", "scarlet-violet")
+    assert split_machine_key("tm02") is None and split_machine_key("@x") is None
+
+
+def test_no_machines_file_means_no_machine_keys(tmp_path):
+    shared = tmp_path / "shared"
+    (shared / "ps_data").mkdir(parents=True)
+    (shared / "ps_data" / "items.json").write_text("{}", encoding="utf-8")
+    items = load_items(FIXTURE_CSV, shared)
+    assert items.machines("tm") == ("tm01", "tm02") and items.discs == {}
 
 
 def test_showdown_only_items_are_keys_and_old_names_alias_their_item(items):
@@ -192,16 +246,26 @@ def test_pokeapi_item_files(pa_items, path, keys, style, gen):
 
 
 def test_pokeapi_machine_discs(pa_items):
-    # PokéAPI's API shows the generic disc for every TM and HM.
+    # PokéAPI's API shows the generic disc for every TM and HM, and each game's.
     tm = _pa(pa_items, "tm-normal")
-    assert tm.keys == ("tm01", "tm02") and tm.style == "generic"
-    assert _pa(pa_items, "hm-normal").keys == ("hm01",)
-    for extra in ("tm-fire", "gen5/tm-normal", "unknown", "data-card", "underground/claw-fossil-90",
+    assert tm.keys == (
+        "tm01", "tm01@red-blue", "tm01@scarlet-violet",
+        "tm02", "tm02@gold-silver", "tm02@legends-za", "tm02@scarlet-violet") and tm.style == "generic"
+    assert _pa(pa_items, "hm-normal").keys == ("hm01", "hm01@red-blue")
+    # Its type discs are style disc (disc/gen5 in gen5/), for the keys of that type (#523).
+    fairy = _pa(pa_items, "tm-fairy")
+    assert (fairy.keys, fairy.style) == (("tm02@scarlet-violet",), "disc")
+    gen5 = _pa(pa_items, "gen5/tm-normal")
+    assert (gen5.keys, gen5.style, gen5.gen) == (("tm01", "tm01@red-blue", "tm01@scarlet-violet"), "disc/gen5", 5)
+    # A type no TM of these has, and the TM Case key item (not a disc).
+    for extra in ("tm-fire", "hm-water", "unknown", "data-card", "underground/claw-fossil-90",
                   "underground/blue-sphere-big"):
         m = _pa(pa_items, extra)
         assert not m.keys and m.known, extra
     m = _pa(pa_items, "not-an-item")
     assert not m.keys and not m.known and "no item named" in m.reason
+    m = _pa(pa_items, "tm-case")
+    assert not m.known and "tm-case" in m.reason  # an item, not a disc: no longer an expected extra
 
 
 @pytest.mark.parametrize("path, keys, style, gen", [
@@ -229,8 +293,14 @@ def test_pokesprite_item_files(ps_items, path, keys, style, gen):
     assert (set(m.keys), m.style, m.gen, m.domain) == (set(keys), style, gen, "item")
 
 
-def test_pokesprite_machine_discs_are_known_extras(ps_items):
-    for path in ("items/tm/normal", "items/tr/fire", "items/hm/water", "items/etc/unknown-item"):
+def test_pokesprite_machine_discs(ps_items):
+    # The plain icon of every key of its kind and type (#523).
+    assert _ps(ps_items, "items/tm/normal").keys == ("tm01", "tm01@red-blue", "tm01@scarlet-violet")
+    dragon = _ps(ps_items, "items-outline/tm/dragon")
+    assert (dragon.keys, dragon.style) == (("tm02", "tm02@legends-za"), "outline")
+    assert _ps(ps_items, "items/hm/normal").keys == ("hm01", "hm01@red-blue")
+    # A type none of them has, and a placeholder.
+    for path in ("items/tr/fire", "items/hm/water", "items/etc/unknown-item"):
         m = _ps(ps_items, path)
         assert not m.keys and m.known, path
     m = _ps(ps_items, "items/hold-item/nothing-like-it")
@@ -281,6 +351,7 @@ def data(tmp_path) -> Settings:
         "sprites/items/leftovers.png": png(30, 30, b"i1"),
         "sprites/items/normalium-z--held.png": png(30, 30, b"i2"),
         "sprites/items/tm-normal.png": png(30, 30, b"i3"),
+        "sprites/items/tm-fairy.png": png(30, 30, b"i8"),
         "sprites/items/xyz-thing.png": png(30, 30, b"i4"),
         "sprites/items/stick.png": png(30, 30, b"i5"),
         "sprites/items/bike--green.png": png(30, 30, b"i6"),
@@ -318,18 +389,24 @@ def test_build_indexes_item_and_misc_files(data):
     machines = {r[0] for r in conn.execute(
         "SELECT ak.pokemon_key FROM asset_key ak JOIN asset a ON a.id = ak.asset_id"
         " WHERE a.path = 'sprites/items/tm-normal.png'")}
-    assert machines == {"tm01", "tm02"}
+    assert machines == {"tm01", "tm01@red-blue", "tm01@scarlet-violet",
+                        "tm02", "tm02@gold-silver", "tm02@legends-za", "tm02@scarlet-violet"}
+    disc = {r[0] for r in conn.execute(
+        "SELECT ak.pokemon_key FROM asset_key ak JOIN asset a ON a.id = ak.asset_id"
+        " WHERE a.path = 'items/tm/normal.png'")}
+    assert disc == {"tm01", "tm01@red-blue", "tm01@scarlet-violet"}
+    assert conn.execute("SELECT item_id FROM item_key WHERE key = 'tm02@legends-za'").fetchone()[0] == 306
 
     assert conn.execute("SELECT alias_of FROM item_key WHERE key = 'leek'").fetchone()[0] == "stick"
     assert tuple(conn.execute("SELECT item_id, category FROM item_key WHERE key = 'leftovers'").fetchone()) == (211, "held-items")
     misc_row = conn.execute("SELECT category, name, data FROM misc_key WHERE key = 'ribbon/champion-ribbon'").fetchone()
     assert misc_row[:2] == ("ribbon", "Champion Ribbon") and json.loads(misc_row[2])["origin_gen"] == 3
 
-    # The queue says what each file is; the TM disc is a known extra.
+    # The queue says what each file is; the TM disc is matched now (#523).
     todo = {r["path"]: r["domain"] for r in queue_rows(conn, "todo")}
     assert todo == {"sprites/items/xyz-thing.png": "item"}
     assert queue_rows(conn, "todo", domain="pokemon") == []
-    assert [r["path"] for r in queue_rows(conn, "expected", domain="item")] == ["items/tm/normal.png"]
+    assert queue_rows(conn, "expected", domain="item") == []
 
     assert "pink-bow" in other_coverage(conn, "item") and "leftovers" not in other_coverage(conn, "item")
     assert "leek" not in other_coverage(conn, "item")  # an alias has no files of its own

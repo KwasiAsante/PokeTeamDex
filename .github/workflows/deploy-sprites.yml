@@ -6,8 +6,9 @@ name: Deploy Sprite Service
 
 on:
   push:
-    # shared/pokemon_registry.json (#390) and shared/ps_data/items.json (#416) are copied into the image.
-    paths: ['sprites/**', 'shared/pokemon_registry.json', 'shared/ps_data/items.json',
+    # shared/pokemon_registry.json (#390), shared/ps_data/items.json (#416) and shared/machines.json (#523)
+    # are copied into the image.
+    paths: ['sprites/**', 'shared/pokemon_registry.json', 'shared/ps_data/items.json', 'shared/machines.json',
             '.github/workflows/deploy-sprites.yml']
   workflow_dispatch:
 
