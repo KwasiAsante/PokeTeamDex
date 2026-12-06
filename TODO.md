@@ -404,7 +404,7 @@
   - [ ] Profile the team screens on Windows vs Linux; decides Task 6 *(#495)*
   - [x] Stale-while-revalidate in `withBackendFallback` for the resolved, varieties and forms providers *(#496)*
   - [ ] Build folder teams lazily on the team list (slivers instead of `shrinkWrap`/`Column`) *(#497)*
-  - [ ] API client: base URL in memory and a `/pokemon/*` request limit *(#498)*
+  - [x] API client: base URL in memory and a `/pokemon/*` request limit *(#498)*
   - [ ] Team detail: fetch forms/varieties only for slots with an active form *(#499)*
   - [x] *(Conditional)* Move Hive cache encode/decode off the UI isolate — not needed, profiling showed Hive at ~0.1% CPU *(#500)*
   - [ ] *(Conditional follow-up)* Batch `/pokemon/resolved` prefetch for team screens *(#501)*
