@@ -289,6 +289,19 @@ class _RefreshableScrollView extends ConsumerWidget {
 
 // ── Default view (folder list is reorderable) ────────────────────────────────
 
+/// The tile being dragged in a team [SliverReorderableList], lifted onto its
+/// own [Material] (the drag overlay has none, and [ListTile] needs one). The
+/// same lift [ReorderableListView] gives by default.
+Widget _teamDragProxy(Widget child, int index, Animation<double> animation) =>
+    AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Material(
+        elevation: Curves.easeInOut.transform(animation.value) * 6,
+        child: child,
+      ),
+      child: child,
+    );
+
 class _DefaultTeamsList extends ConsumerWidget {
   final List<TeamFolder> folders;
   final List<Team> allTeams;
@@ -303,10 +316,6 @@ class _DefaultTeamsList extends ConsumerWidget {
         await updateFolderSortOrder(ref, reordered[i].id, i);
       }
     }
-  }
-
-  Future<void> _onReorderFolders(WidgetRef ref, List<TeamFolder> folders, int oldIndex, int newIndex) async {
-    await _moveFolderTo(ref, folders, oldIndex, newIndex);
   }
 
   Future<void> _moveUngroupedTeamTo(WidgetRef ref, List<Team> teams, int from, int to) async {
@@ -326,18 +335,16 @@ class _DefaultTeamsList extends ConsumerWidget {
 
     return _RefreshableScrollView(
       slivers: [
-        // Reorderable folder list
-        if (folders.isNotEmpty)
-          SliverReorderableList(
-            itemCount: folders.length,
-            onReorderItem: (o, n) => _onReorderFolders(ref, folders, o, n),
-            itemBuilder: (_, i) => _FolderSection(
-              key: ValueKey(folders[i].id),
-              folder: folders[i],
-              index: i,
-              folderCount: folders.length,
-              onMove: (f, t) => _moveFolderTo(ref, folders, f, t),
-            ),
+        // One sliver group per folder, so its teams build lazily (#497).
+        // Folders are reordered by dropping one on another's header.
+        for (var i = 0; i < folders.length; i++)
+          _FolderSection(
+            key: ValueKey(folders[i].id),
+            folder: folders[i],
+            index: i,
+            folderCount: folders.length,
+            onMove: (f, t) => _moveFolderTo(ref, folders, f, t),
+            indexOf: (f) => folders.indexWhere((x) => x.id == f.id),
           ),
         // Ungrouped teams
         if (ungrouped.isNotEmpty || folders.isNotEmpty) ...[
@@ -387,6 +394,7 @@ class _DefaultTeamsList extends ConsumerWidget {
           ),
           if (ungrouped.isNotEmpty)
             SliverReorderableList(
+              proxyDecorator: _teamDragProxy,
               itemCount: ungrouped.length,
               onReorderItem: (o, n) => _moveUngroupedTeamTo(ref, ungrouped, o, n),
               itemBuilder: (_, i) => _TeamTile(
@@ -446,12 +454,10 @@ class _FilteredTeamsList extends ConsumerWidget {
           slivers: [
             for (final section in sections)
               if (section.folder != null)
-                SliverToBoxAdapter(
-                  child: _FolderSection.filtered(
-                    key: ValueKey(section.folder!.id),
-                    folder: section.folder!,
-                    teams: section.teams,
-                  ),
+                _FolderSection.filtered(
+                  key: ValueKey(section.folder!.id),
+                  folder: section.folder!,
+                  teams: section.teams,
                 )
               else ...[
                 if (section.title != null ||
@@ -990,6 +996,9 @@ class _FolderSection extends ConsumerStatefulWidget {
   final int folderCount;
   final Future<void> Function(int from, int to)? onMove;
 
+  /// Current position of a folder dropped on this header, to reorder it.
+  final int Function(TeamFolder folder)? indexOf;
+
   /// Pre-filtered teams for a non-default view. When set, the section isn't
   /// reorderable: no drag handles, move buttons or drop target (#460).
   final List<Team>? teams;
@@ -1000,6 +1009,7 @@ class _FolderSection extends ConsumerStatefulWidget {
     required this.index,
     required this.folderCount,
     required Future<void> Function(int from, int to) this.onMove,
+    required int Function(TeamFolder folder) this.indexOf,
   }) : teams = null;
 
   const _FolderSection.filtered({
@@ -1008,7 +1018,8 @@ class _FolderSection extends ConsumerStatefulWidget {
     required List<Team> this.teams,
   })  : index = 0,
         folderCount = 0,
-        onMove = null;
+        onMove = null,
+        indexOf = null;
 
   bool get reorderable => teams == null;
 
@@ -1053,156 +1064,206 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
       color: colorScheme.primary,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DragTarget<Team>(
-          onWillAcceptWithDetails: (d) =>
-              reorderable && d.data.folderId != widget.folder.id,
-          onAcceptWithDetails: (d) =>
-              moveTeamToFolder(ref, d.data.id, widget.folder.id),
-          builder: (context, candidates, _) {
-            final highlight = candidates.isNotEmpty;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              color: highlight
-                  ? colorScheme.primaryContainer.withValues(alpha: 0.4)
-                  : null,
-              child: ListTile(
-                leading: reorderable
-                    ? ReorderableDragStartListener(
-                        index: widget.index,
-                        child: folderIcon,
-                      )
-                    : folderIcon,
-                title: Text(
-                  widget.folder.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
+    final header = DragTarget<Object>(
+      onWillAcceptWithDetails: (d) =>
+          reorderable &&
+          switch (d.data) {
+            Team t => t.folderId != widget.folder.id,
+            TeamFolder f => f.id != widget.folder.id,
+            _ => false,
+          },
+      onAcceptWithDetails: (d) {
+        switch (d.data) {
+          case Team t:
+            moveTeamToFolder(ref, t.id, widget.folder.id);
+          case TeamFolder f:
+            final from = widget.indexOf!(f);
+            if (from >= 0) widget.onMove!(from, widget.index);
+        }
+      },
+      builder: (context, candidates, _) {
+        final highlight = candidates.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          color: highlight
+              ? colorScheme.primaryContainer.withValues(alpha: 0.4)
+              : null,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+            // A folder spans several slivers, so it can't be an item of a
+            // reorderable list: it is dragged onto another folder's header
+            // instead, and takes that folder's place (#497).
+            leading: reorderable
+                ? Draggable<TeamFolder>(
+                    data: widget.folder,
+                    feedback: Material(
+                      elevation: 4,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.folder, color: colorScheme.primary),
+                            const SizedBox(width: 6),
+                            Text(widget.folder.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    childWhenDragging:
+                        Opacity(opacity: 0.3, child: folderIcon),
+                    child: Tooltip(
+                      message: 'Drag onto another folder to reorder',
+                      child: folderIcon,
+                    ),
+                  )
+                : folderIcon,
+            title: Text(
+              widget.folder.name,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            subtitle: widget.folder.tagIds.isEmpty
+                ? null
+                : TagChipRow(tagIds: widget.folder.tagIds),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isWide && reorderable) ...[
+            IconButton(
+              icon: const Icon(Icons.vertical_align_top),
+              iconSize: 16,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'Move to top',
+              onPressed: widget.index > 0 ? () => widget.onMove!(widget.index, 0) : null,
+            ),
+            IconButton(
+              icon: const Icon(Icons.arrow_upward),
+              iconSize: 16,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'Move up',
+              onPressed: widget.index > 0 ? () => widget.onMove!(widget.index, widget.index - 1) : null,
+            ),
+            IconButton(
+              icon: const Icon(Icons.arrow_downward),
+              iconSize: 16,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'Move down',
+              onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove!(widget.index, widget.index + 1) : null,
+            ),
+            IconButton(
+              icon: const Icon(Icons.vertical_align_bottom),
+              iconSize: 16,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'Move to bottom',
+              onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove!(widget.index, widget.folderCount - 1) : null,
+            ),
+          ],
+          IconButton(
+            icon: const Icon(Icons.add, size: 20),
+            tooltip: 'Add team to folder',
+            onPressed: () => _addTeamToFolder(context),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (v) {
+              final onMove = widget.onMove;
+              if (onMove != null && v == 'move_top') {
+                onMove(widget.index, 0);
+              } else if (onMove != null && v == 'move_up') {
+                onMove(widget.index, widget.index - 1);
+              } else if (onMove != null && v == 'move_down') {
+                onMove(widget.index, widget.index + 1);
+              } else if (onMove != null && v == 'move_bottom') {
+                onMove(widget.index, widget.folderCount - 1);
+              } else {
+                _onFolderAction(context, v);
+              }
+            },
+            itemBuilder: (_) => [
+              if (!isWide && reorderable) ...[
+                PopupMenuItem(
+                  value: 'move_top',
+                  enabled: widget.index > 0,
+                  child: const Text('Move to top'),
                 ),
-                subtitle: widget.folder.tagIds.isEmpty
-                    ? null
-                    : TagChipRow(tagIds: widget.folder.tagIds),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isWide && reorderable) ...[
-                IconButton(
-                  icon: const Icon(Icons.vertical_align_top),
-                  iconSize: 16,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  tooltip: 'Move to top',
-                  onPressed: widget.index > 0 ? () => widget.onMove!(widget.index, 0) : null,
+                PopupMenuItem(
+                  value: 'move_up',
+                  enabled: widget.index > 0,
+                  child: const Text('Move up'),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_upward),
-                  iconSize: 16,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  tooltip: 'Move up',
-                  onPressed: widget.index > 0 ? () => widget.onMove!(widget.index, widget.index - 1) : null,
+                PopupMenuItem(
+                  value: 'move_down',
+                  enabled: widget.index < widget.folderCount - 1,
+                  child: const Text('Move down'),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_downward),
-                  iconSize: 16,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  tooltip: 'Move down',
-                  onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove!(widget.index, widget.index + 1) : null,
+                PopupMenuItem(
+                  value: 'move_bottom',
+                  enabled: widget.index < widget.folderCount - 1,
+                  child: const Text('Move to bottom'),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.vertical_align_bottom),
-                  iconSize: 16,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  tooltip: 'Move to bottom',
-                  onPressed: widget.index < widget.folderCount - 1 ? () => widget.onMove!(widget.index, widget.folderCount - 1) : null,
-                ),
+                const PopupMenuDivider(),
               ],
-              IconButton(
-                icon: const Icon(Icons.add, size: 20),
-                tooltip: 'Add team to folder',
-                onPressed: () => _addTeamToFolder(context),
+              const PopupMenuItem(
+                value: 'import',
+                child: Text('Import from Showdown'),
               ),
-              PopupMenuButton<String>(
-                onSelected: (v) {
-                  final onMove = widget.onMove;
-                  if (onMove != null && v == 'move_top') {
-                    onMove(widget.index, 0);
-                  } else if (onMove != null && v == 'move_up') {
-                    onMove(widget.index, widget.index - 1);
-                  } else if (onMove != null && v == 'move_down') {
-                    onMove(widget.index, widget.index + 1);
-                  } else if (onMove != null && v == 'move_bottom') {
-                    onMove(widget.index, widget.folderCount - 1);
-                  } else {
-                    _onFolderAction(context, v);
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (!isWide && reorderable) ...[
-                    PopupMenuItem(
-                      value: 'move_top',
-                      enabled: widget.index > 0,
-                      child: const Text('Move to top'),
-                    ),
-                    PopupMenuItem(
-                      value: 'move_up',
-                      enabled: widget.index > 0,
-                      child: const Text('Move up'),
-                    ),
-                    PopupMenuItem(
-                      value: 'move_down',
-                      enabled: widget.index < widget.folderCount - 1,
-                      child: const Text('Move down'),
-                    ),
-                    PopupMenuItem(
-                      value: 'move_bottom',
-                      enabled: widget.index < widget.folderCount - 1,
-                      child: const Text('Move to bottom'),
-                    ),
-                    const PopupMenuDivider(),
-                  ],
-                  const PopupMenuItem(
-                    value: 'import',
-                    child: Text('Import from Showdown'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'save_all',
-                    child: Text('Save All Teams'),
-                  ),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  const PopupMenuItem(value: 'tags', child: Text('Tags…')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
+              const PopupMenuItem(
+                value: 'save_all',
+                child: Text('Save All Teams'),
               ),
-              IconButton(
-                icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-                onPressed: () => setState(() => _expanded = !_expanded),
-              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'rename', child: Text('Rename')),
+              const PopupMenuItem(value: 'tags', child: Text('Tags…')),
+              const PopupMenuItem(value: 'delete', child: Text('Delete')),
             ],
           ),
-                onTap: () => setState(() => _expanded = !_expanded),
-              ),
-            );
-          },
-        ),
-        if (_reordering)
-          const LinearProgressIndicator(minHeight: 2),
-        if (_expanded)
-          teamsAsync.when(
-            loading: () => const SizedBox(
-              height: 48,
-              child: Center(child: CircularProgressIndicator()),
+          IconButton(
+            icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+        ],
+      ),
+            onTap: () => setState(() => _expanded = !_expanded),
             ),
-            error: (e, _) => Text('Error: $e'),
-            data: (teams) => teams.isEmpty
-                ? Padding(
+          ),
+        );
+      },
+    );
+
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(child: header),
+        if (_reordering)
+          const SliverToBoxAdapter(
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        if (_expanded)
+          ...teamsAsync.when(
+            loading: () => const [
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 48,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+            ],
+            error: (e, _) => [SliverToBoxAdapter(child: Text('Error: $e'))],
+            data: (teams) => [
+              if (teams.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 0, 16, 8),
                     child: Text(
                       'No teams — tap + to add one.',
@@ -1210,34 +1271,35 @@ class _FolderSectionState extends ConsumerState<_FolderSection> {
                             color: colorScheme.onSurfaceVariant,
                           ),
                     ),
-                  )
-                : !reorderable
-                ? Column(
-                    children: [
-                      for (final t in teams)
-                        _TeamTile(
-                          key: ValueKey(t.id),
-                          team: t,
-                          allowDrag: false,
-                        ),
-                    ],
-                  )
-                : ReorderableListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    buildDefaultDragHandles: false,
-                    onReorderItem: (o, n) => _onReorderTeams(teams, o, n),
-                    itemCount: teams.length,
-                    itemBuilder: (_, i) => _TeamTile(
-                      key: ValueKey(teams[i].id),
-                      team: teams[i],
-                      dragIndex: i,
-                      teamCount: teams.length,
-                      onMove: (from, to) => _moveTeamTo(teams, from, to),
-                    ),
                   ),
+                )
+              else if (!reorderable)
+                SliverList.builder(
+                  itemCount: teams.length,
+                  itemBuilder: (_, i) => _TeamTile(
+                    key: ValueKey(teams[i].id),
+                    team: teams[i],
+                    allowDrag: false,
+                  ),
+                )
+              else
+                // Lazy, unlike the shrink-wrapped list it replaces: only the
+                // tiles on screen build and fetch their sprites (#497).
+                SliverReorderableList(
+                  proxyDecorator: _teamDragProxy,
+                  onReorderItem: (o, n) => _onReorderTeams(teams, o, n),
+                  itemCount: teams.length,
+                  itemBuilder: (_, i) => _TeamTile(
+                    key: ValueKey(teams[i].id),
+                    team: teams[i],
+                    dragIndex: i,
+                    teamCount: teams.length,
+                    onMove: (from, to) => _moveTeamTo(teams, from, to),
+                  ),
+                ),
+            ],
           ),
-        const Divider(height: 1),
+        const SliverToBoxAdapter(child: Divider(height: 1)),
       ],
     );
   }
