@@ -133,6 +133,11 @@ def _pokeapi_gen(pokeapi_data: dict) -> int | None:
     return _ROMAN_TO_GEN.get(gen_name.split("-")[-1])
 
 
+def _machine_key(item: str, version_group: str) -> str:
+    """The sprite service's key for one game's machine: ``tm02@scarlet-violet`` (#523)."""
+    return f"{item}@{version_group}"
+
+
 def _game_indices_gen(pokeapi_data: dict) -> int | None:
     """The lowest generation in a PokéAPI item's ``game_indices``: the
     generation it was introduced in. PokéAPI items have no ``generation``
@@ -232,6 +237,7 @@ class CatalogService:
         # TMs/HMs/TRs from shared/machines.json (#522), loaded at startup.
         self._machines: MachineData = machine_data
         self._unknown_item_keys: set[str] = set()  # logged once each
+        self._unknown_machine_items: set[str] = set()  # logged once each
 
         self._moves: dict[str, MoveEntry] = {}
         self._items: dict[str, ItemEntry] = {}
@@ -679,17 +685,42 @@ class CatalogService:
         choice (#420), as copies: the catalog (and ``catalog_cache``) keep
         PokéAPI's URL as the fallback. An item the service has no file for
         (null), or every item while the service is off or down, keeps it.
-        Names the service doesn't know are logged once each."""
+        Names the service doesn't know are logged once each.
+
+        A TM/HM/TR's ``machines[].sprite`` is the service's disc for that
+        game's key, ``<item>@<version_group>`` (#523, #524), asked for in the
+        same call; None when the service is down or has no file for it. The
+        item's own ``sprite`` is already its default (newest) game's disc."""
         if not entries:
             return entries
-        chosen = await self._sprites.resolve_items([e.name for e in entries])
+        game_keys = [_machine_key(e.name, m.version_group) for e in entries for m in e.machines]
+        chosen = await self._sprites.resolve_items([e.name for e in entries] + game_keys)
         if chosen is None:
             return entries
         unknown = sorted({e.name for e in entries if e.name not in chosen} - self._unknown_item_keys)
         if unknown:
             self._unknown_item_keys.update(unknown)
             logger.warning("sprite service doesn't know %d item name(s): %s", len(unknown), ", ".join(unknown))
-        return [e.model_copy(update={"sprite": chosen[e.name]}) if chosen.get(e.name) else e for e in entries]
+        no_games = sorted({e.name for e in entries if e.machines
+                           and not any(_machine_key(e.name, m.version_group) in chosen for m in e.machines)}
+                          - self._unknown_machine_items)
+        if no_games:
+            # An index built before #523 (or without shared/machines.json): one line per item, once.
+            self._unknown_machine_items.update(no_games)
+            logger.warning("sprite service has no per-game keys for %d machine item(s): %s",
+                           len(no_games), ", ".join(no_games))
+        return [self._with_sprites(e, chosen) for e in entries]
+
+    @staticmethod
+    def _with_sprites(entry: ItemEntry, chosen: dict[str, str | None]) -> ItemEntry:
+        update: dict = {}
+        if chosen.get(entry.name):
+            update["sprite"] = chosen[entry.name]
+        if entry.machines:
+            update["machines"] = [
+                m.model_copy(update={"sprite": chosen.get(_machine_key(entry.name, m.version_group))})
+                for m in entry.machines]
+        return entry.model_copy(update=update) if update else entry
 
     async def get_ability(self, id_or_name: str) -> AbilityEntry:
         return await self._get_entry("ability", id_or_name, self._abilities, self._abilities_by_id, self._abilities_ps, self._merge_ability)
