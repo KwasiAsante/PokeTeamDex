@@ -32,7 +32,9 @@ The links are built in `backend/app/services/pokemon_resolver.py:1472-1490`. The
 | `forms_url` | `/pokemon/{id}/forms` | `/pokemon/forms/{name_or_id}` (:71) | built 404, real 200 |
 | `flavor_text_url` | `/pokemon/{id}/flavor-text` | `/pokemon/flavor-text/{name_or_id}` (:142) | built 404, real 200 |
 
-The one other navigation link, `VarietyData.resolved_url` (`pokemon_resolver.py:940`, `:982`), is built as `/pokemon/{variety_id}/resolved`. It is **correct**: it matches the route at `pokemon.py:162`, and prod returns e.g. `https://poketeamdex.duckdns.org/pokemon/10034/resolved`.
+The local Docker Compose stack (`http://localhost:8009`) gives the same result: each built link returns 404, each real route 200. There the links use the request host, since `PUBLIC_BASE_URL` is unset locally.
+
+The one other navigation link, `VarietyData.resolved_url` (`pokemon_resolver.py:940`, `:982`), is built as `/pokemon/{variety_id}/resolved`. It is **correct**: it matches the route at `pokemon.py:162`, and prod returns e.g. `https://poketeamdex.duckdns.org/pokemon/10034/resolved`, which returns 200 on prod and locally.
 
 ---
 
