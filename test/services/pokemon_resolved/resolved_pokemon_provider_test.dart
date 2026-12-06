@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -31,6 +33,7 @@ void main() {
   });
 
   setUp(() {
+    resetBackendRevalidation();
     mockRepo = MockPokemonBackendRepository();
     mockPokeApi = MockPokeApiRepository();
     mockBox = MockBox();
@@ -150,6 +153,54 @@ void main() {
     expect(female.name, 'unfezant-female');
     expect(female.officialArtworkUrl, '$art/female/521.png');
     expect(female.officialArtworkShinyUrl, '$art/shiny/female/521.png');
+  });
+
+  // #496: the second app start renders from the cache, then picks up a
+  // backend change (e.g. a sprite admin pin) in the background.
+  test('cached entry renders at once and is replaced when the backend changed',
+      () async {
+    final store = <dynamic, dynamic>{};
+    when(() => mockBox.get(any()))
+        .thenAnswer((i) => store[i.positionalArguments[0]]);
+    when(() => mockBox.put(any(), any())).thenAnswer((i) async {
+      store[i.positionalArguments[0]] = i.positionalArguments[1];
+    });
+    const newArt = 'https://example.com/art/6-pinned.png';
+
+    // First start: nothing cached, so the backend answer is cached.
+    when(() => mockRepo.fetchResolved(6, gen: any(named: 'gen')))
+        .thenAnswer((_) async => _makeBackendResponse());
+    final first = makeContainer();
+    await first.read(resolvedPokemonProvider((id: 6, gen: null)).future);
+    first.dispose();
+    clearInteractions(mockRepo);
+
+    // Second start (new session): the backend now has a different sprite.
+    resetBackendRevalidation();
+    // Held until the cached value has been read.
+    final release = Completer<void>();
+    when(() => mockRepo.fetchResolved(6, gen: any(named: 'gen')))
+        .thenAnswer((_) async {
+      await release.future;
+      return _makeBackendResponse({
+        'sprite_urls': {'official_artwork': newArt},
+      });
+    });
+    final second = makeContainer();
+    addTearDown(second.dispose);
+    final provider = resolvedPokemonProvider((id: 6, gen: null));
+    final sub = second.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+
+    final cached = await second.read(provider.future);
+    expect(cached.spriteUrls.officialArtwork, 'https://example.com/art/6.png');
+
+    release.complete();
+    await Future<void>.delayed(Duration.zero);
+    final refreshed = await second.read(provider.future);
+    expect(refreshed.spriteUrls.officialArtwork, newArt);
+    // One background call; the rebuild after it is served from the cache.
+    verify(() => mockRepo.fetchResolved(6, gen: any(named: 'gen'))).called(1);
   });
 }
 

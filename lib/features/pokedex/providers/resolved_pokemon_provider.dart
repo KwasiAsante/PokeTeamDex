@@ -46,6 +46,12 @@ final resolvedPokemonProvider =
     cacheKey: cacheKey,
     box: ref.read(backendFallbackBoxProvider),
     isOnline: ref.read(backendFallbackIsOnlineProvider),
+    // Stale-while-revalidate (#496): a fresh cache entry renders at once;
+    // the backend is asked once per session in the background.
+    revalidate: true,
+    onRefreshed: () {
+      if (ref.mounted) ref.invalidateSelf();
+    },
     backendCall: () async {
       final repo = ref.read(pokemonBackendRepositoryProvider);
       final response = await repo.fetchResolved(id, gen: gen);
