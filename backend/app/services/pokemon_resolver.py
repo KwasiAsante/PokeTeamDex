@@ -1474,13 +1474,13 @@ class PokemonResolverService:
             base_experience=pokemon_data.get("base_experience"),  # new
             species_name=species_data.get("name"),            # new
             moves=moves_dict,                                 # trimmed to {} by _trim_response
-            moves_url=f"{base_url}/pokemon/{pokemon_id}/moves",
+            moves_url=f"{base_url}/pokemon/moves/{pokemon_id}",
             smogon_analyses=smogon_analyses,
-            smogon_url=f"{base_url}/pokemon/{pokemon_id}/smogon",
+            smogon_url=f"{base_url}/pokemon/smogon/{pokemon_id}",
             varieties=varieties,
-            varieties_url=f"{base_url}/pokemon/{pokemon_id}/varieties",
+            varieties_url=f"{base_url}/pokemon/varieties/{pokemon_id}",
             forms=forms,
-            forms_url=f"{base_url}/pokemon/{pokemon_id}/forms",
+            forms_url=f"{base_url}/pokemon/forms/{pokemon_id}",
             sprite_urls=sprite_urls,
             resolved_at=now,
             genus=genus,                                      # new
@@ -1492,7 +1492,7 @@ class PokemonResolverService:
             growth_rate=growth_rate,                          # new
             egg_groups=egg_groups,                            # new
             flavor_text_entries=flavor_text_entries_list,     # new (trimmed to [] by _trim_response)
-            flavor_text_url=f"{base_url}/pokemon/{pokemon_id}/flavor-text",  # new
+            flavor_text_url=f"{base_url}/pokemon/flavor-text/{pokemon_id}",  # new
             is_baby=is_baby,
             is_legendary=is_legendary,
             is_mythical=is_mythical,
