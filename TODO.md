@@ -403,7 +403,7 @@
 - [ ] **Team list and team slot fetching** — each slot calls `/pokemon/{id}/resolved` (+ `/varieties`/`/forms` for forms) on every app start, about 500 requests for 44 teams, very slow on Windows; stale-while-revalidate cache, lazy folder teams, base URL in memory + concurrency limit, gated team detail fetches, batch prefetch as a follow-up; see `docs/investigation/451-team-slot-fetching.md` *(#451)*
   - [ ] Profile the team screens on Windows vs Linux; decides Task 6 *(#495)*
   - [x] Stale-while-revalidate in `withBackendFallback` for the resolved, varieties and forms providers *(#496)*
-  - [ ] Build folder teams lazily on the team list (slivers instead of `shrinkWrap`/`Column`) *(#497)*
+  - [x] Build folder teams lazily on the team list (slivers instead of `shrinkWrap`/`Column`) *(#497)*
   - [x] API client: base URL in memory and a `/pokemon/*` request limit *(#498)*
   - [ ] Team detail: fetch forms/varieties only for slots with an active form *(#499)*
   - [x] *(Conditional)* Move Hive cache encode/decode off the UI isolate — not needed, profiling showed Hive at ~0.1% CPU *(#500)*
