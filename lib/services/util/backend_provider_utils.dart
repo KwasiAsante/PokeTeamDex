@@ -1,7 +1,9 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:poke_team_dex/utils/app_logger.dart';
@@ -71,6 +73,20 @@ class BackendUnavailableException implements Exception {
 /// [box] and [isOnline] default to the real Hive box and a live connectivity
 /// check — tests should override both to avoid touching platform channels
 /// and to control the online/offline branch deterministically.
+///
+/// **Stale-while-revalidate** ([revalidate] `true`, #496): a cache entry that
+/// hasn't expired is returned at once, without waiting for the backend. Once
+/// per [cacheKey] per app session, [backendCall] then runs in the background
+/// (at most [kMaxConcurrentRevalidations] at a time):
+/// - a payload that differs from the cached one is written to the cache
+///   (7 days) and [onRefreshed] is called — providers pass
+///   `ref.invalidateSelf`, rebuild, and read the new entry from the cache;
+/// - an unchanged payload changes nothing (no cache write);
+/// - a failure keeps the cached value.
+/// The session set is what stops the rebuild after [onRefreshed] from
+/// revalidating again. A missing or expired entry follows steps 1–4 above,
+/// so a sprite admin change or backend cache flush still reaches the device
+/// on its next screen load. Without [revalidate], [onRefreshed] is unused.
 Future<T> withBackendFallback<T>({
   required String cacheKey,
   required Future<T> Function() backendCall,
@@ -79,6 +95,8 @@ Future<T> withBackendFallback<T>({
   required Map<String, dynamic> Function(T value) toJson,
   Box? box,
   Future<bool> Function()? isOnline,
+  bool revalidate = false,
+  void Function()? onRefreshed,
 }) async {
   final resolvedBox = box ?? Hive.box(kBackendFallbackBoxName);
 
@@ -124,6 +142,30 @@ Future<T> withBackendFallback<T>({
     }
   }
 
+  if (revalidate) {
+    final fresh = _readFresh(resolvedBox, cacheKey, fromJson);
+    if (fresh != null) {
+      if (_revalidatedKeys.add(cacheKey)) {
+        unawaited(_revalidationQueue.run(() async {
+          try {
+            final result = await backendCall();
+            final newPayload = jsonEncode(toJson(result));
+            if (newPayload == fresh.encodedPayload) return;
+            writeCache(result, _kFreshTTL);
+            AppLogger().d('[withBackendFallback] refreshed "$cacheKey"');
+            onRefreshed?.call();
+          } catch (e) {
+            // Debug level: at startup every cached key revalidates, and an
+            // offline device would log one warning per key.
+            AppLogger().d(
+                '[withBackendFallback] background refresh failed for "$cacheKey" (keeping cached data): $e');
+          }
+        }));
+      }
+      return fresh.value;
+    }
+  }
+
   try {
     final result = await backendCall();
     writeCache(result, _kFreshTTL);
@@ -158,6 +200,74 @@ Future<T> withBackendFallback<T>({
   throw BackendUnavailableException(
     'Unable to load data — no internet connection and no cached data available.',
   );
+}
+
+/// How many background refreshes ([withBackendFallback] `revalidate`) run at
+/// once. Low on purpose: they never block the UI, and a team list starts
+/// hundreds of them at once.
+const kMaxConcurrentRevalidations = 4;
+
+/// Cache keys already refreshed in the background this app session.
+final Set<String> _revalidatedKeys = <String>{};
+
+final _revalidationQueue = _TaskQueue(kMaxConcurrentRevalidations);
+
+/// Forgets which keys were refreshed this session. Tests only: in the app the
+/// set lives for the whole session.
+@visibleForTesting
+void resetBackendRevalidation() => _revalidatedKeys.clear();
+
+/// A cache entry that hasn't expired yet, with its payload as stored (JSON
+/// text) for comparing against a refreshed result. Null for a missing,
+/// expired or unreadable entry.
+({T value, String encodedPayload})? _readFresh<T>(
+  Box box,
+  String cacheKey,
+  T Function(Map<String, dynamic> json) fromJson,
+) {
+  try {
+    final data = box.get(cacheKey);
+    if (data is! Map) return null;
+    final payload = data['payload'];
+    final expiresAt = data['expiresAt'] as int?;
+    if (payload is! Map || expiresAt == null) return null;
+    if (DateTime.now().millisecondsSinceEpoch > expiresAt) return null;
+    final encoded = jsonEncode(payload);
+    // Decoding the encoded text gives Map<String, dynamic> all the way down
+    // (Hive on web hands back Map<dynamic, dynamic>).
+    return (
+      value: fromJson(jsonDecode(encoded) as Map<String, dynamic>),
+      encodedPayload: encoded,
+    );
+  } catch (e, st) {
+    AppLogger().w(
+        '[withBackendFallback] cache read failed for "$cacheKey" (treating as miss)',
+        error: e, stackTrace: st);
+    return null;
+  }
+}
+
+/// Runs at most [maxConcurrent] tasks at once, the rest in arrival order.
+class _TaskQueue {
+  _TaskQueue(this.maxConcurrent);
+  final int maxConcurrent;
+  int _running = 0;
+  final Queue<Completer<void>> _waiting = Queue();
+
+  Future<void> run(Future<void> Function() task) async {
+    if (_running >= maxConcurrent) {
+      final slot = Completer<void>();
+      _waiting.add(slot);
+      await slot.future;
+    }
+    _running++;
+    try {
+      await task();
+    } finally {
+      _running--;
+      if (_waiting.isNotEmpty) _waiting.removeFirst().complete();
+    }
+  }
 }
 
 Future<bool> _defaultIsOnline() async {

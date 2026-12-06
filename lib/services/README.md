@@ -93,6 +93,9 @@ The provider most screens actually consume, `resolvedPokemonProvider` (`FuturePr
 - `lib/features/pokedex/providers/resolved_pokemon_provider.dart` — builds a `ResolvedPokemon` via [`withBackendFallback`](#util):
   ```text
   resolvedPokemonProvider(id, gen)
+  ├── Fresh cache entry (not expired) → return it now; once per session,
+  │   GET /pokemon/{id}/resolved in the background → if changed: cache 7d
+  │   + ref.invalidateSelf() → rebuild from the cache (#496)
   ├── Backend reachable → GET /pokemon/{id}/resolved → cache 7d → return
   ├── Cache hit (fresh, or ≤24h past expiry) → return
   ├── Backend unreachable but online → assemble from PokeApiRepository
@@ -145,7 +148,7 @@ unrelated to it.
 
 | File | Purpose |
 | ---- | ------- |
-| `backend_provider_utils.dart` | `withBackendFallback<T>()` — the single fallback contract every backend-catalog/resolver provider uses |
+| `backend_provider_utils.dart` | `withBackendFallback<T>()` — the single fallback contract every backend-catalog/resolver provider uses; optional stale-while-revalidate (`revalidate:`, #496) |
 
 `withBackendFallback` replaces the inline try/catch each provider used to
 write for itself:
@@ -158,6 +161,29 @@ withBackendFallback(cacheKey, backendCall, offlineFallback, fromJson, toJson)
 3. No usable cache + device online → offlineFallback() → cache 24h → return
 4. No usable cache + device offline → throw BackendUnavailableException
 ```
+
+**Stale-while-revalidate** (`revalidate: true`, `onRefreshed:`, #496), used
+by `resolvedPokemonProvider`, `pokemonVarietiesProvider` and
+`pokemonFormsProvider` (the team screens' per-slot providers):
+
+```text
+0. Fresh cache entry (not yet expired) → return it at once. Once per cacheKey
+   per app session, backendCall() runs in the background (at most
+   kMaxConcurrentRevalidations = 4 at a time):
+   - payload changed   → cache 7d → onRefreshed() (providers pass
+                         ref.invalidateSelf; the rebuild reads the cache)
+   - payload unchanged → nothing, no cache write
+   - failure           → keep the cached value (logged at debug level)
+   Missing or expired entry → steps 1–4 as above.
+```
+
+Backend-first (#297) exists so sprite admin changes and backend cache flushes
+reach devices straight away; with revalidation they still do, one screen load
+later. Without it every app start re-fetched every slot of every team: about
+370 requests for a 44-team account (#451). The session set of revalidated keys
+(`resetBackendRevalidation()` clears it, for tests) is what stops the rebuild
+after `onRefreshed` from refreshing again. The catalog providers (moves,
+items, abilities, flavor text) don't opt in.
 
 No provider returns an empty list or a degraded sentinel on error —
 `offlineFallback` is a full reconstruction from PokéAPI + bundled PS data
