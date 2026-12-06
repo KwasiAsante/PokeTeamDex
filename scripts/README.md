@@ -12,6 +12,7 @@ cd scripts && python -m pytest -q
 | File | What it covers |
 |------|----------------|
 | `tests/test_capture_item_sprite_snapshot.py` | `capture_item_sprite_snapshot.py` (no network): paging through `/items`, and refusing a capture taken with the sprite service overlay on |
+| `tests/test_sync_machines.py` | `sync_machines.py` (no network): labels from item names (HM/TR/`tm00`), release order and the default game, type at the time (Curse `???`), first gen, the move reverse index, output format |
 | `tests/test_sync_transforms.py` | `sync_ps_data.py`'s data transforms (no network): numeric key quoting, PS id normalisation, prevo chains, learnset source parsing, per-gen learnsets, pokedex/formats/moves/items/abilities transforms |
 
 ---
@@ -64,6 +65,42 @@ git commit -m "chore: update PS data"
 - After catching a learnset validation bug (stale data)
 
 After committing and deploying the backend, any app instance that fetches `GET /ps-data/version` will detect the SHA change and download the updated files automatically in the background.
+
+---
+
+## sync_machines.py
+
+Generates `shared/machines.json`: every TM, HM and TR with its move and type in each game (#521, part of #467). PokéAPI keeps one item per number (`tm02`) and one machine per version group, and its `/machine` endpoint has no machine number and no type, so the script reads PokéAPI's CSVs at a pinned commit (`SHA` in the script) instead.
+
+### What it does
+
+1. Fetches `machines`, `items`, `moves`, `types`, `version_groups` and `move_changelog` from `PokeAPI/pokeapi` at the pinned SHA
+2. Labels each item from its name (`hm01` → `HM01`). `machine_number` is internal: HMs are 101+, Sword/Shield TRs 100–199
+3. Gives each machine the move's type **in that game**: a `move_changelog` row holds the type a move had before that version group (only Curse as TM03 in Gold/Silver/Crystal differs: `unknown`, i.e. `???`)
+4. Orders machines by `version_groups.order` (release order; ids are not) and picks the newest as the item's `default`
+5. Writes one version group / item / move per line
+
+### Output format
+
+| Key | Meaning |
+|-----|---------|
+| `source` | PokéAPI repo and commit read |
+| `version_groups.<vg>` | `gen`, `order` (release order) for each version group with machines |
+| `items.<item>` | `label` (`TM02`), `kind` (`tm`/`hm`/`tr`), `first_gen`, `default` (newest version group), `machines`: `[{version_group, move, type}]` in release order |
+| `moves.<move>` | Reverse index: `[{version_group, item}]` |
+
+### Usage
+
+```bash
+pip install -r scripts/requirements.txt
+python scripts/sync_machines.py                  # regenerate shared/machines.json
+python scripts/sync_machines.py --check          # exit 1 if the committed file is stale
+python scripts/sync_machines.py --ref <sha>      # try another PokéAPI commit without bumping SHA
+```
+
+### When to run
+
+After PokéAPI adds a game or fixes machine data: bump `SHA`, rerun, review `git diff shared/machines.json`, and commit the script and the file together.
 
 ---
 

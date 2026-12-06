@@ -66,6 +66,8 @@ A full-featured Pokémon team builder and Pokédex browser built with Flutter. S
 
 PS data is downloaded and trimmed by `scripts/sync_ps_data.py` and bundled into `shared/ps_data/` at the project root — the single source both the Flutter app and the backend read from (backend directly off disk via `PS_DATA_DIR`, Flutter from the bundled asset). The app checks a SHA hash on startup and auto-downloads updates from the backend when the data changes upstream.
 
+**TMs, HMs and TRs** (each machine's move and type per game) come from PokéAPI's CSVs at a pinned commit, built into `shared/machines.json` by `scripts/sync_machines.py` (see [scripts/README.md](scripts/README.md#sync_machinespy)).
+
 ---
 
 ## Architecture Overview
