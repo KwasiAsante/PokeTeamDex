@@ -52,6 +52,7 @@ import 'package:poke_team_dex/shared/widgets/move_type_chip.dart';
 import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import 'package:poke_team_dex/shared/widgets/stat_bar.dart';
 import 'package:poke_team_dex/shared/widgets/type_badge.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 // ── Nature data ───────────────────────────────────────────────────────────────
 
@@ -3670,6 +3671,7 @@ class _ItemListTile extends ConsumerWidget {
         child: spriteUrl != null
             ? CachedNetworkImage(
                 imageUrl: spriteUrl,
+                cacheManager: SpriteCacheManager.instance,
                 fit: BoxFit.contain,
                 errorWidget: (_, _, _) => const Icon(Icons.inventory_2_outlined, size: 20),
               )

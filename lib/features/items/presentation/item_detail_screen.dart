@@ -15,6 +15,7 @@ import 'package:poke_team_dex/shared/widgets/settings_button.dart';
 import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
     show iconUrlCandidates;
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 class ItemDetailScreen extends ConsumerWidget {
   final String itemName;
@@ -157,6 +158,7 @@ class _Header extends StatelessWidget {
                     child: CachedNetworkImage(
                       key: const ValueKey('item-header-sprite'),
                       imageUrl: spriteUrl!,
+                      cacheManager: SpriteCacheManager.instance,
                       fit: BoxFit.contain,
                       errorWidget: (_, _, _) => Icon(
                         Icons.inventory_2_outlined,

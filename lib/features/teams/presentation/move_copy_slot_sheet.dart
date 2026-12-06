@@ -6,6 +6,7 @@ import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/features/teams/providers/teams_provider.dart';
 import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import 'package:poke_team_dex/shared/utils/snack_bar.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -502,6 +503,7 @@ class _SlotTile extends StatelessWidget {
         child: occupied
             ? CachedNetworkImage(
                 imageUrl: pokemonHomeUrl(existingSlot!.pokemonId),
+                cacheManager: SpriteCacheManager.instance,
                 errorWidget: (_, _, _) =>
                     Icon(Icons.catching_pokemon, color: cs.onSurfaceVariant),
               )

@@ -7,6 +7,7 @@ import 'package:poke_team_dex/services/catalog/catalog_models.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 
 class ItemsScreen extends ConsumerStatefulWidget {
@@ -249,6 +250,7 @@ class _ItemListItem extends StatelessWidget {
         child: item.sprite != null
             ? CachedNetworkImage(
                 imageUrl: item.sprite!,
+                cacheManager: SpriteCacheManager.instance,
                 fit: BoxFit.contain,
                 errorWidget: (_, _, _) => Icon(
                   Icons.inventory_2_outlined,
@@ -295,6 +297,7 @@ class _ItemGridCard extends StatelessWidget {
                 child: item.sprite != null
                     ? CachedNetworkImage(
                         imageUrl: item.sprite!,
+                        cacheManager: SpriteCacheManager.instance,
                         fit: BoxFit.contain,
                         errorWidget: (_, _, _) => Icon(
                           Icons.inventory_2_outlined,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:change_case/change_case.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +21,7 @@ import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/utils/snack_bar.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
+import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
 
 // Local providers scoped to this screen (avoid polluting the Pokédex tab).
 final _pickerSearchProvider = StateProvider.autoDispose<String>((ref) => '');
@@ -351,7 +353,10 @@ class _PickerTile extends ConsumerWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: CircleAvatar(
         backgroundColor: colorScheme.primaryContainer,
-        backgroundImage: NetworkImage(entry.imageUrl),
+        backgroundImage: CachedNetworkImageProvider(
+          entry.imageUrl,
+          cacheManager: SpriteCacheManager.instance,
+        ),
       ),
       title: Text(
         displayName,
