@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/features/teams/data/dynamax_data.dart';
 
+import '../helpers/gmax_fixtures.dart';
+
 void main() {
   group('gmaxMoveForSpecies', () {
     test('exact match returns correct G-Max move', () {
@@ -208,6 +210,36 @@ void main() {
         ),
         'max-flare',
       );
+    });
+  });
+
+  // #515: one G-Max lookup for every team screen, from backend varieties.
+  group('gmaxVarietyFor', () {
+    String? name(int id, String? base) =>
+        gmaxVarietyFor(kGmaxTestVarieties[id], base)?.name;
+
+    test('finds <base>-gmax for the default variety', () {
+      expect(name(6, 'charizard'), 'charizard-gmax');
+      expect(name(892, 'urshifu-single-strike'), 'urshifu-single-strike-gmax');
+      expect(name(849, 'toxtricity-amped'), 'toxtricity-amped-gmax');
+    });
+
+    test('finds the active battle form\'s G-Max, not the first listed', () {
+      expect(name(892, 'urshifu-rapid-strike'), 'urshifu-rapid-strike-gmax');
+      expect(name(849, 'toxtricity-low-key'), 'toxtricity-low-key-gmax');
+    });
+
+    test('a Mega or other form with no G-Max gives null', () {
+      expect(name(6, 'charizard-mega-x'), isNull);
+    });
+
+    test('null without varieties or a base name', () {
+      expect(gmaxVarietyFor(null, 'charizard'), isNull);
+      expect(gmaxVarietyFor(kGmaxTestVarieties[6], null), isNull);
+    });
+
+    test('a species that cannot Gigantamax gives null', () {
+      expect(gmaxVarietyFor(kGmaxTestVarieties[6], 'bulbasaur'), isNull);
     });
   });
 }

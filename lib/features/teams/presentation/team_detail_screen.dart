@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/features/items/providers/items_provider.dart';
-import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/pokemon_resolved_providers.dart';
 import 'package:poke_team_dex/features/teams/data/dynamax_data.dart';
@@ -794,14 +793,14 @@ class _FilledSlotCard extends ConsumerWidget {
         : null;
     final formatGen = format?.gen;
     final resolvedAsync = ref.watch(resolvedPokemonProvider((id: slot.pokemonId, gen: formatGen)));
-    // Forms and varieties are only read for an active form (both) or a Mega
-    // (varieties), so a plain or G-Max-only slot doesn't request them (#499).
-    // G-Max reads only formVariety's name, which needs a form anyway.
+    // Forms and varieties are only read for an active form (both), a Mega or
+    // G-Max (varieties), so a plain slot doesn't request them (#499, #515).
     final hasForm = slot.formName != null && slot.formName!.isNotEmpty;
+    final gmaxOn = slot.hasGigantamax && slot.gigantamaxEnabled;
     final formsData = hasForm
         ? ref.watch(pokemonFormsProvider((id: slot.pokemonId, gen: formatGen))).asData?.value
         : null;
-    final varietiesData = hasForm || slot.isMegaEvolved
+    final varietiesData = hasForm || slot.isMegaEvolved || gmaxOn
         ? ref.watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: formatGen))).asData?.value
         : null;
     final itemAsync = slot.heldItemName != null
@@ -962,33 +961,24 @@ class _FilledSlotCard extends ConsumerWidget {
                 : megaVariety.spriteUrls?.officialArtwork)
             : null;
 
-        // GMax sprite: use form species name so multi-form species (Urshifu,
-        // Toxtricity) get the correct GMax artwork.
-        final gmaxSpeciesName = formVariety?.name ?? pokemon.name;
-        final isGMaxActive = descriptor.hasGigantamax &&
-            descriptor.gigantamaxEnabled &&
-            gmaxMoveForSpecies(gmaxSpeciesName) != null;
-        final gmaxPokemon = isGMaxActive
-            ? ref
-                .watch(pokemonByNameProvider('$gmaxSpeciesName-gmax'))
-                .asData
-                ?.value
+        // G-Max artwork: the backend's `-gmax` variety of the active battle
+        // form (Urshifu, Toxtricity) or of the base Pokémon (#515).
+        final gmaxVariety = descriptor.hasGigantamax && descriptor.gigantamaxEnabled
+            ? gmaxVarietyFor(varietiesData, formVariety?.name ?? pokemon.name)
             : null;
-        final gmaxHomeUrl = gmaxPokemon != null
-            ? (descriptor.isShiny
-                ? pokemonHomeShinyUrl(gmaxPokemon.id)
-                : pokemonHomeUrl(gmaxPokemon.id))
-            : null;
+        final gmaxSprites = gmaxVariety?.spriteUrls;
+        final gmaxHomeUrl = descriptor.isShiny
+            ? (gmaxSprites?.homeShiny ?? gmaxSprites?.home)
+            : gmaxSprites?.home;
+        final gmaxOfficialUrl = descriptor.isShiny
+            ? (gmaxSprites?.officialArtworkShiny ?? gmaxSprites?.officialArtwork)
+            : gmaxSprites?.officialArtwork;
 
-        // Override artwork: GMax > Mega only.
-        // Form sprites are already in spriteUrls via activeSpriteSource.
+        // Override artwork: G-Max > Mega > form > base. Form sprites are
+        // already in spriteUrls via activeSpriteSource.
         final megaArtworkUrl = gmaxHomeUrl ?? megaHomeUrl;
-        final megaArtworkFallback = gmaxHomeUrl != null
-            ? (descriptor.isShiny
-                ? (gmaxPokemon?.officialArtworkShinyUrl ??
-                    gmaxPokemon?.officialArtworkUrl)
-                : gmaxPokemon?.officialArtworkUrl)
-            : megaOfficialUrl;
+        final megaArtworkFallback =
+            gmaxHomeUrl != null ? gmaxOfficialUrl : megaOfficialUrl;
 
         // ── Validation & misc ──────────────────────────────────────────────
         final validation = formatId != null

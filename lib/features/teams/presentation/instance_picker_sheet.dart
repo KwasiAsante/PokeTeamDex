@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
+import 'package:poke_team_dex/features/teams/data/dynamax_data.dart';
 import 'package:poke_team_dex/features/teams/providers/team_detail_providers.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/models.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/pokemon_resolved_providers.dart';
@@ -218,9 +219,11 @@ class _SlotTile extends ConsumerWidget {
           .asData
           ?.value;
 
+      // Same order as the team list and team detail: G-Max > Mega >
+      // variety form > cosmetic form > base (#515). A slot can have a form
+      // and G-Max at once (Urshifu Rapid Strike, Toxtricity Low Key).
       VarietyBackendData? formVariety;
       FormBackendData? cosmeticFullSprite;
-      SpriteUrlsFull? activeSpriteSource;
       if (slot.formName != null) {
         final isCosmeticForm =
             resolved?.cosmeticForms.any((f) => f.name == slot.formName) ??
@@ -231,9 +234,11 @@ class _SlotTile extends ConsumerWidget {
         cosmeticFullSprite = isCosmeticForm
             ? formsData?.where((fd) => fd.name == slot.formName).firstOrNull
             : null;
-      } else if (slot.isMegaEvolved) {
+      }
+      VarietyBackendData? megaVariety;
+      if (slot.isMegaEvolved) {
         final slotMoves = [slot.move1, slot.move2, slot.move3, slot.move4];
-        formVariety = varietiesData?.where((v) {
+        megaVariety = varietiesData?.where((v) {
           if (v.isMega != true) return false;
           if (v.associatedItem != null && v.associatedItem == slot.heldItemName) {
             return true;
@@ -243,31 +248,14 @@ class _SlotTile extends ConsumerWidget {
           }
           return false;
         }).firstOrNull;
-      } else {
-        formVariety = varietiesData != null
-            ? varietiesData.length > 1
-                  ? varietiesData.any(
-                          (v) =>
-                              (v.isGmax == true &&
-                              (v.name == slot.formName ||
-                                  v.name.contains("${slot.formName}"))),
-                        )
-                        ? varietiesData
-                              .where(
-                                (v) =>
-                                    v.isGmax == true &&
-                                    (v.name == slot.formName ||
-                                        v.name.contains("${slot.formName}")),
-                              )
-                              .firstOrNull
-                        : varietiesData
-                              .where((v) => v.isGmax == true)
-                              .firstOrNull
-                  : varietiesData.where((v) => v.isGmax == true).firstOrNull
-            : null;
       }
-      activeSpriteSource =
-          formVariety?.spriteUrls ?? cosmeticFullSprite?.spriteUrls;
+      final gmaxVariety = slot.hasGigantamax && slot.gigantamaxEnabled
+          ? gmaxVarietyFor(varietiesData, formVariety?.name ?? resolved?.name)
+          : null;
+      final SpriteUrlsFull? activeSpriteSource = gmaxVariety?.spriteUrls ??
+          megaVariety?.spriteUrls ??
+          formVariety?.spriteUrls ??
+          cosmeticFullSprite?.spriteUrls;
       homeUrl = activeSpriteSource?.home ?? homeUrl;
       homeShinyUrl =
           (activeSpriteSource?.homeShiny ?? activeSpriteSource?.home) ??

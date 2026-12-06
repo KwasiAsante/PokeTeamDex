@@ -59,7 +59,7 @@ The core team builder feature — the most complex module.
 | ------ | ----------- |
 | `TeamsScreen` | Folder hierarchy; create/rename/delete teams and folders; drag-reorder; drag-to-folder; each folder is a `SliverMainAxisGroup` (header + its teams' `SliverReorderableList`, or `SliverList` in a filtered view) inside the one `CustomScrollView`, so only on-screen team tiles build and fetch sprites (#497); a folder is reordered by dragging its icon onto another folder's header (it takes that folder's place) or with the move buttons/menu; search bar + Sort / Folder / Format / Tags / Kind chips (#460, #464) — drag reordering only in the default view (folder order, no search or filter); tag chips (max 3 + "+N") on team tiles and folder headers, "Tags…" in team and folder menus opens `AssignTagsSheet`, AppBar "Manage tags" button opens `/teams/tags` (#464); folder overflow menu's "Save All Teams" saves every team/box in the folder sequentially with a live progress dialog, re-triggering each team's PS export |
 | `ManageTagsScreen` | `/teams/tags` (#464): create, rename (refuses a name another tag has), recolour from `kTagPalette`, drag-reorder and delete tags; each row shows how many teams and folders use it, and the delete confirmation names that count |
-| `TeamDetailScreen` | 6-slot list with filled/empty slot cards (a card requests `pokemonFormsProvider` only for an active form and `pokemonVarietiesProvider` only for an active form or Mega, #499); Showdown export; format picker; rename; "Save All" re-triggers the PS export instead of leaving the exported `.txt` stale |
+| `TeamDetailScreen` | 6-slot list with filled/empty slot cards (a card requests `pokemonFormsProvider` only for an active form and `pokemonVarietiesProvider` only for an active form, Mega or G-Max, #499/#515; artwork priority G-Max > Mega > form > base, G-Max art from the backend `-gmax` variety via `gmaxVarietyFor()`, never PokéAPI, #515); Showdown export; format picker; rename; "Save All" re-triggers the PS export instead of leaving the exported `.txt` stale |
 | `SlotPickerScreen` | Browse Pokédex to assign a Pokémon to a slot (format auto-filters to eligible Pokémon) |
 | `SlotConfigScreen` | Full slot configuration — all per-Pokémon fields |
 
@@ -76,12 +76,13 @@ The core team builder feature — the most complex module.
 - IV grid (0–31/stat, renamed DVs with max 15 in Gen 1–2)
 - Tera Type selector (18-type chips, Gen 9 / SV formats only)
 - Ribbon catalog — gen-gated chip-grid picker. The list is `shared/ribbons.json` (#490: 106 ribbons in 7 categories, PokeSprite's `misc.json` names checked against PKHeX), loaded by `RibbonCatalog` in `data/ribbon_catalog.dart`. A ribbon's id is its misc name; chip images are the backend's `/misc/ribbon` images (`RibbonAvatar`, #425), with the fallback icon for the 5 newer ribbons until they get custom art. Stored IDs were rewritten by schema 14 (#491); on load the screen still maps any old ID (`legacyIds`) and drops retired ones (`retiredIds`, e.g. `bt-normal`). An ID the catalog doesn't know is listed under "No longer in the ribbon list", removable
-- Mega/Dynamax/Gigantamax/Alpha toggles (gated by generation)
+- Mega/Dynamax/Gigantamax/Alpha toggles (gated by generation); the header's G-Max art is the backend `-gmax` variety (`gmaxVarietyFor()`), and the Gigantamax switch shows "Loading form…" until the varieties load (#515)
 - Contest stat sliders + radar chart (Gen 3–4 / no-format only)
 - Pokémon Identity section (instance chain browser)
 
 `data/` files:
 
+- `dynamax_data.dart` — Max/G-Max move tables (`kMaxMovesByType`, `kGMaxMovesBySpecies`, `gmaxMoveForSpecies()`, `resolveMaxMove()`) and `gmaxVarietyFor()`: the backend `-gmax` variety of a slot's active battle form or base Pokémon (`urshifu-rapid-strike-gmax`), the one G-Max lookup the team list, instance picker, team detail and slot config use (#515)
 - `form_data.dart` — PS form exception maps and cosmetic sprite stem constants
 - `form_descriptor.dart` — `FormDescriptor` value object: bundles form name, sprite hint, and battle-meaningful flag
 - `form_filter.dart` — `filterFormChips()`: form chip gating for `SlotConfigScreen` (mega/gmax/female always excluded, ability/item-gated forms, gen-gated regional/Unown forms); `varietyNamesForFormChips()` builds its `varieties` argument, prepending a default-form stand-in only when the source list doesn't already carry one — the backend's `/resolved` varieties field never includes the default variety, unlike the offline PokéAPI fallback's raw species varieties

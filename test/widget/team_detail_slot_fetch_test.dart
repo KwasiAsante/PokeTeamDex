@@ -17,6 +17,7 @@ import 'package:poke_team_dex/services/pokemon_resolved/pokemon_resolved_provide
 import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import 'package:poke_team_dex/shared/widgets/type_badge.dart';
 
+import '../helpers/gmax_fixtures.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_database.dart';
 
@@ -57,13 +58,16 @@ final _pokemon = {
   ]),
   // Mega, triggered by a move.
   384: _resolved(384, 'rayquaza', ['dragon', 'flying']),
-  // G-Max.
+  // G-Max (#515): Charizard, and the two-form G-Max species.
   6: _resolved(6, 'charizard', ['fire', 'flying']),
+  892: _resolved(892, 'urshifu-single-strike', ['fighting', 'dark']),
+  849: _resolved(849, 'toxtricity-amped', ['electric', 'poison']),
   // Plain.
   25: _resolved(25, 'pikachu', ['electric']),
 };
 
-final _varieties = {
+final _varieties = <int, List<VarietyBackendData>>{
+  ...kGmaxTestVarieties,
   479: const [
     VarietyBackendData(name: 'rotom', pokemonId: 479, isDefault: true),
     VarietyBackendData(
@@ -176,23 +180,21 @@ void main() {
       await _cleanUp(tester);
     });
 
-    testWidgets('a G-Max-only slot requests neither', (tester) async {
+    testWidgets('a plain slot with the G-Max factor but G-Max off requests '
+        'neither and shows the base art', (tester) async {
       final calls = await _pumpSlot(
         tester,
         const TeamSlotsCompanion(
           pokemonId: Value(6),
           hasGigantamax: Value(true),
-          gigantamaxEnabled: Value(true),
         ),
       );
 
+      expect(_sprite(tester), 'https://s/charizard.png');
       expect(calls.forms, isEmpty);
       expect(calls.varieties, isEmpty);
-      // The G-Max artwork lookup still happens.
-      expect(calls.byName, ['charizard-gmax']);
       await _cleanUp(tester);
     });
-
     testWidgets('a variety form (Rotom-Wash) still shows its types and sprite',
         (tester) async {
       final calls = await _pumpSlot(
@@ -240,6 +242,64 @@ void main() {
       expect(calls.varieties, contains(384));
       expect(calls.forms, isEmpty);
       expect(_sprite(tester), 'https://s/rayquaza-mega.png');
+      await _cleanUp(tester);
+    });
+  });
+
+  // #515: G-Max art used to come from PokéAPI (pokemonByNameProvider) with a
+  // client-built GitHub HOME URL, ignoring the sprite service and its pins.
+  group('Team detail slot card: G-Max art from backend varieties (#515)', () {
+    TeamSlotsCompanion gmax(int id, {String? form, bool shiny = false}) =>
+        TeamSlotsCompanion(
+          pokemonId: Value(id),
+          formName: Value(form),
+          isShiny: Value(shiny),
+          hasGigantamax: const Value(true),
+          gigantamaxEnabled: const Value(true),
+        );
+
+    testWidgets('Charizard: the -gmax variety, without PokéAPI',
+        (tester) async {
+      final calls = await _pumpSlot(tester, gmax(6));
+
+      expect(_sprite(tester), 'https://s/charizard-gmax.png');
+      expect(calls.varieties, contains(6));
+      expect(calls.forms, isEmpty);
+      expect(calls.byName, isEmpty);
+      await _cleanUp(tester);
+    });
+
+    testWidgets('shiny Charizard: the -gmax variety\'s shiny art',
+        (tester) async {
+      final calls = await _pumpSlot(tester, gmax(6, shiny: true));
+
+      expect(_sprite(tester), 'https://s/charizard-gmax-shiny.png');
+      expect(calls.byName, isEmpty);
+      await _cleanUp(tester);
+    });
+
+    testWidgets('Urshifu Rapid Strike: the rapid-strike G-Max, not the first '
+        'listed', (tester) async {
+      final calls = await _pumpSlot(tester, gmax(892, form: 'urshifu-rapid-strike'));
+
+      expect(_sprite(tester), 'https://s/urshifu-rapid-strike-gmax.png');
+      expect(calls.byName, isEmpty);
+      await _cleanUp(tester);
+    });
+
+    testWidgets('Urshifu Single Strike (default): its own G-Max',
+        (tester) async {
+      await _pumpSlot(tester, gmax(892));
+
+      expect(_sprite(tester), 'https://s/urshifu-single-strike-gmax.png');
+      await _cleanUp(tester);
+    });
+
+    testWidgets('Toxtricity Low Key: the low-key G-Max', (tester) async {
+      final calls = await _pumpSlot(tester, gmax(849, form: 'toxtricity-low-key'));
+
+      expect(_sprite(tester), 'https://s/toxtricity-low-key-gmax.png');
+      expect(calls.byName, isEmpty);
       await _cleanUp(tester);
     });
   });

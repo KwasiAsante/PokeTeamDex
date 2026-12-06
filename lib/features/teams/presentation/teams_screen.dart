@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
+import 'package:poke_team_dex/features/teams/data/dynamax_data.dart';
 import 'package:poke_team_dex/features/teams/presentation/format_picker_sheet.dart';
 import 'package:poke_team_dex/features/teams/presentation/ps_import_sheet.dart';
 import 'package:poke_team_dex/features/teams/presentation/tag_widgets.dart';
@@ -2284,21 +2285,18 @@ class _SlotSpriteFormAware extends ConsumerWidget {
           }).firstOrNull
         : null;
 
-    final gmaxVariety = (mechanics?.hasGigantamax == true &&
-            slot.hasGigantamax &&
-            slot.gigantamaxEnabled) && varietiesData != null
-        ? varietiesData.length > 1
-          ? varietiesData.any((v) => (v.isGmax == true &&
-          (v.name == slot.formName || v.name.contains("${slot.formName}"))))
-            ? varietiesData.where((v) => v.isGmax == true && (v.name == slot.formName || v.name.contains("${slot.formName}"))).firstOrNull
-            : varietiesData.where((v) => v.isGmax == true).firstOrNull
-          : varietiesData.where((v) => v.isGmax == true).firstOrNull
-        : null;
-
     final isCosmeticForm =
         slot.formName != null && cosmeticForms.any((f) => f.name == slot.formName);
     final formVariety = (slot.formName != null && !isCosmeticForm)
         ? varietiesData?.where((v) => v.name == slot.formName).firstOrNull
+        : null;
+
+    // The `-gmax` variety of the active battle form or the base Pokémon
+    // (#515). No format means no restriction, as in slot config.
+    final gmaxVariety = (mechanics == null || mechanics!.hasGigantamax) &&
+            slot.hasGigantamax &&
+            slot.gigantamaxEnabled
+        ? gmaxVarietyFor(varietiesData, formVariety?.name ?? resolved?.name)
         : null;
     final cosmeticFullSprite = isCosmeticForm
         ? formsData?.where((fd) => fd.name == slot.formName).firstOrNull

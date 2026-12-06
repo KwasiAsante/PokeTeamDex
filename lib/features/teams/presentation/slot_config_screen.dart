@@ -602,7 +602,8 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     final formatGen = format?.gen;
     final resolvedAsync = ref.watch(resolvedPokemonProvider((id: slot.pokemonId, gen: formatGen)));
     final formsData = ref.watch(pokemonFormsProvider((id: slot.pokemonId, gen: formatGen))).asData?.value;
-    final varietiesData = ref.watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: formatGen))).asData?.value;
+    final varietiesAsync = ref.watch(pokemonVarietiesProvider((id: slot.pokemonId, gen: formatGen)));
+    final varietiesData = varietiesAsync.asData?.value;
     return resolvedAsync.when(
       loading: () => widget.embedded
           ? const Center(child: CircularProgressIndicator())
@@ -693,11 +694,14 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
         final effectiveSpeciesName = formVariety?.name ?? pokemon.name;
         final gmaxMove = gmaxMoveForSpecies(effectiveSpeciesName)?.moveName;
         final canGigantamax = canDynamax && gmaxMove != null;
-        final gmaxFormName = canGigantamax ? '$effectiveSpeciesName-gmax' : null;
-        final gmaxPokemonAsync = (canGigantamax && _hasGigantamax && _gigantamaxEnabled)
-            ? ref.watch(pokemonByNameProvider(gmaxFormName!))
+        // The backend's `-gmax` variety, like Mega (#515).
+        final gmaxVariety = (canGigantamax && _hasGigantamax && _gigantamaxEnabled)
+            ? gmaxVarietyFor(varietiesData, effectiveSpeciesName)
             : null;
-        final gmaxPokemon = gmaxPokemonAsync?.asData?.value;
+        final gmaxLoading = canGigantamax &&
+            _hasGigantamax &&
+            varietiesAsync.isLoading &&
+            !varietiesAsync.hasValue;
 
         // ── Abilities ──────────────────────────────────────────────────────
         final abilities = pokemon.abilities
@@ -827,20 +831,19 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
             : null;
 
         // GMax sprite.
-        final gmaxHomeUrl = gmaxPokemon != null
-            ? (_isShiny
-                ? pokemonHomeShinyUrl(gmaxPokemon.id)
-                : pokemonHomeUrl(gmaxPokemon.id))
-            : null;
+        final gmaxSprites = gmaxVariety?.spriteUrls;
+        final gmaxHomeUrl = _isShiny
+            ? (gmaxSprites?.homeShiny ?? gmaxSprites?.home)
+            : gmaxSprites?.home;
 
         // Override artwork: GMax > Mega only.
         // Form sprites are already in spriteUrls via activeSpriteSource.
         final effectiveMegaArtworkUrl = gmaxHomeUrl ?? megaHomeUrl;
         final effectiveMegaFallbackUrl = gmaxHomeUrl != null
             ? (_isShiny
-                ? (gmaxPokemon?.officialArtworkShinyUrl ??
-                    gmaxPokemon?.officialArtworkUrl)
-                : gmaxPokemon?.officialArtworkUrl)
+                ? (gmaxSprites?.officialArtworkShiny ??
+                    gmaxSprites?.officialArtwork)
+                : gmaxSprites?.officialArtwork)
             : (_isShiny
                 ? (megaVariety?.spriteUrls?.officialArtworkShiny ??
                     megaVariety?.spriteUrls?.officialArtwork)
@@ -922,8 +925,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
                   const SizedBox(height: 12),
                   _buildGigantamaxToggle(
                       gmaxMove: gmaxMove,
-                      gmaxPokemon: gmaxPokemon,
-                      loading: gmaxPokemonAsync?.isLoading ?? false),
+                      loading: gmaxLoading),
                 ],
               ],
               // ── Alpha Pokémon (Legends: Arceus) ──
@@ -2278,7 +2280,6 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
 
   Widget _buildGigantamaxToggle({
     required String gmaxMove,
-    required dynamic gmaxPokemon,
     required bool loading,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
