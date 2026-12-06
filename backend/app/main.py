@@ -17,6 +17,7 @@ from app.routers.pokemon import router as pokemon_router
 from app.routers.teams import slots_router
 from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
+from app.services.machine_data import machine_data
 from app.services.pokemon_resolver import pokemon_resolver_service
 
 setup_logging(settings.loki_url)
@@ -151,6 +152,7 @@ async def _log_requests(request: Request, call_next):
 @app.on_event("startup")
 async def _on_startup():
     logger.info("PokeTeamDex backend started (version=%s)", settings.app_version)
+    machine_data.load()  # shared/machines.json: TMs/HMs/TRs for the catalog and learnsets (#522)
     pokemon_resolver_service.load_ps_data()
     asyncio.create_task(pokemon_resolver_service.load_smogon_data())
     catalog_service.load_ps_data()

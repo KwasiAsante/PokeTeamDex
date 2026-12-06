@@ -1172,6 +1172,48 @@ async def test_resolve_includes_moves_returns_full_list(async_db_session):
     assert result.moves[9][0].name == "flamethrower"
 
 
+@pytest.mark.asyncio
+async def test_resolve_machine_moves_name_their_tm(async_db_session, monkeypatch):
+    """A PokéAPI `machine` row names the TM that teaches it in that game (#522)."""
+    from app.services import pokemon_resolver as resolver_module
+    from app.services.machine_data import MachineData
+    from app.services.pokemon_resolver import pokemon_resolver_service
+
+    machines = MachineData()
+    machines.load_data({
+        "version_groups": {"scarlet-violet": {"gen": 9, "order": 27}},
+        "items": {"tm125": {"label": "TM125", "kind": "tm", "first_gen": 9, "default": "scarlet-violet",
+                            "machines": [{"version_group": "scarlet-violet", "move": "flamethrower",
+                                          "type": "fire"}]}},
+        "moves": {"flamethrower": [{"version_group": "scarlet-violet", "item": "tm125"}]},
+    })
+    monkeypatch.setattr(resolver_module, "machine_data", machines)
+
+    mock_pokemon = _make_mock_pokemon_data()
+    mock_pokemon["moves"].append({
+        "move": {"name": "ember", "url": "..."},
+        "version_group_details": [{
+            "level_learned_at": 1,
+            "move_learn_method": {"name": "level-up", "url": "..."},
+            "version_group": {"name": "scarlet-violet", "url": "..."},
+        }],
+    })
+    with patch.object(
+        pokemon_resolver_service, "_fetch_pokeapi",
+        new=AsyncMock(return_value=(mock_pokemon, _make_mock_species_data(),
+                                    {"english_name": "Charizard", "gen": 1, "species_name": "charizard"})),
+    ), patch.object(
+        pokemon_resolver_service, "_fetch_varieties", new=AsyncMock(return_value=[])
+    ), patch.object(
+        pokemon_resolver_service, "_fetch_forms", new=AsyncMock(return_value=[])
+    ):
+        result = await pokemon_resolver_service.resolve(6, 9, ["moves"], async_db_session)
+
+    details = {m.name: m.learn_details[0] for m in result.moves[9]}
+    assert details["flamethrower"].machine == "tm125"
+    assert details["ember"].machine is None
+
+
 # ---------------------------------------------------------------------------
 # load_ps_data — reads from PS_DATA_DIR, not static/
 # ---------------------------------------------------------------------------

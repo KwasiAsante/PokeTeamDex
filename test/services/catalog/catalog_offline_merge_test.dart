@@ -94,4 +94,100 @@ void main() {
       expect(result.name, 'master-ball');
     });
   });
+
+  group('offline item gen and name (#522)', () {
+    test('Showdown item keeps Showdown name and gen', () async {
+      when(() => psData.items).thenReturn(<String, dynamic>{
+        'leftovers': {'name': 'Leftovers', 'gen': 2},
+      });
+      when(() => repo.fetchItem('leftovers')).thenAnswer(
+        (_) async => const ItemEntry(
+          id: 211,
+          name: 'leftovers',
+          englishName: 'Leftovers',
+          introducedGen: 2,
+        ),
+      );
+      final result = await buildOfflineItemEntry(repo, psData, 'leftovers');
+      expect(result.displayName, 'Leftovers');
+      expect(result.gen, 2);
+    });
+
+    test(
+      'PokéAPI-only item takes the English name and game_indices gen',
+      () async {
+        when(() => repo.fetchItem('tm02')).thenAnswer(
+          (_) async => const ItemEntry(
+            id: 306,
+            name: 'tm02',
+            englishName: 'TM02',
+            introducedGen: 1,
+          ),
+        );
+        when(() => repo.fetchItem('ability-patch')).thenAnswer(
+          (_) async => const ItemEntry(
+            id: 1606,
+            name: 'ability-patch',
+            englishName: 'Ability Patch',
+            introducedGen: 8,
+          ),
+        );
+        final tm = await buildOfflineItemEntry(repo, psData, 'tm02');
+        expect(tm.displayName, 'TM02');
+        expect(tm.gen, 1);
+        final patch = await buildOfflineItemEntry(
+          repo,
+          psData,
+          'ability-patch',
+        );
+        expect(patch.gen, 8);
+      },
+    );
+
+    test('without names or game_indices: title-cased slug and gen 1', () async {
+      when(
+        () => repo.fetchItem('odd-thing'),
+      ).thenAnswer((_) async => const ItemEntry(id: 9999, name: 'odd-thing'));
+      final result = await buildOfflineItemEntry(repo, psData, 'odd-thing');
+      expect(result.displayName, 'Odd Thing');
+      expect(result.gen, 1);
+    });
+  });
+
+  group('ItemEntry.fromJson (#522)', () {
+    test('reads the English name and lowest game_indices generation', () {
+      final entry = ItemEntry.fromJson({
+        'id': 1606,
+        'name': 'ability-patch',
+        'names': [
+          {
+            'name': 'Patch Talent',
+            'language': {'name': 'fr'},
+          },
+          {
+            'name': 'Ability Patch',
+            'language': {'name': 'en'},
+          },
+        ],
+        'game_indices': [
+          {
+            'game_index': 1,
+            'generation': {'name': 'generation-ix'},
+          },
+          {
+            'game_index': 2,
+            'generation': {'name': 'generation-viii'},
+          },
+        ],
+      });
+      expect(entry.englishName, 'Ability Patch');
+      expect(entry.introducedGen, 8);
+    });
+
+    test('missing names and game_indices stay null', () {
+      final entry = ItemEntry.fromJson({'id': 1, 'name': 'x'});
+      expect(entry.englishName, isNull);
+      expect(entry.introducedGen, isNull);
+    });
+  });
 }

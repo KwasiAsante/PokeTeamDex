@@ -9,9 +9,33 @@ matching resource for a PS entry, or before CatalogService.preload() has
 merged them in.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 _POKEAPI_ONLY = "PokéAPI-only; null when PokéAPI has no matching entry."
+
+
+class MoveMachine(BaseModel):
+    """The machine (TM/HM/TR) that teaches a move in one version group."""
+
+    version_group: str = Field(description="PokéAPI version-group name, e.g. 'scarlet-violet'.")
+    gen: int = Field(description="Generation of the version group.")
+    item: str = Field(description="Machine item slug, e.g. 'tm02'; use it for /items/{id_or_name}.")
+    label: str = Field(description="Display label, e.g. 'TM02'.")
+
+
+class ItemMachine(BaseModel):
+    """What a machine item (TM/HM/TR) teaches in one version group."""
+
+    version_group: str = Field(description="PokéAPI version-group name, e.g. 'legends-za'.")
+    gen: int = Field(description="Generation of the version group.")
+    label: str = Field(description="Display label, e.g. 'TM02'.")
+    move: str = Field(description="Move slug, e.g. 'dragon-claw'.")
+    type: str = Field(
+        description="The move's type in that version group ('unknown' for ???: Curse as TM03 in Gen 2).")
+    sprite: str | None = Field(
+        default=None, description="This game's disc, from the sprite service; null until it provides one.")
 
 
 class MoveEntry(BaseModel):
@@ -37,6 +61,8 @@ class MoveEntry(BaseModel):
     target: str | None = Field(default=None, description=_POKEAPI_ONLY)
     effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
     effect: str | None = Field(default=None, description=_POKEAPI_ONLY + " `$effect_chance` filled in.")
+    machines: list[MoveMachine] = Field(
+        default=[], description="The TM/HM/TR that teaches it in each version group, in release order; [] if none.")
 
 
 class ItemEntry(BaseModel):
@@ -44,8 +70,11 @@ class ItemEntry(BaseModel):
 
     id: int | None = Field(default=None, description="PokéAPI numeric ID.")
     name: str = Field(description="PokéAPI slug, e.g. 'leftovers'.")
-    display_name: str = Field(description="Display name, e.g. 'Leftovers'.")
-    gen: int = Field(description="Generation the item was introduced in.")
+    display_name: str = Field(
+        description="Display name, e.g. 'Leftovers': Showdown's name, else PokéAPI's English name ('TM02').")
+    gen: int = Field(
+        description="Generation the item was introduced in: Showdown's gen, else the first game with a machine "
+                    "for it (TMs/HMs/TRs), else the lowest generation in PokéAPI's game_indices.")
     category: str | None = Field(default=None, description=_POKEAPI_ONLY)
     sprite: str | None = Field(
         default=None,
@@ -63,6 +92,12 @@ class ItemEntry(BaseModel):
         default=False, description="True when the item has a Showdown entry (held items, berries, stones, etc.).")
     effect_short: str | None = Field(default=None, description=_POKEAPI_ONLY)
     effect: str | None = Field(default=None, description=_POKEAPI_ONLY)
+    machine_kind: Literal["tm", "hm", "tr"] | None = Field(
+        default=None, description="'tm', 'hm' or 'tr' for a machine item; null otherwise.")
+    machines: list[ItemMachine] = Field(
+        default=[],
+        description="For a machine item: what it teaches in each version group, in release order. "
+                    "TM02 is Charm (Fairy) in Scarlet/Violet and Dragon Claw (Dragon) in Legends Z-A.")
 
 
 class AbilityEntry(BaseModel):
