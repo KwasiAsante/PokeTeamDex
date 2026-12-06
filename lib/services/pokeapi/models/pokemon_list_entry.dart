@@ -39,23 +39,4 @@ class PokemonListEntry {
 
   String get displayName => "#${displayId()} - ${name.toCapitalCase()}";
   String displayId() => id.toString().padLeft(3, '0');
-
-  String _getOfficalArtwork() {
-    if (sprites.isNotEmpty && sprites.containsKey('other')) {
-      Map<String, dynamic> other = sprites['other'];
-      if (other.containsKey('official-artwork')) {
-        String? artwork = other['official-artwork']['front_default'];
-        return artwork ?? '';
-      }
-    }
-
-    return '';
-  }
-
-  String get imageUrl {
-    String url = _getOfficalArtwork();
-    return url.isNotEmpty
-    ? url
-    : "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$id.png";
-  }
 }

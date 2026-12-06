@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:change_case/change_case.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +20,7 @@ import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/utils/snack_bar.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
-import 'package:poke_team_dex/shared/widgets/sprite_cache_manager.dart';
+import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 
 // Local providers scoped to this screen (avoid polluting the Pokédex tab).
 final _pickerSearchProvider = StateProvider.autoDispose<String>((ref) => '');
@@ -348,14 +347,19 @@ class _PickerTile extends ConsumerWidget {
     final resolvedAsync = ref.watch(resolvedPokemonProvider((id: entry.id, gen: null)));
     final displayName = resolvedAsync.asData?.value.displaySpeciesName ??
         entry.name.toCapitalCase();
+    final sprites = resolvedAsync.asData?.value.spriteUrls;
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      // The backend's front sprite (#517): the sprite service's choice, admin
+      // pins included. Placeholder until it resolves.
       leading: CircleAvatar(
         backgroundColor: colorScheme.primaryContainer,
-        backgroundImage: CachedNetworkImageProvider(
-          entry.imageUrl,
-          cacheManager: SpriteCacheManager.instance,
+        child: ClipOval(
+          child: PokemonSprite(
+            defaultUrl: sprites?.gameFront,
+            size: 40,
+          ),
         ),
       ),
       title: Text(
