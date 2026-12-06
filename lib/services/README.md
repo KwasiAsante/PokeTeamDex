@@ -172,7 +172,8 @@ by `resolvedPokemonProvider`, `pokemonVarietiesProvider` and
    kMaxConcurrentRevalidations = 4 at a time):
    - payload changed   → cache 7d → onRefreshed() (providers pass
                          ref.invalidateSelf; the rebuild reads the cache)
-   - payload unchanged → nothing, no cache write
+   - payload unchanged → entry more than a day old: same payload, new 7d
+                         expiry (#510); newer entry: no cache write
    - failure           → keep the cached value (logged at debug level)
    Missing or expired entry → steps 1–4 as above.
 ```
