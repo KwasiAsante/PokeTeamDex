@@ -119,7 +119,9 @@ Moves browser with full detail.
 
 Items browser.
 
-- Search by name; pocket filter; sort A→Z / Z→A / ID↑ / ID↓
+- Search by name, or by a move a TM/HM/TR teaches in any game (#540); pocket filter; "Gen" chip (generation introduced, 1–9, #540); sort A→Z / Z→A / ID↑ / ID↓
+- Machines pocket: a type chip row filters TMs/HMs/TRs by their newest game's move type (`BackendItemEntry.defaultMachine`); leaving the pocket clears it (#540)
+- A machine's row shows its move and type (`shownMachine`: the move a search matched, else the newest game's) instead of the category chip
 - `ItemDetailBottomSheet` — title (the catalog's display name, e.g. `TM112`; PokéAPI's English name offline, the title-cased slug only without either), sprite (the catalog's, from the sprite service; PokéAPI's only while it loads or offline), fling power, attributes, effect, flavor text, baby trigger, move taught (TM/HM/TR, from the backend catalog, #525: per game, newest first, its disc, the move and its type at the time; offline from the bundled `shared/machines.json`, #538, with no discs), Held by Pokémon
 
 ---

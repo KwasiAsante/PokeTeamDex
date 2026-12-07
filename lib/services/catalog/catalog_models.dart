@@ -208,6 +208,11 @@ class BackendItemEntry {
   /// A machine item's move per game, in release order; [] otherwise.
   final List<BackendItemMachine> machines;
 
+  /// The newest game's machine (the item's default, e.g. TM02 → Legends Z-A
+  /// Dragon Claw); null for a non-machine item.
+  BackendItemMachine? get defaultMachine =>
+      machines.isEmpty ? null : machines.last;
+
   const BackendItemEntry({
     this.pokeApiId,
     required this.name,
