@@ -55,8 +55,29 @@ final itemPocketFilterProvider = StateProvider<String?>((ref) => null);
 final itemSortProvider = StateProvider<ItemSort>((ref) => ItemSort.nameAZ);
 
 /// Filter by generation (1-9) — mirrors the backend's `/items?gen=` param
-/// (`catalog_service.py`'s `list_items`). Not yet exposed in the UI.
+/// (`catalog_service.py`'s `list_items`). The "Gen" chip (#540).
 final itemsGenFilterProvider = StateProvider<int?>((ref) => null);
+
+/// Filter TMs/HMs/TRs by the type of the move they teach in their newest
+/// game ([BackendItemEntry.defaultMachine]); null = no filter (#540). Only
+/// machines have a type, so a set filter hides every other item.
+final itemsMachineTypeFilterProvider = StateProvider<String?>((ref) => null);
+
+bool _moveMatches(String move, String search) =>
+    move.replaceAll('-', ' ').contains(search) || move.contains(search);
+
+/// The machine an item's row shows (#540): with a search that matches a
+/// move it teaches, that move's newest game (TM85 → Thunderbolt for
+/// "thunderbolt"); otherwise its newest game's. Null for a non-machine item.
+BackendItemMachine? shownMachine(BackendItemEntry item, String search) {
+  final s = search.trim().toLowerCase();
+  if (s.isNotEmpty) {
+    for (final m in item.machines.reversed) {
+      if (_moveMatches(m.move, s)) return m;
+    }
+  }
+  return item.defaultMachine;
+}
 
 /// Filter by exact PokéAPI item-category name (e.g. "mega-stones") — mirrors
 /// the backend's `/items?category=` param. More granular than
@@ -229,6 +250,7 @@ final filteredItemsProvider = Provider<AsyncValue<List<BackendItemEntry>>>((ref)
   final sort   = ref.watch(itemSortProvider);
   final search = ref.watch(itemsSearchProvider).trim().toLowerCase();
   final genFilter = ref.watch(itemsGenFilterProvider);
+  final machineTypeFilter = ref.watch(itemsMachineTypeFilterProvider);
   final categoryFilter = ref.watch(itemsCategoryFilterProvider);
   final isMegaStoneFilter = ref.watch(itemsIsMegaStoneFilterProvider);
   final isZCrystalFilter = ref.watch(itemsIsZCrystalFilterProvider);
@@ -260,6 +282,11 @@ final filteredItemsProvider = Provider<AsyncValue<List<BackendItemEntry>>>((ref)
   if (genFilter != null) {
     items = items.where((e) => e.gen == genFilter).toList();
   }
+  if (machineTypeFilter != null) {
+    items = items
+        .where((e) => e.defaultMachine?.type == machineTypeFilter)
+        .toList();
+  }
   if (categoryFilter != null) {
     items = items.where((e) => e.category == categoryFilter).toList();
   }
@@ -288,7 +315,9 @@ final filteredItemsProvider = Provider<AsyncValue<List<BackendItemEntry>>>((ref)
     items = items
         .where((e) =>
             e.name.replaceAll('-', ' ').contains(search) ||
-            e.displayName.toLowerCase().contains(search))
+            e.displayName.toLowerCase().contains(search) ||
+            // A TM/HM/TR also matches the moves it teaches, in any game (#540).
+            e.machines.any((m) => _moveMatches(m.move, search)))
         .toList();
   }
 
