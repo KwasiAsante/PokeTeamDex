@@ -11,6 +11,7 @@ cd scripts && python -m pytest -q
 
 | File | What it covers |
 |------|----------------|
+| `tests/test_check_docs_site.py` | `check_docs_site.py`: absolute links in markdown/HTML, secret patterns (webhooks, tokens, real DB passwords, IPs) vs placeholders, the built API reference's schemas and `../<svc>.json` loading |
 | `tests/test_export_openapi.py` | `export_openapi.py` (no network, fake interpreter): dummy env per service, schema checks (title, paths, no hosted `servers`), relative and venv-symlink interpreter paths |
 | `tests/test_capture_item_sprite_snapshot.py` | `capture_item_sprite_snapshot.py` (no network): paging through `/items`, and refusing a capture taken with the sprite service overlay on |
 | `tests/test_sync_machines.py` | `sync_machines.py` (no network): labels from item names (HM/TR/`tm00`), release order and the default game, type at the time (Curse `???`), first gen, the move reverse index, output format |
@@ -228,3 +229,19 @@ python scripts/export_openapi.py --service sprites --out docs/site/reference/spr
 ```
 
 Exits 1 with the reason (import error, missing interpreter, failed check) instead of writing a bad file.
+
+---
+
+## check_docs_site.py
+
+Checks the docs site (#403) for what `zensical build --strict` doesn't catch. CI (`deploy-docs.yml`) runs it after every build.
+
+- **Absolute links** (`](/x)`, `href="/x"`): fine locally, 404 on GitHub Pages, where the site lives under `/PokeTeamDex/`
+- **Possible secrets** in `docs/site/**/*.md`: Discord webhook URLs, GitHub tokens, database URLs with a real password (placeholders like `<password>`, `password`, `postgres` pass), IP addresses other than `127.0.0.1`/`0.0.0.0`
+- **Built API reference**: `reference/backend.json` and `reference/sprites.json` exist, and each reference page loads `../<svc>.json`
+
+### Usage
+
+```bash
+python scripts/check_docs_site.py --docs docs/site --site site   # after exporting schemas and building
+```
