@@ -39,3 +39,58 @@ def _assert_routes_in_schema(app, paths):
 def test_every_route_is_in_schema():
     checked = _assert_routes_in_schema(app, app.openapi()["paths"])
     assert checked >= 45  # 46 router routes + /health today; guards the walk itself
+
+
+# The endpoints backend/README.md used to document at length (#403): their
+# prose now lives in the route docstrings, which the reference shows.
+KEY_ENDPOINTS = [
+    ("post", "/sync/push"),
+    ("get", "/sync/pull"),
+    ("get", "/ps-data/version"),
+    ("get", "/pokemon/{name_or_id}/resolved"),
+    ("get", "/pokemon/varieties/{name_or_id}"),
+    ("get", "/pokemon/forms/{name_or_id}"),
+    ("get", "/pokemon/smogon/{name_or_id}"),
+    ("get", "/pokemon/moves/{name_or_id}"),
+    ("get", "/pokemon/flavor-text/{name_or_id}"),
+    ("post", "/admin/notify-update"),
+    ("get", "/moves"),
+    ("get", "/items"),
+    ("get", "/abilities"),
+    ("delete", "/admin/cache/pokemon"),
+    ("delete", "/admin/cache/catalog"),
+    ("get", "/misc"),
+    ("get", "/misc/{category}"),
+    ("get", "/misc/{category}/{name}"),
+    ("delete", "/admin/cache/misc"),
+]
+
+
+# Facts backend/README.md held that the reference must carry (#403).
+KEY_FACTS = {
+    ("post", "/sync/push"): ["tag_delete", "update_tag_ids", "ignoring case"],
+    ("get", "/sync/pull"): ["soft-deleted"],
+    ("get", "/ps-data/version"): ["#299"],
+    ("get", "/pokemon/{name_or_id}/resolved"): ["SPRITE_SERVICE_URL", "mimikyu",
+                                                "DELETE /admin/cache/pokemon?all=true",
+                                                "No authentication"],
+    ("post", "/admin/notify-update"): ["release.yml", "GET /admin/version"],
+    ("get", "/moves"): ["damage_class", "machines"],
+    ("get", "/items"): ["is_mega_stone", "shared/machines.json"],
+    ("delete", "/admin/cache/pokemon"): ["X-Admin-Secret", "all=true"],
+    ("delete", "/admin/cache/catalog"): ["X-Admin-Secret", "misc"],
+    ("get", "/misc"): ["Retry-After"],
+    ("get", "/misc/{category}"): ["`q`"],
+    ("get", "/misc/{category}/{name}"): ["404"],
+    ("delete", "/admin/cache/misc"): ["X-Admin-Secret"],
+}
+
+
+def test_key_endpoints_have_descriptions():
+    paths = app.openapi()["paths"]
+    for method, path in KEY_ENDPOINTS:
+        assert path in paths, path
+        description = paths[path][method].get("description") or ""
+        assert len(description) >= 40, f"{method.upper()} {path}: {description!r}"
+        for fact in KEY_FACTS.get((method, path), []):
+            assert fact in description, f"{method.upper()} {path} lacks {fact!r}"

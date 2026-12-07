@@ -53,6 +53,11 @@ async def list_moves(
     PokéAPI page are appended. Returns `503` briefly after a cold start while the
     background preload is running. `contest_type` and `target` may be null for
     PS-only entries.
+
+    Filters: `gen`, `damage_class` (physical/special/status), `contest_type`,
+    `is_z_move`, `is_max_move`. Each move's `machines` lists the TMs/HMs/TRs
+    that teach it per game (`[{version_group, gen, item, label}]`, from
+    `shared/machines.json`, #522).
     """
     return catalog_service.list_moves(
         page, page_size, gen=gen, damage_class=damage_class, contest_type=contest_type,
@@ -95,6 +100,20 @@ async def list_items(
 
     Each `sprite` is the sprite service's choice for that item, asked for the
     page in one call; PokéAPI's URL when the service is down or has no file.
+
+    Filters: `gen`, `category` (PokéAPI item-category name), `is_mega_stone`,
+    `is_z_crystal`, `is_berry`, `is_plate`, `is_memory`, `is_battle_relevant`.
+
+    **Gen and name (#522).** `gen` is Showdown's when it has the item; else the
+    first game with a machine for it; else the lowest generation in PokéAPI's
+    `game_indices`; else 1. `display_name` is Showdown's name, else PokéAPI's
+    English name (`TM02`).
+
+    **Machines (#522).** From `shared/machines.json`: a TM/HM/TR item has
+    `machine_kind` (`tm`/`hm`/`tr`) and `machines`
+    (`[{version_group, gen, label, move, type, sprite}]`, release order), where
+    `sprite` is the sprite service's disc for that game (#524; null while the
+    service is down or has no file).
     """
     response = catalog_service.list_items(
         page, page_size, gen=gen, category=category,

@@ -38,9 +38,11 @@ _ALLOWED_FILES = {
 @router.get("/version", summary="Get PS data version manifest", response_model=PsDataVersionResponse)
 async def get_ps_data_version() -> dict:
     """
-    Returns the version manifest for the bundled PS data assets.
-    The Flutter app polls this to decide whether to refresh its local cache.
-    Updated automatically by scripts/sync_ps_data.py.
+    Returns the version manifest (SHA-256 per file) for the PS data files in
+    `shared/ps_data/`, written by scripts/sync_ps_data.py. `GET
+    /ps-data/file/{filename}` serves one file. Nothing in this repo calls either
+    any more: since #299 the app gets PS data merged into the backend's
+    responses and uses its bundled copy offline.
     """
     if not os.path.exists(_VERSION_FILE):
         raise HTTPException(
@@ -56,8 +58,8 @@ async def get_ps_data_file(
     filename: Annotated[str, Path(description="Name of the PS data file to download (e.g. 'moves.json', 'learnset_1.json'). Must be in the published file set.")],
 ) -> FileResponse:
     """
-    Serves a single PS data JSON file so the Flutter app can refresh its cache
-    when /ps-data/version reports a changed sha. Restricted to the known set of
+    Serves a single PS data JSON file named by /ps-data/version (unused by the
+    app since #299; see that endpoint). Restricted to the known set of
     files scripts/sync_ps_data.py publishes — `filename` is matched against an
     explicit allow-list, so it can never escape the data directory.
     """

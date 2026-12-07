@@ -67,3 +67,5 @@ nav:
       - developing/index.md
   - API reference:
       - reference/index.md
+      - Backend API: reference/backend.md
+      - Sprite service API: reference/sprites.md

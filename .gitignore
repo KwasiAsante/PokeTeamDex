@@ -68,3 +68,4 @@ android/key.properties
 docs/site/reference/*.json
 /.venv-docs/
 /sprites/.venv/
+/.playwright-mcp/

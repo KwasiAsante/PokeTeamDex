@@ -65,20 +65,9 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 
 ## Endpoints
 
-| Route | Description |
-|-------|-------------|
-| `GET /health` | `{"status": "ok", "files_dir": true}` |
-| `GET/HEAD /files/<path>` | File at `<DATA_DIR>/files/<path>`. Hits get `Cache-Control: public, max-age=31536000, immutable`; every response (including 404) gets `Access-Control-Allow-Origin: *` for the web build. |
-| `GET /v1/pokemon/{key}/resolved?gen=&explain=` | The chosen file per `SpriteUrlsFull` field (same 16 field names as the backend). `gen` omitted = no gen (the Pokédex). `explain=true` adds the rule behind each choice. 404 for an unknown key. |
-| `POST /v1/resolve` | `{"keys": [...], "gen": 5}` → `{"results": {key: sprite_urls or null}}`, up to 500 keys; the backend's call for `/varieties` and `/forms` (#358) |
-| `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
-| `GET /v1/items/{key}/resolved?explain=` | `{"key", "sprite", "why"}`: the item's chosen file (#417). `why` only with `explain=true`. 404 for a name that isn't an item |
-| `POST /v1/items/resolve` | `{"keys": [...]}` → `{"results": {key: {"sprite": url or null} or null}}`, up to 500 keys; the backend's call for `/items` (#420) |
-| `GET /v1/items/{key}/assets` | Every indexed file for the item, grouped by source and kind (`item`) |
-| `GET /v1/misc` | `{"categories": [{"category", "count"}]}`: the misc categories the index has (#423) |
-| `GET /v1/misc/{category}` | `{"category", "count", "entries"}`: every entry with `key`, `name` (English), `names` (`eng`, `jpn`, `jpn_ro`), `description`, `origin_gen`, `extra` (the category's other `misc.json` fields: a mark's `id` and `title`, a type logo's `colors`, `attributes`), `sprite` (the chosen URL) and `variants` (variant → URL for every file: `gen-8`, `home`, `gen-4/shadow`…; custom art as `custom[/<label>]`). The backend's source for `/misc` (#424). 404 for an unknown category |
-| `GET /v1/misc/{category}/{name}?explain=` | One entry, the same shape, plus `why` with `explain=true`. 404 for an unknown category or entry |
-| `GET /v1/misc/{category}/{name}/assets` | Every indexed file for the entry, grouped by source and kind (`misc`) |
+Every lookup and admin endpoint, with parameters, responses and examples, is in the [Sprite service API reference](https://kwasiasante.github.io/PokeTeamDex/reference/sprites/), generated from this service's OpenAPI schema (#403). Not in it:
+
+- `GET/HEAD /files/<path>`: the file at `<DATA_DIR>/files/<path>`. Hits get `Cache-Control: public, max-age=31536000, immutable`; every response (including 404) gets `Access-Control-Allow-Origin: *` for the web build.
 
 An item `key` is the backend catalog's item name (`leftovers`, `normalium-z`, `tm01`); an old name answers like its item (`leek` → `stick`). A Pokémon `key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
 
