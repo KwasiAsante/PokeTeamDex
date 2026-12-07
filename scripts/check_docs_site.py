@@ -25,7 +25,7 @@ _GH_TOKEN = re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}")
 _DB_URL = re.compile(r"postgres(?:ql)?(?:\+asyncpg)?://[^\s:@<>/]+:([^\s@<>]+)@")
 _IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 # Database URL passwords that are placeholders or local-dev defaults, not secrets.
-_PLACEHOLDER_PASSWORDS = {"password", "postgres", "docs", "test", "pass", "secret"}
+_PLACEHOLDER_PASSWORDS = {"password", "postgres", "docs", "test", "pass", "secret", "dev"}
 _LOCAL_IPS = {"127.0.0.1", "0.0.0.0", "10.0.2.2"}  # 10.0.2.2: Android emulator → host
 
 

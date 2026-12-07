@@ -12,7 +12,7 @@ device you sign in on.
 
 The app talks to the server set in **Settings → App Configuration → API Base
 URL**. It defaults to the hosted server (`https://poketeamdex.duckdns.org`); to
-use your own, see [Run your own](../self-host/index.md).
+use your own, see [Run your own](../self-host/index.md#point-the-app-at-your-server).
 
 ## How sync works
 

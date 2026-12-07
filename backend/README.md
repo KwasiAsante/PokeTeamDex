@@ -117,30 +117,11 @@ In `/docs`, click **Authorize** to send credentials with every request: *HTTPBea
 
 ## Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `DATABASE_URL` | `postgresql+asyncpg://user:pass@host:5432/db` |
-| `DEBUG` | `true` serves the API docs (`/docs`, `/redoc`, `/openapi.json`); off by default, so production hides them |
-| `SECRET_KEY` | JWT signing secret (use `openssl rand -hex 32` for production) |
-| `ALGORITHM` | `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` = 30 days |
-| `PUBLIC_BASE_URL` | Public scheme + host, e.g. `https://poketeamdex.duckdns.org`. Prefix of the `/pokemon` navigation URLs (`moves_url`, `resolved_url`, …); set it behind a TLS-terminating proxy, or they come out as `http://`. Empty = taken from the request (local dev). |
-| `SPRITE_SERVICE_URL` | The sprite service (#358), e.g. `http://sprites:8010` (both compose files set this). When set, `/resolved`, `/varieties` and `/forms` take every `sprite_urls` set (and forms' `front_sprite_url`) from it, per response, and `/items` and `/items/{id_or_name}` each item's `sprite` (#420). Empty or unreachable = the URLs built here (upstream GitHub/Showdown) and PokéAPI's item URLs. |
-| `SPRITE_SERVICE_TIMEOUT` | Seconds to wait for the sprite service per request (default 2). After a failure it's skipped for 30 s. |
-| `NOTIFY_UPDATE_SECRET` | Secret for `POST /admin/notify-update` (`X-Notify-Secret`) and the other `/admin` endpoints (`X-Admin-Secret`); the sprite service uses it as `BACKEND_ADMIN_SECRET` to flush caches. Empty = those endpoints refuse every request. |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase service account JSON for the `app-updates` push sent by `/admin/notify-update`. Default `{}` = no push. |
-| `APP_VERSION` | Latest app version reported by `GET /admin/version` until the first `notify-update` after a restart (default `1.0.0`). |
-| `LOKI_URL` | Loki push URL for the API's logs (default `http://loki:3100`); logs also go to stdout and `LOG_DIR`. |
-| `LOG_DIR` | Folder for the rotating log file (default `./logs`). |
-| `SHARED_DIR` / `PS_DATA_DIR` | The repo's `shared/` and `shared/ps_data/` (`/app/shared`, `/app/shared/ps_data` in Docker; `../shared`, `../shared/ps_data` by default). |
+Every variable, with defaults and what it does: [Configuration](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/) in the docs site. Defined in `app/core/config.py` (`Settings`); `LOG_DIR` and `PS_DATA_DIR` are read directly from the environment.
 
 ## Migrations
 
-```bash
-alembic upgrade head      # Apply all
-alembic downgrade -1      # Roll back one
-alembic revision --autogenerate -m "description"  # Generate new migration
-```
+Alembic, run automatically by `start.sh` on every container start. Commands and how to write one: [Server migrations](https://kwasiasante.github.io/PokeTeamDex/database/migrations/).
 
 ## Tests
 

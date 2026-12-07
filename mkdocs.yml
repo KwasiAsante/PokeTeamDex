@@ -61,14 +61,30 @@ nav:
       - hosted/index.md
   - Run your own:
       - self-host/index.md
+      - Configuration: self-host/configuration.md
   - Server operations:
       - operations/index.md
+      - Deploy and update: operations/deploy.md
+      - Logs: operations/logs.md
+      - Caches: operations/caches.md
+      - Game data updates: operations/game-data.md
+      - App releases: operations/app-releases.md
+      - Backups: operations/backups.md
+      - Running the sprite service: operations/sprite-service.md
   - Sprite service:
       - sprites/index.md
+      - Imports: sprites/imports.md
   - Database:
       - database/index.md
+      - Neon: database/neon.md
+      - Local PostgreSQL: database/local-postgres.md
+      - Dump and restore: database/dump-restore.md
+      - Server migrations: database/migrations.md
+      - App database: database/app-database.md
   - Developing:
       - developing/index.md
+      - Scripts: developing/scripts.md
+      - Conventions: developing/conventions.md
   - API reference:
       - reference/index.md
       - Backend API: reference/backend.md

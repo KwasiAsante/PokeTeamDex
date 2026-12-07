@@ -74,3 +74,8 @@ def test_complete_built_site_has_no_problems(tmp_path):
 def test_allows_android_emulator_host_alias():
     # The emulator's fixed alias for the host machine, shown in the app's Settings.
     assert find_secrets("Android emulator: http://10.0.2.2:8000") == []
+
+
+def test_allows_local_dev_compose_credentials():
+    # backend/docker-compose.yml's throwaway dev database, committed in the repo.
+    assert find_secrets("postgresql+asyncpg://dev:dev@db:5432/poketeamdex") == []

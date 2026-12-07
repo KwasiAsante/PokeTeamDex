@@ -458,4 +458,4 @@ DATA_DIR=./data uvicorn app.main:app --port 8010 --reload
 python -m pytest -q
 ```
 
-Production setup: [`backend/SETUP.md` → Sprite service](../backend/SETUP.md#sprite-service).
+Production setup: [Running the sprite service](https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/) and [Sprite service](https://kwasiasante.github.io/PokeTeamDex/sprites/) in the docs site.

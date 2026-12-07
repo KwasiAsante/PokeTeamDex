@@ -817,94 +817,22 @@ Point the app at your local backend: **Settings → API Base URL** → `http://l
 
 ### Environment Variables (backend)
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `DATABASE_URL` | Async PostgreSQL connection string | `postgresql+asyncpg://dev:dev@db:5432/poketeamdex` |
-| `SECRET_KEY` | JWT signing secret — use a long random string in production | `openssl rand -hex 32` |
-| `ALGORITHM` | JWT algorithm | `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime | `43200` (30 days) |
-| `PUBLIC_BASE_URL` | Public scheme + host for `/pokemon` navigation URLs; set it behind a TLS-terminating proxy (empty = from the request) | `https://poketeamdex.duckdns.org` |
-| `SPRITE_SERVICE_URL` | The sprite service; empty = upstream URLs built by the backend | `http://sprites:8010` |
-| `NOTIFY_UPDATE_SECRET` | Secret for the `/admin` endpoints and the release notify call | random string |
-
-The full list is in [`backend/README.md`](backend/README.md#environment-variables).
+Every API and sprite service variable, with defaults: [Configuration](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/).
 
 ---
 
 ## Deploying the Backend
 
-The backend is a stateless FastAPI service that can be deployed anywhere Docker runs.
+The backend is a stateless FastAPI container plus the sprite service container, deployable anywhere Docker runs; PostgreSQL is external (`DATABASE_URL`). `start.sh` runs `alembic upgrade head` on every start, so migrations never need running by hand.
 
-### Docker Compose (self-hosted / VPS)
-
-`start.sh` runs `alembic upgrade head` automatically before uvicorn starts — **you never need to run migrations manually**. The production compose file (`docker-compose.prod.yml`) runs the API container and the self-hosted sprite service (`sprites/`, see [`sprites/README.md`](sprites/README.md)); PostgreSQL is an external service configured via `DATABASE_URL` in `.env.prod`. Production uses [Neon](https://neon.com). See [`backend/SETUP.md`](backend/SETUP.md) for the connection-string format and dump/restore steps.
-
-```bash
-cd backend
-# First deploy: copy and fill in the env file
-cp .env.prod.example .env.prod   # set DATABASE_URL, SECRET_KEY, etc.
-
-# Every deploy (first or subsequent):
-docker compose -f docker-compose.prod.yml down
-docker compose -f docker-compose.prod.yml up -d
-
-# Verify
-curl http://localhost:8000/health
-# → {"status": "ok"}
-```
+| Topic | Docs |
+|---|---|
+| First deploy, step by step | [Run your own](https://kwasiasante.github.io/PokeTeamDex/self-host/) |
+| Updating, logs, caches, backups | [Server operations](https://kwasiasante.github.io/PokeTeamDex/operations/) |
+| Alembic commands and writing migrations | [Server migrations](https://kwasiasante.github.io/PokeTeamDex/database/migrations/) |
+| Refreshing Showdown / TM data | [Game data updates](https://kwasiasante.github.io/PokeTeamDex/operations/game-data/) |
 
 > **Local dev** uses `docker-compose.yml` (no suffix), which also spins up a `postgres:16` container so no external DB is needed.
-
-### Railway / Render / Fly.io
-
-1. Point the platform at the `backend/` directory (it has a `Dockerfile`)
-2. Set the environment variables in the platform dashboard:
-   - `SECRET_KEY`
-   - `DATABASE_URL` (the platform's managed PostgreSQL URL)
-3. `start.sh` runs migrations then starts the server automatically — no extra step needed:
-
-```bash
-# backend/start.sh (runs automatically on container start)
-alembic upgrade head
-uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
-```
-
-### Alembic Migrations
-
-| Migration | Description |
-|-----------|-------------|
-| `0001_initial_schema` | Users, teams, folders, slots |
-| `0002_nullable_folder` | `folder_id` nullable on teams |
-| `0003_add_is_deleted` | Soft-delete + sync status columns |
-| `0004_pokemon_instances` | PokemonInstances table |
-| `0005_full_slot_config` | All slot config columns (ribbons, contest stats, gimmicks) |
-| `0006_add_format_label_to_teams` | `format_label` column on teams |
-| `0007_add_tera_type_to_slots` | `tera_type` column on TeamSlots |
-| `0008_add_sort_order_and_is_box` | `sort_order` on Teams/TeamFolders; `is_box` on Teams |
-| `0009_add_pokemon_resolved` | `pokemon_resolved` cache table (server-side aggregation cache, 7-day TTL) |
-| `0010_add_catalog_cache` | `catalog_cache` table — same JSONB + 7-day TTL pattern, for `GET /moves`/`/items`/`/abilities` |
-| `0011_add_tags` | `tags` table; `tag_ids` on teams and team folders (#462) |
-| `0012_ribbon_ids` | Stored ribbon IDs rewritten to the #490 catalog (data only, #491) |
-
-```bash
-cd backend
-alembic upgrade head      # Apply all pending migrations
-alembic downgrade -1      # Roll back one step
-alembic history           # Show applied migrations
-alembic current           # Show current revision
-```
-
-### Updating PS Data
-
-When Pokémon Showdown releases format updates, run:
-
-```bash
-python scripts/sync_ps_data.py
-git add shared/ps_data/
-git commit -m "chore: update PS data"
-# Redeploy the backend: it serves the new data at once. The app's bundled
-# copy (offline fallback only) updates with the next app release.
-```
 
 ---
 
