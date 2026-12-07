@@ -426,7 +426,7 @@
   - [x] Backend: gen and `display_name` for all items (Showdown → machines → `game_indices`), machine data on items, moves and learnsets *(#522)*
   - [x] Sprite service: PokeSprite type discs per item and game, machine-disc rule, per-game pins *(#523)*
   - [x] Backend: overlay machine sprites on items *(#524)*
-  - [ ] App: item and move detail use backend machine data, drop the `/machine` calls *(#525)*
+  - [x] App: item and move detail use backend machine data, drop the `/machine` calls *(#525)*
   - [ ] App: TM numbers in Pokémon learnsets *(#526)*
 
 ---
