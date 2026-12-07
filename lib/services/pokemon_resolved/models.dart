@@ -57,12 +57,18 @@ class MoveLearnDetail {
   final bool viaPrev;
   final String? prevo;
 
+  /// For a `machine` row from PokéAPI: the TM/HM/TR item that teaches the
+  /// move in this version group (`tm24`, #522). Null for other rows and for
+  /// Showdown supplement rows, which only know a gen.
+  final String? machine;
+
   const MoveLearnDetail({
     required this.versionGroup,
     required this.method,
     required this.level,
     this.viaPrev = false,
     this.prevo,
+    this.machine,
   });
 
   factory MoveLearnDetail.fromJson(Map<String, dynamic> json) => MoveLearnDetail(
@@ -71,6 +77,7 @@ class MoveLearnDetail {
         level: json['level'] as int?,
         viaPrev: json['via_prevo'] as bool? ?? false,
         prevo: json['prevo'] as String?,
+        machine: json['machine'] as String?,
       );
 
   factory MoveLearnDetail.fromPokeApi(Map<String, dynamic> json) => MoveLearnDetail(
@@ -85,6 +92,7 @@ class MoveLearnDetail {
         'level': level,
         'via_prevo': viaPrev,
         'prevo': prevo,
+        'machine': machine,
       };
 }
 

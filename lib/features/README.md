@@ -28,7 +28,7 @@ Pokémon browser across all 9 generations.
 | Screen | Description |
 | ------ | ----------- |
 | `PokemonListScreen` | Infinite-scroll list (50/page); search, gen/type/game filter, sort; form chip on every tile/card |
-| `PokemonDetailScreen` | Tabbed detail: Overview, Stats, Abilities, Moves, Evolutions, Forms, Locations |
+| `PokemonDetailScreen` | Tabbed detail: Overview, Stats, Abilities, Moves, Evolutions, Forms, Locations. Moves tab: game chips in release order, newest first, with short labels (`kVersionGroupOrder`, `versionGroupLabel`); the TM / HM / TR group shows each move's machine for the selected game (`TM24`, links to the item, from `MoveLearnDetail.machine`, #526) and sorts TMs, HMs, TRs by number, Showdown-only rows (no machine) last; a game with no machine data looks as before |
 | `FormPickerSheet` (`presentation/widget/`) | Bottom-sheet form picker opened from list card chips and detail header |
 
 Notable behaviours:

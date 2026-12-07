@@ -78,6 +78,25 @@ void main() {
     });
   });
 
+  group('MoveLearnDetail machine (#526)', () {
+    test('a machine row carries its item and round-trips', () {
+      final d = MoveLearnDetail.fromJson({
+        'version_group': 'scarlet-violet',
+        'method': 'machine',
+        'level': 0,
+        'machine': 'tm126',
+      });
+      expect(d.machine, 'tm126');
+      expect(MoveLearnDetail.fromJson(d.toJson()).machine, 'tm126');
+    });
+
+    test('rows without one (cached before #522, Showdown) parse as null', () {
+      final d = MoveLearnDetail.fromJson(
+          {'version_group': 'red-blue', 'method': 'machine', 'level': 0});
+      expect(d.machine, isNull);
+    });
+  });
+
   group('SpriteUrlsFull', () {
     test('fromJson parses backend response', () {
       final s = SpriteUrlsFull.fromJson({
