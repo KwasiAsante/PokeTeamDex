@@ -48,7 +48,7 @@ Builds the Flutter web target and deploys to Firebase Hosting at **https://poket
 
 ## deploy-backend.yml — Backend Docker image
 
-**Trigger:** push to `main` when any file under `backend/` changes; also manually dispatchable via `workflow_dispatch`
+**Trigger:** push to `main` when any file under `backend/` (except `backend/backup/`) or `shared/` changes; also manually dispatchable via `workflow_dispatch`
 
 Builds the FastAPI Docker image and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-backend:latest`.
 
@@ -71,7 +71,7 @@ Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as
 
 ## deploy-sprites.yml — Sprite service Docker image
 
-**Trigger:** push to any branch when any file under `sprites/`, `shared/pokemon_registry.json` (copied into the image, #390) or this workflow changes; also manually dispatchable via `workflow_dispatch`
+**Trigger:** push to any branch when any file under `sprites/`, one of the `shared/` files copied into the image (`pokemon_registry.json` #390, `ps_data/items.json` #416, `machines.json` #523) or this workflow changes; also manually dispatchable via `workflow_dispatch`
 
 Runs the sprite service's pytest suite, then builds the self-hosted sprite service (#244) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-sprites:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-sprite-service-skeleton`) for testing before merge. The image isn't pushed if the tests fail.
 
@@ -99,3 +99,11 @@ All build artifacts are uploaded directly to the GitHub Release via `gh release 
 **Variables required:** `BACKEND_URL`
 
 > **Why `notify-backend` is in `release.yml` and not a separate workflow:** GitHub Actions blocks cross-workflow triggers fired by `GITHUB_TOKEN`. The notify step must run in the same workflow as the release creation to avoid the permission restriction.
+
+---
+
+## clean_stale_branches.yml — Stale branch cleanup
+
+**Trigger:** schedule, daily at 00:00 UTC
+
+Runs [`fpicalausa/remove-stale-branches`](https://github.com/fpicalausa/remove-stale-branches) v2.4.0 with `dry-run: true`, so it only lists the branches it would delete in the job log. Check that output before setting `dry-run: false`.

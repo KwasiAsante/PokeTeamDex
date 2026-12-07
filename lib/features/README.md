@@ -27,7 +27,7 @@ Pokémon browser across all 9 generations.
 
 | Screen | Description |
 | ------ | ----------- |
-| `PokemonListScreen` | Infinite-scroll list (50/page); search, gen/type/game filter, sort; form chip on every tile/card |
+| `PokedexScreen` | Infinite-scroll list (50/page); search, gen/type/game filter, sort; form chip on every tile/card |
 | `PokemonDetailScreen` | Tabbed detail: Overview, Stats, Abilities, Moves, Evolutions, Forms, Locations. Moves tab: game chips in release order, newest first, with short labels (`kVersionGroupOrder`, `versionGroupLabel`); the TM / HM / TR group shows each move's machine for the selected game (`TM24`, links to the item, from `MoveLearnDetail.machine`, #526) and sorts TMs, HMs, TRs by number, Showdown-only rows (no machine) last; a game with no machine data looks as before |
 | `FormPickerSheet` (`presentation/widget/`) | Bottom-sheet form picker opened from list card chips and detail header |
 
@@ -111,7 +111,7 @@ Moves browser with full detail.
 - Search by name
 - Filter by damage class (Physical / Special / Status) and type (all 18)
 - Z-move, Max move, G-Max move chips on tiles
-- `MoveDetailBottomSheet` — type, category, power, accuracy, PP, effect, contest data, TM/HM/TR list (from the backend catalog, #525: per game, newest first, the machine's label and that game's disc read from its catalog item; offline the catalog entry has them from the bundled `shared/machines.json`, #538, with no discs), Learned by Pokémon list
+- `MoveDetailScreen` (`/moves/:name`) — type, category, power, accuracy, PP, effect, contest data, TM/HM/TR list (from the backend catalog, #525: per game, newest first, the machine's label and that game's disc read from its catalog item; offline the catalog entry has them from the bundled `shared/machines.json`, #538, with no discs), Learned by Pokémon list
 
 ---
 
@@ -122,7 +122,7 @@ Items browser.
 - Search by name, or by a move a TM/HM/TR teaches in any game (#540); pocket filter; "Gen" chip (generation introduced, 1–9, #540); sort A→Z / Z→A / ID↑ / ID↓
 - Machines pocket: a type chip row filters TMs/HMs/TRs by their newest game's move type (`BackendItemEntry.defaultMachine`); leaving the pocket clears it (#540)
 - A machine's row shows its move and type (`shownMachine`: the move a search matched, else the newest game's) instead of the category chip
-- `ItemDetailBottomSheet` — title (the catalog's display name, e.g. `TM112`; PokéAPI's English name offline, the title-cased slug only without either), sprite (the catalog's, from the sprite service; PokéAPI's only while it loads or offline), fling power, attributes, effect, flavor text, baby trigger, move taught (TM/HM/TR, from the backend catalog, #525: per game, newest first, its disc, the move and its type at the time; offline from the bundled `shared/machines.json`, #538, with no discs), Held by Pokémon
+- `ItemDetailScreen` (`/items/:name`) — title (the catalog's display name, e.g. `TM112`; PokéAPI's English name offline, the title-cased slug only without either), sprite (the catalog's, from the sprite service; PokéAPI's only while it loads or offline), fling power, attributes, effect, flavor text, baby trigger, move taught (TM/HM/TR, from the backend catalog, #525: per game, newest first, its disc, the move and its type at the time; offline from the bundled `shared/machines.json`, #538, with no discs), Held by Pokémon
 
 ---
 
@@ -131,7 +131,7 @@ Items browser.
 Abilities browser.
 
 - Search by name; generation filter (Gen 3–9)
-- `AbilityDetailBottomSheet` — generation, main-series flag, short/long effect, generation-specific effect changes, Pokémon list
+- `AbilityDetailScreen` (`/reference/abilities/:name`) — generation, main-series flag, short/long effect, generation-specific effect changes, Pokémon list
 
 ---
 
@@ -141,7 +141,7 @@ Type effectiveness reference.
 
 - Full 18×18 attack vs defence matrix
 - Colour-coded cells: 2× (green), ½× (red), 0× (dark), 1× (neutral)
-- `TypeDetailBottomSheet` — attacking and defending matchups for a single type
+- `_TypeDetailSheet` (bottom sheet) — attacking and defending matchups for a single type
 
 ---
 

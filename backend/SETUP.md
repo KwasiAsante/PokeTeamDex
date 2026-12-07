@@ -4,7 +4,7 @@
 
 | Environment | API Host | Database |
 |---|---|---|
-| Local dev | Docker Compose (`localhost:8000`) | `postgres:16` container (`docker-compose.yml`) |
+| Local dev | Docker Compose (API `localhost:8009`, sprite service `localhost:8010`) | `postgres:16` container (`docker-compose.yml`) |
 | Production | Self-hosted server, Docker Compose (`https://poketeamdex.duckdns.org`) | [Neon](https://neon.com) (Postgres 18, AWS `us-east-1`, free plan) |
 
 The API and the database are independent. The production compose stack runs the API
@@ -21,8 +21,8 @@ Requires: [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
 ```bash
 cd backend
-docker compose up          # API + local Postgres; start.sh runs migrations automatically
-open http://localhost:8000/docs
+docker compose up          # API + local Postgres + sprite service; start.sh runs migrations automatically
+open http://localhost:8009/docs   # the local compose file maps the API to 8009
 ```
 
 To stop: `docker compose down`
@@ -562,6 +562,27 @@ curl -s "https://poketeamdex.duckdns.org/items/leftovers" | grep -o '"sprite":"[
 
 No cache flush: the catalog cache keeps PokéAPI's URLs and the icons are swapped in per response.
 
+#### TM/HM/TR data and discs (#522–#524)
+
+Machine data comes from `shared/machines.json`, which both images copy. Items get their
+generation, name and `machines`; learnsets get each machine row's TM (`machine`); each game's
+machine gets its own disc. Roll it out sprite service first:
+
+```bash
+# 1. Sprite service with the per-game machine keys (#523), then rebuild the index to file them.
+docker compose pull sprites && docker compose up -d sprites
+docker exec poketeamdex_sprites python -m app.index build
+# 2. The API (#522, #524). The catalog rebuilds itself on start (CATALOG_VERSION changed).
+docker compose pull api && docker compose up -d api
+# 3. Learnsets cached before #522 have machine: null until flushed.
+curl -X DELETE -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
+  "https://poketeamdex.duckdns.org/admin/cache/pokemon?all=true"
+```
+
+Until step 1 is done, `machines[].sprite` is null (logged once per item). A newer
+`machines.json` later needs only the new images and an index rebuild: the API refreshes machine
+fields from the file on every start.
+
 ---
 
 ## Generating Migrations
@@ -579,5 +600,5 @@ docker compose exec api alembic revision --autogenerate -m "describe your change
 
 ## Pointing Flutter at the API
 
-Development: `http://localhost:8000` (Settings → API Base URL).
+Development: `http://localhost:8009` (Settings → API Base URL).
 Production: `https://poketeamdex.duckdns.org` (`BACKEND_URL` GitHub variable).

@@ -4,6 +4,40 @@ All notable changes to PokeTeamDex are documented here.
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **TMs, HMs and TRs** (closes investigation #467) — `shared/machines.json`, generated from PokéAPI's CSVs by `scripts/sync_machines.py`, gives every machine its move and type in each game (#521); the backend gives all items a generation and a proper name (`TM02`, not `Tm02`) and adds machine data to items, moves and learnsets (#522); the sprite service files a type disc per item and game (#523) and the backend shows the right disc per game (#524); item and move detail use the backend's machine data (#525); the Pokémon Moves tab shows TM numbers (#526); the app bundles `machines.json`, so machine data works offline and nothing calls PokéAPI's `/machine` any more (#538); the team builder move picker shows the format's TM numbers (#539); the items list gets a Gen filter, a machine type filter and search by the move a machine teaches (#540)
+- **Team list search, filter, sort and tags** (closes investigation #433) — search, filter and sort the team list (#460), a "Remember team list view" setting (#461), and tags on teams and folders, synced through the backend (#462, #463) with a tags UI and a Manage Tags screen (#464)
+- **Item and misc sprites from the sprite service** (closes investigation #411) — item and misc keys and sources (#416), item lookup and preferences (#417), item and misc admin API (#418) and admin UI (#419); the backend overlays item icons (#420) and the item detail header uses them (#421), with a change report before the cut-over (#422); misc lookup (#423) and a backend `/misc` controller (#424); ribbon images from `/misc/ribbon` (#425)
+- **Ribbon catalog from PokeSprite's `misc.json`**, checked against PKHeX, replacing the hand-written catalog and its made-up ribbons (#490); the catalog is complete against PKHeX's ribbon tables (#208); stored ribbon IDs are migrated on the app (Drift schema 14) and the backend (Alembic `0012`) so sync can't bring old IDs back (#491)
+- CI: `pr-check.yml` runs `flutter analyze` and `flutter test` on every PR (#455); backend tests run on PRs (#477); `scripts/` tests run in CI
+- Sprite service: git clones' working trees are emptied after each import, saving about 5 GB (#485)
+
+### Changed
+
+- **Faster team screens** (closes investigation #451) — stale-while-revalidate for the per-slot backend providers (#496), with entry expiry extended when a refresh finds nothing changed (#510); folder teams built lazily (#497); the API base URL kept in memory and at most 6 `/pokemon/*` requests in flight (#498); team detail requests forms/varieties only for slots that use them (#499); static placeholders instead of per-slot spinners (#504); a dedicated sprite image cache so images aren't downloaded again on every start (#505)
+- **Every Pokémon image from the backend** — G-Max artwork from the backend varieties through one shared lookup (#515); slot thumbnails from the team list icon, with `pokemonHomeUrl` deleted (#516); the slot picker and location detail use backend sprites (#517); the team list waits for backend data instead of fetching PokéAPI sprites first (#453)
+- Android on AGP 9.3.1 / Gradle 9.5.0 with built-in Kotlin; CI pinned to Flutter 3.50.1 (#428)
+- Linux: `tray_manager` 0.9 native API; libayatana no longer built or bundled (#429)
+- Migrated to the `material_ui` package, and Flutter dependencies updated to latest (#431)
+- `window_manager` 0.7 native API (#442); the PS folder picker uses `FilePicker.pickDirectory()` (#432)
+- Web no longer asks for push notification permission: push was never delivered there (#443)
+- Sprite service: Pillow 13.0.0, fixing 43 Dependabot alerts (#441)
+
+### Fixed
+
+- Web: browsers kept serving an old build from cache until a hard reload (#449); missing `/assets/` files returned `index.html` cached for a year (#457); the web app crashed on startup when `.env` was missing (#481)
+- An expired or rejected sign-in token now signs out with "Session expired — sign in again." instead of retrying forever and risking unsynced edits (#438)
+- Android background sync never ran, because the WorkManager task didn't pass the token (#479)
+- Emerald and HGSS animated sprites animate on web (served as animated WebP) (#435)
+- The `/resolved` navigation links (`moves_url`, `smogon_url`, …) point at the real routes (#494, #531)
+- Item detail title uses the catalog name (`TM112`, not `Tm112`)
+- Sprite lookups read one index snapshot per request
+
+---
+
 ## [1.2.0] — 2026-12-03
 
 Backend API is now **2.0.0** (was 1.0.0): every Pokémon image URL is now chosen by the new sprite service, and clients no longer build or override sprite URLs themselves.

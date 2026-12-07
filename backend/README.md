@@ -10,10 +10,10 @@ Stateless REST API for PokeTeamDex. Stores team data in PostgreSQL and exposes a
 
 | Layer | Technology |
 |-------|-----------|
-| Framework | FastAPI 0.115 |
+| Framework | FastAPI 0.138 |
 | Runtime | Python 3.12 |
 | ORM | SQLAlchemy 2.0 (async) |
-| DB | PostgreSQL 16 |
+| DB | PostgreSQL — 16 locally (compose), 18 in production (Neon) |
 | Migrations | Alembic |
 | Auth | JWT (HS256) via `PyJWT`, bcrypt password hashing |
 | Server | Uvicorn |
@@ -43,7 +43,8 @@ backend/
 │   ├── models/
 │   │   ├── user.py       # User ORM model
 │   │   ├── team.py       # Tag, Team, TeamSlot, TeamFolder, PokemonInstance ORM models
-│   │   └── pokemon_resolved.py  # PokemonResolved cache table
+│   │   ├── pokemon_resolved.py  # PokemonResolved cache table
+│   │   └── catalog_cache.py     # CatalogCache table (moves/items/abilities, last good /misc answers)
 │   ├── schemas/
 │   │   ├── auth.py       # RegisterRequest, LoginRequest, TokenResponse
 │   │   ├── team.py       # SyncOp variants, SyncPushRequest, SyncPushResponse,
@@ -66,6 +67,8 @@ backend/
 │       ├── config.py     # Pydantic Settings — reads from .env
 │       ├── security.py   # create_access_token, verify_token, get_password_hash
 │       ├── deps.py       # get_current_user dependency (JWT → User)
+│       ├── logging.py    # JSON stdout, rotating file (LOG_DIR), Loki push
+│       ├── loki.py       # Loki push client
 │       └── openapi.py    # /docs helpers: gen / fixed-value dropdowns that don't change validation (#405)
 ├── alembic/
 │   ├── env.py
@@ -88,7 +91,8 @@ backend/
 │   ├── backup.sh           # dump → restore → verify row counts → rotate; daily loop
 │   └── .env.example
 ├── Dockerfile
-├── docker-compose.yml
+├── docker-compose.yml       # Local: Postgres + API (:8009) + sprite service (:8010)
+├── docker-compose.prod.yml  # Prod: API (:8000) + sprite service; Neon via DATABASE_URL
 ├── requirements.txt
 └── start.sh              # alembic upgrade head → uvicorn
 ```
@@ -98,15 +102,15 @@ backend/
 ## Running Locally
 
 ```bash
-# Start PostgreSQL + API
-docker-compose up -d
+# Start PostgreSQL + API + sprite service
+docker compose up -d
 
-# Check health
-curl http://localhost:8000/health
+# Check health (the local compose file maps the API to port 8009)
+curl http://localhost:8009/health
 # → {"status": "ok"}
 
-# View interactive API docs (only served when DEBUG=true)
-open http://localhost:8000/docs
+# View interactive API docs (only served when DEBUG=true, which the local compose file sets)
+open http://localhost:8009/docs
 ```
 
 In `/docs`, click **Authorize** to send credentials with every request: *HTTPBearer* takes the `access_token` from `POST /auth/login`, *AdminSecret* / *NotifySecret* take `NOTIFY_UPDATE_SECRET` for the `/admin` endpoints. `gen` parameters are 1–9 dropdowns. `/redoc` and `/openapi.json` follow the same `DEBUG` switch.
@@ -123,6 +127,12 @@ In `/docs`, click **Authorize** to send credentials with every request: *HTTPBea
 | `PUBLIC_BASE_URL` | Public scheme + host, e.g. `https://poketeamdex.duckdns.org`. Prefix of the `/pokemon` navigation URLs (`moves_url`, `resolved_url`, …); set it behind a TLS-terminating proxy, or they come out as `http://`. Empty = taken from the request (local dev). |
 | `SPRITE_SERVICE_URL` | The sprite service (#358), e.g. `http://sprites:8010` (both compose files set this). When set, `/resolved`, `/varieties` and `/forms` take every `sprite_urls` set (and forms' `front_sprite_url`) from it, per response, and `/items` and `/items/{id_or_name}` each item's `sprite` (#420). Empty or unreachable = the URLs built here (upstream GitHub/Showdown) and PokéAPI's item URLs. |
 | `SPRITE_SERVICE_TIMEOUT` | Seconds to wait for the sprite service per request (default 2). After a failure it's skipped for 30 s. |
+| `NOTIFY_UPDATE_SECRET` | Secret for `POST /admin/notify-update` (`X-Notify-Secret`) and the other `/admin` endpoints (`X-Admin-Secret`); the sprite service uses it as `BACKEND_ADMIN_SECRET` to flush caches. Empty = those endpoints refuse every request. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase service account JSON for the `app-updates` push sent by `/admin/notify-update`. Default `{}` = no push. |
+| `APP_VERSION` | Latest app version reported by `GET /admin/version` until the first `notify-update` after a restart (default `1.0.0`). |
+| `LOKI_URL` | Loki push URL for the API's logs (default `http://loki:3100`); logs also go to stdout and `LOG_DIR`. |
+| `LOG_DIR` | Folder for the rotating log file (default `./logs`). |
+| `SHARED_DIR` / `PS_DATA_DIR` | The repo's `shared/` and `shared/ps_data/` (`/app/shared`, `/app/shared/ps_data` in Docker; `../shared`, `../shared/ps_data` by default). |
 
 ## Migrations
 
@@ -169,7 +179,7 @@ Returns all entities belonging to the authenticated user that were updated after
 
 ### GET /ps-data/version
 
-Returns SHA-256 hashes of the bundled PS data files. The Flutter app compares these against its cached versions and downloads updates via `/ps-data/file/:name` if they differ.
+Returns SHA-256 hashes of the PS data files in `shared/ps_data/`; `GET /ps-data/file/:name` serves one file. The app no longer calls either (since #299 it gets PS data merged into the backend's responses and uses its bundled copy offline); nothing in this repo calls them now.
 
 ### GET /pokemon/{name_or_id}/resolved?gen=N&includes=varieties,forms,smogon
 
@@ -215,12 +225,12 @@ Paginated catalogs (`page`/`page_size`, default 50/max 1000), consolidated from 
 
 **Item gen and name (#522):** PokéAPI items have no `generation` field. `gen` is Showdown's when it has the item; else the first game with a machine for it (TMs/HMs/TRs, from `shared/machines.json`); else the lowest generation in PokéAPI's `game_indices`; else 1. `display_name` is Showdown's name, else PokéAPI's English name (`TM02`, not `Tm02`). `is_battle_relevant` still means "has a Showdown entry" (so TRs are, TMs aren't).
 
-**Machines (#522):** `shared/machines.json` (generated by `scripts/sync_machines.py`, loaded at startup by `machine_data`) gives each TM/HM/TR item `machine_kind` (`tm`/`hm`/`tr`) and `machines`: `[{version_group, gen, label, move, type, sprite}]` in release order, where `type` is the move's type in that game (`unknown` for ???). Each move gets `machines`: `[{version_group, gen, item, label}]`. `sprite` stays null until the sprite service provides per-game discs (#523/#524). Machine fields are refreshed from the file on every start, so a newer `machines.json` needs no catalog rebuild; nothing calls PokéAPI's `/machine`.
+**Machines (#522):** `shared/machines.json` (generated by `scripts/sync_machines.py`, loaded at startup by `machine_data`) gives each TM/HM/TR item `machine_kind` (`tm`/`hm`/`tr`) and `machines`: `[{version_group, gen, label, move, type, sprite}]` in release order, where `type` is the move's type in that game (`unknown` for ???). Each move gets `machines`: `[{version_group, gen, item, label}]`. `sprite` is the sprite service's disc for that game (#524, see *Machine discs* below). Machine fields are refreshed from the file on every start, so a newer `machines.json` needs no catalog rebuild; nothing calls PokéAPI's `/machine`.
 
 A one-time background task fetches PokéAPI detail for every entry at startup (same idea as the Smogon preload above). List endpoints return `503` for a short window after a cold start while this is in progress. Single-entry endpoints (`GET /moves/{id_or_name}`, `/items/{id_or_name}`, `/abilities/{id_or_name}`) are always available — they fall back to a live PokéAPI fetch when an entry isn't in the in-memory catalog yet.
 
 - `GET /moves?gen=9&damage_class=physical&is_z_move=false` — filters: `gen`, `damage_class` (physical/special/status), `contest_type`, `is_z_move`, `is_max_move`.
-- `GET /items?category=mega-stones&is_berry=true` — filters: `gen`, `category` (PokéAPI item-category name), `is_mega_stone`, `is_z_crystal`, `is_berry`, `is_plate`, `is_memory`.
+- `GET /items?category=mega-stones&is_berry=true` — filters: `gen`, `category` (PokéAPI item-category name), `is_mega_stone`, `is_z_crystal`, `is_berry`, `is_plate`, `is_memory`, `is_battle_relevant`.
 - `GET /abilities?pokemon=pikachu` — with `pokemon` (name or Pokédex species number), ignores pagination/`gen` and returns that Pokémon's abilities directly with `slot` (1, 2, or 3=hidden) populated. Without it, paginated by `gen`.
 
 **Item icons (#420):** with `SPRITE_SERVICE_URL` set, `GET /items` and `GET /items/{id_or_name}` replace each returned item's `sprite` with the sprite service's choice, in one `POST /v1/items/resolve` per response (the page's items only; batches of 500). An item the service has no file for keeps PokéAPI's URL; an item name the service doesn't know keeps it too and is logged once. The in-memory catalog and `catalog_cache` keep PokéAPI's URL, the fallback while the service is down. Pokémon and items share one client (`sprite_client`), so a failure on either skips both for 30 s. **Machine discs (#524):** a TM, HM or TR's `machines[].sprite` is the sprite service's disc for that game's key, `<item>@<version_group>` (`tm02@scarlet-violet`, #523), asked for in the same call; the item's own `sprite` is its default (newest) game's disc. A game's `sprite` is null while the service is down or has no file for it, and when the service's index has no per-game keys (built before #523; logged once per item).
