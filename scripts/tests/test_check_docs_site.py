@@ -69,3 +69,8 @@ def test_built_site_page_not_loading_parent_json_is_reported(tmp_path):
 
 def test_complete_built_site_has_no_problems(tmp_path):
     assert check_built_site(_site(tmp_path)) == []
+
+
+def test_allows_android_emulator_host_alias():
+    # The emulator's fixed alias for the host machine, shown in the app's Settings.
+    assert find_secrets("Android emulator: http://10.0.2.2:8000") == []

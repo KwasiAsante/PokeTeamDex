@@ -53,6 +53,10 @@ nav:
   - Home: index.md
   - Using the app:
       - using/index.md
+      - Install: using/install.md
+      - Accounts and sync: using/accounts-and-sync.md
+      - Building teams: using/teams.md
+      - Settings: using/settings.md
   - Use the hosted instance:
       - hosted/index.md
   - Run your own:
