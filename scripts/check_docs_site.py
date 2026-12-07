@@ -5,8 +5,9 @@
   Pages, where the site lives under /PokeTeamDex/.
 - Secrets copied from env files or server notes: webhook URLs, GitHub tokens,
   database URLs with a real password, IP addresses.
-- The built API reference: both schemas present, and each page loading its
-  schema from the parent folder (pages are served at reference/<svc>/).
+- The built API reference: both schemas present and free of secrets (route
+  docstrings publish through them), and each page loading its schema from the
+  parent folder (pages are served at reference/<svc>/).
 
 Usage:
     python scripts/check_docs_site.py --docs docs/site --site site
@@ -39,7 +40,7 @@ def find_secrets(text: str) -> list[str]:
     found = _WEBHOOK.findall(text) + _GH_TOKEN.findall(text)
     for m in _DB_URL.finditer(text):
         password = m.group(1)
-        if password.startswith("<") or "…" in password or password.lower() in _PLACEHOLDER_PASSWORDS:
+        if "…" in password or password.lower() in _PLACEHOLDER_PASSWORDS:
             continue
         found.append(m.group(0))
     found += [ip for ip in _IP.findall(text) if ip not in _LOCAL_IPS]
@@ -50,8 +51,13 @@ def check_built_site(site: Path) -> list[str]:
     """Problems with the built API reference under ``site``."""
     problems = []
     for svc in ("backend", "sprites"):
-        if not (site / "reference" / f"{svc}.json").is_file():
+        schema = site / "reference" / f"{svc}.json"
+        if not schema.is_file():
             problems.append(f"reference/{svc}.json missing (run scripts/export_openapi.py first)")
+        else:
+            # Route docstrings publish through the schema, so scan it like a page.
+            problems += [f"reference/{svc}.json: possible secret {hit!r}"
+                         for hit in find_secrets(schema.read_text(encoding="utf-8"))]
         page = site / "reference" / svc / "index.html"
         if not page.is_file():
             problems.append(f"reference/{svc}/index.html missing")

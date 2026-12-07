@@ -13,7 +13,7 @@ services:
     command: sh /app/start.sh
 
   # Self-hosted sprite service (#244). Serves /files/... itself; point any
-  # reverse proxy at port 8010 (see backend/SETUP.md → "Sprite service").
+  # reverse proxy at port 8010 (see https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/).
   # Shares this project's network, so the API reaches it at http://sprites:8010.
   sprites:
     # Built by .github/workflows/deploy-sprites.yml. Set SPRITES_IMAGE_TAG to test a branch build.

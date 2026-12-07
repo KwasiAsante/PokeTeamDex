@@ -79,3 +79,9 @@ def test_allows_android_emulator_host_alias():
 def test_allows_local_dev_compose_credentials():
     # backend/docker-compose.yml's throwaway dev database, committed in the repo.
     assert find_secrets("postgresql+asyncpg://dev:dev@db:5432/poketeamdex") == []
+
+
+def test_built_site_secret_in_schema_is_reported(tmp_path):
+    site = _site(tmp_path)
+    (site / "reference" / "backend.json").write_text('{"description": "hook https://discord.com/api/webhooks/1/x"}')
+    assert any("backend.json" in p and "secret" in p for p in check_built_site(site))

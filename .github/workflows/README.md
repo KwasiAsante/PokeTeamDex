@@ -50,7 +50,7 @@ Builds the Flutter web target and deploys to Firebase Hosting at **https://poket
 
 **Trigger:** pull request targeting `main` or push to `main`, when `docs/site/`, `mkdocs.yml`, the backend or sprite service app code or requirements, `shared/`, `scripts/export_openapi.py`, `scripts/check_docs_site.py` or this workflow changes; also manually dispatchable via `workflow_dispatch`
 
-Builds the docs site (#403) and deploys it to GitHub Pages at **https://kwasiasante.github.io/PokeTeamDex/**. Steps: export both services' OpenAPI schemas with `scripts/export_openapi.py` (each from its own virtualenv, no server or database), `zensical build --strict` (broken links fail), then `scripts/check_docs_site.py` (absolute links, possible secrets, the built API reference). PRs stop there; pushes to `main` upload the site and deploy it with `actions/deploy-pages` (`pages: write`, `id-token: write`, `github-pages` environment). Deploys never cancel each other. Needs no secrets. See `docs/site/README.md`.
+Builds the docs site (#403) and deploys it to GitHub Pages at **https://kwasiasante.github.io/PokeTeamDex/**. Steps: export both services' OpenAPI schemas with `scripts/export_openapi.py` (each from its own virtualenv, no server or database), `zensical build --strict` (broken links fail), then `scripts/check_docs_site.py` (absolute links, possible secrets, the built API reference). PRs and manual runs on other branches stop there; pushes to (and manual runs on) `main` upload the site and deploy it with `actions/deploy-pages` (`pages: write`, `id-token: write`, `github-pages` environment). Deploys never cancel each other. Needs no secrets. See `docs/site/README.md`.
 
 ---
 
@@ -73,7 +73,7 @@ Builds the FastAPI Docker image and pushes it to GHCR as `ghcr.io/kwasiasante/po
 
 Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-backup:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-neon-local-backup`) for testing before merge.
 
-> Publishes only. On the server: `cd ~/docker/services/poketeamdex-backup && docker compose pull && docker compose up -d`. See `backend/SETUP.md` → Backups.
+> Publishes only. On the server: `cd ~/docker/services/poketeamdex-backup && docker compose pull && docker compose up -d`. See [Backups](https://kwasiasante.github.io/PokeTeamDex/operations/backups/).
 
 ---
 
@@ -83,7 +83,7 @@ Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as
 
 Runs the sprite service's pytest suite, then builds the self-hosted sprite service (#244) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-sprites:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-sprite-service-skeleton`) for testing before merge. The image isn't pushed if the tests fail.
 
-> Publishes only. On the server: `docker compose pull sprites && docker compose up -d sprites`. See `backend/SETUP.md` → Sprite service.
+> Publishes only. On the server: `docker compose pull sprites && docker compose up -d sprites`. See [Running the sprite service](https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/).
 
 ---
 

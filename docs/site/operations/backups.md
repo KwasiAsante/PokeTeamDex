@@ -75,23 +75,23 @@ cp .env .env.db.bak
 # In .env (no SSL inside Docker):
 # DATABASE_URL=postgresql+asyncpg://backup:<backup-db-password>@backup-db:5432/poketeamdex
 docker compose up -d                                          # recreates the API container
-docker network connect <backup-project>_default poketeamdex_api   # join the backup stack's network
+docker network connect poketeamdex-backup_default poketeamdex_api   # join the backup stack's network
 docker restart poketeamdex_api
 docker logs -f --tail=50 poketeamdex_api
 ```
 
-`<backup-project>` is the backup stack's Compose project name (its folder name
-by default). To go back, dump `backup-db` from inside its network and restore
+The backup stack's compose file fixes its project name (`poketeamdex-backup`),
+so its network is always `poketeamdex-backup_default`, whatever its folder. To
+go back, dump `backup-db` from inside its network and restore
 it into your real database (wipe its `public` schema first), then restore
 `.env.db.bak` and `docker compose up -d`:
 
 ```bash
 cd <backup-dir>
-docker run --rm --network <backup-project>_default -v "$PWD/dumps":/dump postgres:18 \
+docker run --rm --network poketeamdex-backup_default -v "$PWD/dumps":/dump postgres:18 \
   pg_dump -Fc -n public --no-owner --no-acl \
   -d "postgresql://backup:<backup-db-password>@backup-db:5432/poketeamdex" -f /dump/failback.dump
 ```
 
 !!! example "The owner's setup"
-    `<backup-dir>` is `~/docker/services/poketeamdex-backup`, so
-    `<backup-project>_default` is `poketeamdex-backup_default`.
+    `<backup-dir>` is `~/docker/services/poketeamdex-backup`.

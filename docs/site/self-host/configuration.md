@@ -12,7 +12,7 @@ file. Names only here; never paste real values into docs, issues or chats.
 | `ALGORITHM` | `HS256` | JWT algorithm. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` | Login lifetime (30 days). |
 | `PUBLIC_BASE_URL` | empty | `https://<api-host>`. Prefix of the `/pokemon` navigation URLs; set it behind a TLS-terminating proxy or they come out as `http://`. Empty = taken from the request (fine locally). Changing it needs a [`/resolved` cache flush](../operations/caches.md). |
-| `NOTIFY_UPDATE_SECRET` | empty | Secret for every `/admin` endpoint (`X-Admin-Secret`, `X-Notify-Secret`). Empty = those endpoints refuse every request. The sprite service uses it to flush the API's caches. |
+| `NOTIFY_UPDATE_SECRET` | empty | Secret for the `/admin` endpoints (`X-Admin-Secret`, `X-Notify-Secret`; `GET /admin/version` is public). Empty = those endpoints refuse every request. The sprite service uses it to flush the API's caches. |
 | `SPRITE_SERVICE_URL` | `http://sprites:8010` in the compose file | Where the API asks for sprite URLs. Empty (`SPRITE_SERVICE_URL=`) = upstream URLs only. |
 | `SPRITE_SERVICE_TIMEOUT` | `2` | Seconds to wait for the sprite service; after a failure it is skipped for 30 s. |
 | `DEBUG` | `false` | `true` serves interactive API docs at `/docs`, `/redoc`, `/openapi.json`. Keep it off on a public server. |
@@ -20,7 +20,8 @@ file. Names only here; never paste real values into docs, issues or chats.
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | `{}` | Firebase service account for release push notifications. `{}` = no push. |
 | `LOKI_URL` | `http://loki:3100` | Loki push URL for logs. Logs also go to stdout and `LOG_DIR`. See [Logs](../operations/logs.md). |
 | `LOG_DIR` | `./logs` | Folder for the rotating log file. |
-| `PS_DATA_DIR` | `../shared/ps_data` | Showdown data folder (`/app/shared/ps_data` in the image; leave it). |
+| `SHARED_DIR` | `../shared` | Game data folder. **Set it to `/app/shared` in Docker**: the image copies the data there but doesn't set this, and the default misses it. |
+| `PS_DATA_DIR` | `../shared/ps_data` | Showdown data folder. **Set it to `/app/shared/ps_data` in Docker**, for the same reason. |
 
 ## Sprite service
 

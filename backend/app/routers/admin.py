@@ -94,9 +94,9 @@ async def notify_update(
     Called by `release.yml`'s `notify-backend` job after a tagged release
     finishes building.
 
-    Updates the in-memory latest version and release URL that the app's update
-    checker reads via `GET /admin/version`, then sends an FCM push notification
-    to the `app-updates` topic (if Firebase is configured). Requires the
+    Updates the in-memory latest version and release URL reported by
+    `GET /admin/version`, then sends an FCM push notification to the
+    `app-updates` topic (if Firebase is configured). Requires the
     `X-Notify-Secret` header (`NOTIFY_UPDATE_SECRET`).
     """
     _require_admin_secret(x_notify_secret)
@@ -116,9 +116,9 @@ async def get_version() -> dict:
     Returns the most-recently-notified app version and its release URL.
     No secret needed.
 
-    Polled by the Flutter app at startup to decide whether to prompt the
-    user to update. Falls back to the server's `APP_VERSION` env var
-    until `POST /admin/notify-update` is called for the first time.
+    Falls back to the server's `APP_VERSION` env var until
+    `POST /admin/notify-update` is called for the first time. The app doesn't
+    call this: it checks GitHub Releases for updates itself.
     """
     return {
         "latest_version": _latest_version,

@@ -238,7 +238,7 @@ Checks the docs site (#403) for what `zensical build --strict` doesn't catch. CI
 
 - **Absolute links** (`](/x)`, `href="/x"`): fine locally, 404 on GitHub Pages, where the site lives under `/PokeTeamDex/`
 - **Possible secrets** in `docs/site/**/*.md`: Discord webhook URLs, GitHub tokens, database URLs with a real password (placeholders like `<password>` and local-dev defaults like `password`, `postgres`, `dev` pass), IP addresses other than `127.0.0.1`, `0.0.0.0` and `10.0.2.2` (the Android emulator's host alias)
-- **Built API reference**: `reference/backend.json` and `reference/sprites.json` exist, and each reference page loads `../<svc>.json`
+- **Built API reference**: `reference/backend.json` and `reference/sprites.json` exist and pass the same secret scan (route docstrings publish through them), and each reference page loads `../<svc>.json`
 
 ### Usage
 

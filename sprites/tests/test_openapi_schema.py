@@ -42,3 +42,11 @@ def test_every_route_is_in_schema(settings):
     assert schema["info"]["title"] == "PokeTeamDex Sprite Service"
     checked = _assert_routes_in_schema(app, schema["paths"])
     assert checked >= 30  # 31 schema paths today; guards the walk itself
+
+
+def test_only_admin_ui_pages_are_hidden_from_the_reference(settings):
+    # The /admin web UI's HTML pages are the only routes left out of the schema;
+    # an API route (/v1/..., /health) hidden by mistake would vanish from the reference.
+    hidden = [path for path, _, in_schema in _api_routes(create_app(settings).routes) if not in_schema]
+    assert hidden, "expected the admin UI pages to be hidden"
+    assert all(p == "/admin" or p.startswith("/admin/") for p in hidden), hidden

@@ -63,6 +63,7 @@ KEY_ENDPOINTS = [
     ("get", "/misc/{category}"),
     ("get", "/misc/{category}/{name}"),
     ("delete", "/admin/cache/misc"),
+    ("get", "/admin/version"),
 ]
 
 
@@ -75,6 +76,7 @@ KEY_FACTS = {
                                                 "DELETE /admin/cache/pokemon?all=true",
                                                 "No authentication"],
     ("post", "/admin/notify-update"): ["release.yml", "GET /admin/version"],
+    ("get", "/admin/version"): ["GitHub Releases"],
     ("get", "/moves"): ["damage_class", "machines"],
     ("get", "/items"): ["is_mega_stone", "shared/machines.json"],
     ("delete", "/admin/cache/pokemon"): ["X-Admin-Secret", "all=true"],
@@ -94,3 +96,17 @@ def test_key_endpoints_have_descriptions():
         assert len(description) >= 40, f"{method.upper()} {path}: {description!r}"
         for fact in KEY_FACTS.get((method, path), []):
             assert fact in description, f"{method.upper()} {path} lacks {fact!r}"
+
+
+def test_docs_do_not_claim_the_app_reads_admin_version():
+    # The app checks GitHub Releases itself (lib/services/update/update_service.dart).
+    paths = app.openapi()["paths"]
+    for method, path in [("post", "/admin/notify-update"), ("get", "/admin/version")]:
+        description = paths[path][method].get("description") or ""
+        assert "update checker reads" not in description, path
+        assert "Polled by the Flutter app" not in description, path
+
+
+def test_no_route_is_hidden_from_the_reference():
+    hidden = [path for path, _, in_schema in _api_routes(app.routes) if not in_schema]
+    assert hidden == []

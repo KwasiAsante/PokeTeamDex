@@ -85,7 +85,7 @@ backend/
 │       ├── 0010_add_catalog_cache.py
 │       ├── 0011_add_tags.py  # tags table; tag_ids INTEGER[] on teams + team_folders (#462)
 │       └── 0012_ribbon_ids.py  # data: pre-#490 ribbon IDs → today's, retired ones dropped (#491)
-├── backup/               # Neon → local Postgres daily backup stack (see SETUP.md → Backups)
+├── backup/               # Neon → local Postgres daily backup stack (see the docs site: Server operations → Backups)
 │   ├── docker-compose.yml  # backup-db (postgres:18, no published port) + backup-runner
 │   ├── Dockerfile          # postgres:18 client tools + curl
 │   ├── backup.sh           # dump → restore → verify row counts → rotate; daily loop

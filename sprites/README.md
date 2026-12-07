@@ -197,45 +197,13 @@ How the Showdown import works:
 
 ### Custom art (#392)
 
-The `custom` source is art no other source has (a fan-made Unown A in the official-artwork style, …), from `<DATA_DIR>/custom/`. Its files are named for what they are, under the PokéAPI key they're for (an alias goes to its Pokémon, #390):
-
-| Name | Fills |
-|---|---|
-| `unown/artwork.png` | `official_artwork` (`artwork-shiny`, `-female`, `-female-shiny` for the others) |
-| `unown/home.png` | `home` and its variants the same way |
-| `pikachu/battle_front-gen5.gif` | the gen 5 battle sprite; without `-genN`, the Pokédex's (no gen) |
-| `meowstic/icon-female-shiny.webp` | `icon_female_shiny` |
-| `unown/artwork--fanart.png` | `--<label>` sets the file's style, to keep two versions apart (`style: fanart` in a rule) |
-
-Item and misc art (#416) goes in `items/<item key>/sprite.png` and `misc/<category>/<name>/sprite.png` (e.g. `items/leftovers/sprite--fanart.png`, `misc/ribbon/champion-ribbon/sprite.png`): one name, `sprite`, with the same `--<label>` for a style. The admin API lists, uploads and pins them (`domain` on `/v1/admin/custom`, #418); the admin UI doesn't yet (#419).
-
-PNG, GIF or WebP; lower case. `credits.yaml` maps a file to `artist` (required for an upload), `link` and `note` (e.g. the licence or permission); the admin UI shows them next to the file. A name it can't read, or a folder that isn't a Pokémon, lands in the Unmatched queue with the reason.
-
-- **Import:** `python -m app.importers import custom` (or Imports → custom, or any upload) publishes the folder's images as `files/custom/<time>/…` when they changed, then rebuilds the index. Credits stay in the folder, so editing one publishes nothing.
-- **Never a default:** no rule in `preferences.yaml` names `custom`, so a custom file is only used where a pin or a rule asks for it.
-- **Admin UI:** "Upload your own…" on any field of a Pokémon page (prefilled; "Pin it now" pins it to that field), or Preferences → Custom art (every file with its credit and pins; upload, edit credit, delete). An upload takes a few seconds: it imports and rebuilds the index.
+The `custom` source is art no other source has, from `<DATA_DIR>/custom/`: files named for the PokéAPI key and field they fill (an alias goes to its Pokémon, #390), item and misc art under `items/` and `misc/` (#416), credits in `credits.yaml`. It is published as `files/custom/<time>/…` when it changes and is **never a default**: no rule in `preferences.yaml` names `custom`, so a file is only used where a pin or rule asks for it. A name it can't read lands in the Unmatched queue with the reason. File naming, uploading and importing: [Imports → Your own art](https://kwasiasante.github.io/PokeTeamDex/sprites/imports/#your-own-art).
 
 Folder rules (git sources): each rule is a repo-relative folder (ending in `/`) or file, and the longest matching rule decides. That lets an excluded folder keep a re-included subfolder.
 
 ### `sources.toml`
 
-Optional overrides, read from `<DATA_DIR>/sources.toml`, so the server can change sources without an image rebuild:
-
-```toml
-[pokeapi]
-ref = "c0542f7c51215d9672439012838c99f520596cbd"   # pin instead of tracking master
-exclude_extra = ["sprites/pokemon/other/dream-world/"]
-
-[koenig]
-enabled = false   # skipped by `import --all`
-
-[showdown]
-folders_extra = ["itemicons", "types"]   # mirror more Showdown folders
-request_interval = 0.5                   # seconds between requests
-user_agent = "PokeTeamDex-sprite-mirror/1.0 (contact: you@example.com)"
-```
-
-Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the defaults), `include_extra` / `exclude_extra` (add to them), `exclude_names`. Showdown keys: `base_url`, `enabled`, `folders` (replaces the default list), `folders_extra` (adds to it), `request_interval`, `user_agent`. Unknown sources or keys are an error.
+Optional per-source overrides in `<DATA_DIR>/sources.toml` (pin a ref, add or drop folders, disable a source, Showdown request pacing), read without an image rebuild; unknown sources or keys are an error. Example and every key: [Imports → Changing sources without a rebuild](https://kwasiasante.github.io/PokeTeamDex/sprites/imports/#changing-sources-without-a-rebuild). Parsed by `app/importers/sources.py`.
 
 ## Index
 
@@ -243,16 +211,7 @@ Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the de
 
 **Default forms are aliases (#390).** A Pokémon's default form is the Pokémon itself, so when its name differs (`unown-a`, `burmy-plant`, `shellos-west`, `xerneas-active`: 26 species) it is an alias of the Pokémon's key (`unown`), the key the backend asks for. No file, pin or rule is stored under an alias: the build files its files under the Pokémon, the admin API saves a pin or rule sent for it on the Pokémon (the Pokémon's own wins on a clash), and the lookup API answers an alias like its Pokémon. The admin UI lists the Pokémon once, by the alias's name, and `/admin/pokemon/unown-a` redirects to `/admin/pokemon/unown`. The default form is the one whose form id is the Pokémon's id; PokéAPI's `is_default` flag decides only for varieties, because for Xerneas it names Neutral while form 716 (and the app's base form) is Active. A Pokémon PokéAPI gives forms it doesn't have (Mothim, Scatterbug, Spewpa: `noCosmeticFormsPokemon` in `shared/pokemon_registry.json`, the same list the app uses) owns all of them: every form name is an alias, and the admin lists it once by its own name. The build reads that list, so a change to it needs a rebuild (the image copies the file, so it also needs a new image).
 
-```bash
-python -m app.index build                  # rebuild (also: after imports)
-python -m app.index unmatched              # files with no key; exits 1 if any
-python -m app.index unmatched --known      # ...plus expected extras, counted by reason
-python -m app.index coverage               # species missing an icon / front / HOME / artwork
-python -m app.index show garchomp-mega-z   # every file for one key, with kind, style, size and path
-python -m app.index unmatched --domain item  # only item (or pokemon, misc) files
-python -m app.index coverage --items --misc  # ...plus item and misc keys with no file (report only)
-python -m app.index show type/fire         # works for item and misc keys too
-```
+Commands (`build`, `unmatched`, `coverage`, `show` and their options): [Index and checks](https://kwasiasante.github.io/PokeTeamDex/sprites/index-and-checks/).
 
 **Items and misc (#416).** The same build also files item and misc art, in two more **domains** next to `pokemon`:
 - **Item keys** are the backend catalog's item names (its `/items` `name`): PokéAPI's `items.csv` identifiers with a one-word `--suffix` cut off as the catalog cuts it (`normalium-z--held` → `normalium-z`, `bike--green` → `bike`; `storage-key--galactic-warehouse` keeps its suffix), plus every Showdown item PokéAPI doesn't have (`shared/ps_data/items.json`, slugged like the catalog: `PRZ Cure Berry` → `prz-cure-berry`). 12 of those are older names of items with art and are aliases, like a default form: `leek` → `stick`, `pretty-feather` → `pretty-wing`, and the Gen 2 Berries by effect (`berry` → `oran-berry`, `burnt-berry` → `aspear-berry`, `ice-berry` → `rawst-berry`, `miracle-berry` → `lum-berry`, …; the full list is `ALIASES` in `items.py`).
@@ -351,15 +310,7 @@ The misc section is seeded on its own, like items: an existing index gets it the
 
 Measured on 2026-12-04 against the local index: all 226 misc entries resolve; ribbons 53 `gen-8`, 2 `gen-6`, 32 `gen-4`, 25 `gen-3`; a whole category takes about 30 ms.
 
-```bash
-python -m app.lookup resolve xerneas --gen 6 --explain   # chosen files and the rule behind each
-python -m app.lookup resolve --item leftovers --explain  # an item's chosen file (#417)
-python -m app.lookup resolve --misc ribbon/champion-ribbon --explain  # a misc entry's (#423)
-python -m app.lookup prefs export [FILE]                 # database → YAML
-python -m app.lookup prefs load [FILE]                   # YAML → database (default: preferences.yaml)
-python -m app.lookup snapshot [-v]                       # compare with the backend's URLs; exits 1 on a difference
-python -m app.lookup snapshot --items [-v]               # what the item sprites change to (#422); exits 1 if any is lost
-```
+Commands (`resolve`, `prefs export`/`load`, `snapshot`): [Preferences and pins](https://kwasiasante.github.io/PokeTeamDex/sprites/preferences/#command-line) and [Index and checks](https://kwasiasante.github.io/PokeTeamDex/sprites/index-and-checks/#snapshot-checks).
 
 ### Snapshot check (#357 acceptance)
 
