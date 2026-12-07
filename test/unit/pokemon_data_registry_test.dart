@@ -792,4 +792,36 @@ void main() {
           endsWith('/shiny/female/indeedee.png'));
     });
   });
+
+  // ── Version group names are PokéAPI's ─────────────────────────────────────
+
+  group('version group names', () {
+    // PokéAPI version groups with no machines, so absent from machines.json.
+    const noMachines = {'legends-arceus'};
+
+    test('every registry version group is a PokéAPI name', () async {
+      // machines.json is built from PokéAPI's CSVs, so its version_groups
+      // keys are PokéAPI's own names. The registry once said
+      // "brilliant-diamond-and-shining-pearl", which PokéAPI never uses.
+      final machines = jsonDecode(await rootBundle.loadString('shared/machines.json'))
+          as Map<String, dynamic>;
+      final known = {
+        ...(machines['version_groups'] as Map<String, dynamic>).keys,
+        ...noMachines,
+      };
+      final r = PokemonDataRegistry.instance;
+      final names = {
+        for (final l in r.genToVersionGroups.values) ...l,
+        ...r.formatToVersionGroup.values,
+        ...r.genToLastVg.values,
+      };
+      expect(names.difference(known), isEmpty);
+    });
+
+    test('BD/SP is brilliant-diamond-shining-pearl, gen 8', () {
+      final r = PokemonDataRegistry.instance;
+      expect(r.formatToVersionGroup['bdsp'], 'brilliant-diamond-shining-pearl');
+      expect(r.vgToGen['brilliant-diamond-shining-pearl'], 8);
+    });
+  });
 }

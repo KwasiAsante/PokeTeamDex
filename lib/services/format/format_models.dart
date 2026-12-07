@@ -1,9 +1,33 @@
 import 'package:poke_team_dex/data/pokemon_data_registry.dart';
+import 'package:poke_team_dex/services/pokemon_resolved/models.dart' show MoveSummary;
 
 // Safe helpers — PS JSON can have unexpected types (e.g. accuracy: true,
 // type stored as nested object in some edge cases).
 String? _str(dynamic v) => v is String ? v : null;
 int? _int(dynamic v) => v is int ? v : null;
+
+/// The game whose TM/HM/TR numbers a [format] shows (#539): a game format's
+/// own version group (`formatToVersionGroup`: `sv` → `scarlet-violet`), else
+/// its gen's battle game (`genToLastVg`: SV for gen 9, SwSh for 8, USUM for
+/// 7, …). Null when the registry has neither.
+String? machineVersionGroupFor(GameFormat format) {
+  final registry = PokemonDataRegistry.instance;
+  if (format.type == FormatType.game) {
+    final vg = registry.formatToVersionGroup[format.id];
+    if (vg != null) return vg;
+  }
+  return registry.genToLastVg[format.gen];
+}
+
+/// Move → the TM/HM/TR item that teaches it in [versionGroup] (`tm126`), from
+/// each move's learn details (`MoveLearnDetail.machine`, #522). Moves without
+/// a machine row there are absent.
+Map<String, String> machineItemsFor(Iterable<MoveSummary> moves, String versionGroup) => {
+      for (final m in moves)
+        for (final d in m.learnDetails)
+          if (d.method == 'machine' && d.versionGroup == versionGroup && d.machine != null)
+            m.name: d.machine!,
+    };
 
 /// Reverse lookup of genToVersionGroups: which generation a PokéAPI
 /// version-group belongs to. Needed wherever PS data (keyed by raw generation

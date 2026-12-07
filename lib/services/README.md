@@ -37,7 +37,7 @@ merging that data server-side for every provider that used to read it here
 | File | Purpose |
 | ---- | ------- |
 | `format_service.dart` | Loads `assets/data/ps/formats.json`; exposes `formats`/`formatsOfType()`/`formatById()`/`mechanicsForGen()` |
-| `format_models.dart` | `GameFormat`, `GenerationMechanics`, plus the (now `FormatService`-independent) `PsMoveEntry`/`PsItemEntry`/`PsAbilityEntry`/`PsEventEntry` model classes |
+| `format_models.dart` | `GameFormat`, `GenerationMechanics`, plus the (now `FormatService`-independent) `PsMoveEntry`/`PsItemEntry`/`PsAbilityEntry`/`PsEventEntry` model classes; `machineVersionGroupFor(format)` (the game whose TM numbers a format uses: its own game, else the gen's last version group) and `machineItemsFor(moves, vg)` (move → machine item, #539) |
 | `format_providers.dart` | Riverpod: `formatServiceProvider`, `allFormatsProvider`, `generalFormatsProvider`, `gameFormatsProvider`, `slotValidationProvider` |
 | `slot_validator.dart` | `validateSlot()`/`validateSlotSync()` → `SlotValidation` (per-move/item/ability legality flags). Takes gen-filtered `List<BackendAbilityEntry>`/`List<BackendItemEntry>` (from `abilitiesListProvider`/`itemsListProvider`) instead of a `FormatService` — move legality reads straight off the backend-resolved `MoveSummary` list, which already has PS learnset data merged in server-side |
 

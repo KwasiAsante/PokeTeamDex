@@ -84,7 +84,7 @@ class TestVersionGroupToGen:
         "black-white": 5, "black-2-white-2": 5,
         "x-y": 6, "omega-ruby-alpha-sapphire": 6,
         "sun-moon": 7, "ultra-sun-ultra-moon": 7, "lets-go-pikachu-lets-go-eevee": 7,
-        "sword-shield": 8, "brilliant-diamond-and-shining-pearl": 8, "legends-arceus": 8,
+        "sword-shield": 8, "brilliant-diamond-shining-pearl": 8, "legends-arceus": 8,
         "scarlet-violet": 9,
     }
 
