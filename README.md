@@ -910,6 +910,8 @@ git commit -m "chore: update PS data"
 
 ## Deploying the Frontend
 
+**Installing a released build** (web, APK, EXE/MSI, AppImage, Flatpak, tar.gz) is covered in the docs: [Install the app](https://kwasiasante.github.io/PokeTeamDex/using/install/). This section is about how those builds are produced.
+
 Web, Android, Windows, and Linux release builds are fully automated via GitHub Actions — no manual steps needed after pushing a version tag.
 
 ### Web — Firebase Hosting
