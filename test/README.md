@@ -162,6 +162,7 @@ Tests for the Flutter-side service layer: backend-resolved Pokémon data, catalo
 | `items/items_provider_test.dart` | Items list provider |
 | `moves/moves_provider_test.dart` | Moves list provider |
 | `settings/credits_sheet_test.dart` | Credits list names every icon source and the trademark notice; every credit URL is https; `registerThirdPartyLicenses()` adds PokéSprite's MIT licence (#335) |
+| `settings/docs_tile_test.dart` | The *Documentation* tile shows its title and subtitle and opens `kDocsUrl`; the URL is the GitHub Pages site over https (#403) |
 
 `test/widget_test.dart` is an empty placeholder left from the project template; it has no tests.
 

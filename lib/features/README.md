@@ -179,3 +179,4 @@ Hub screen that links to Locations, Abilities, Types, and Natures.
 - `SettingsScreen` — API base URL, theme mode (Light/System/Dark), accent colour (9 presets), PS directory export toggle; Teams section with max box size and the "Remember team list view" toggle (off by default, #461)
 - `SyncMonitorScreen` — history of sync runs, pending op count, error details
 - `credits_sheet.dart` — `kCredits` (every data/image source, keep in sync with the root README's Data Sources table), `showCreditsSheet()` / `CreditsList` opened from Settings → About → *Credits & data sources* (with a trademark notice and a link to Flutter's licence page), and `registerThirdPartyLicenses()` (called from `main()`) which adds PokéSprite's MIT licence to that page (#335)
+- `docs_tile.dart` — `kDocsUrl` (the docs site, #403) and `DocsTile`, the Settings → About *Documentation* entry that opens it (`onOpen` lets tests capture the URL)
