@@ -26,6 +26,14 @@ Used by `SyncService` to gate sync attempts and by `TeamsScreen` to show the off
 
 ---
 
+## `firebase/`
+
+| File | Purpose |
+| ---- | ------- |
+| `fcm_service.dart` | `FcmService.init()` — initialises Firebase, asks for notification permission and subscribes to the `app-updates` topic the backend's `/admin/notify-update` pushes to. Never throws: a failure is logged and the app starts anyway. `isSupported` is true only on Android, iOS and macOS (Windows/Linux poll GitHub Releases; web has no push, #443); gate `FirebaseMessaging` calls on `isReady` |
+
+---
+
 ## `format/`
 
 Format (Layer 1 metadata) management and slot validation. Slimmed to
@@ -62,7 +70,7 @@ PokéAPI integration with Hive TTL cache.
 | `poke_api_repository.dart` | `fetchPokemon(id)`, `fetchPokemonSpecies(id)`, `fetchPokemonByName(name)`, `fetchPokemonEncounters(id)`, `fetchMove(name)`, `fetchItem(name)` |
 | `poke_api_cache.dart` | Hive box wrapper; TTL = 24h for list data, 7d for detail data |
 | `poke_api_providers.dart` | `pokeApiRepositoryProvider` (injectable in tests via override) |
-| `models/` | `PokemonEntry`, `PokemonSpeciesEntry`, `PokemonEncounterEntry` — JSON deserialization |
+| `models/` | JSON models, one file each: `PokemonEntry` (+ `PokemonMoveSlot`), `PokemonSpeciesEntry` (+ `PokemonVariety`, flavor text), `PokemonFormEntry`, `PokemonListEntry`, `EncounterEntry`, `EvolutionChainLink`/`EvolutionNode`, `MoveEntry`, `ItemEntry`, `AbilityEntry`, `TypeEntry` |
 
 `PokeApiRepository` keeps an in-memory map per entity type (`_pokemonById`, `_speciesById`, `_abilityByName`, `_evolutionChainById`, `_formByName`, `_moveByName`, `_itemByName`) layered on top of the Hive cache, so repeat lookups of the same Pokémon/move/item/ability skip re-parsing the cached JSON. Item-pocket filtering (`lib/features/items/providers/items_provider.dart`'s `_kCategoryToPocket`) no longer goes through this repository at all — it derives pocket membership from each catalog entry's own `category` field via a static, verified PokéAPI category→pocket map, so it works identically online and offline with no live `/item-pocket` fetch.
 

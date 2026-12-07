@@ -114,7 +114,9 @@ Follow conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`
   - `deploy-sprites.yml` — tests and builds the sprite service image on push touching `sprites/**`
   - `backend-check.yml` — runs `backend/tests/` (pytest, with a Postgres service) on PRs and pushes to `main` touching `backend/**` or `shared/**`
   - `scripts-check.yml` — runs `scripts/tests/` (pytest) on PRs and pushes to `main` touching `scripts/**`
-  - `release.yml` — builds APK, Windows MSI/EXE, Docker image, and notifies backend on tag
+  - `release.yml` — builds APK, Windows MSI/EXE, Linux tar.gz/AppImage/Flatpak, Docker image, and notifies backend on tag
+  - `deploy-backend.yml` / `deploy-backup.yml` — build and push the API and Neon backup runner images to GHCR (publish only; pull on the server)
+  - `clean_stale_branches.yml` — daily stale-branch cleanup, currently `dry-run: true`
 - **Web hosting**: Firebase Hosting → `https://poketeamdex.web.app`
 - **Backend hosting**: Self-hosted server via Docker Compose, `https://poketeamdex.duckdns.org`
   - **Deploying**: `docker compose down && docker compose up -d` is all that's needed — `start.sh` runs `alembic upgrade head` automatically on every container start, so migrations never need to be run by hand.

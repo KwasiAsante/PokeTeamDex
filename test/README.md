@@ -11,7 +11,7 @@ test/
 ├── unit/                           # Pure Dart — no Flutter framework dependency
 ├── widget/                         # Flutter widget tests — in-memory Drift DB
 ├── integration/                    # Multi-layer tests against real Drift DB
-├── services/pokemon_resolved/      # Backend-resolved Pokémon data layer tests
+├── services/                       # API client, backend repository + models, catalog, PS data, withBackendFallback
 ├── features/                       # Per-feature provider / widget tests
 ├── fixtures/                       # Recorded backend responses (misc_ribbon.json: /misc/ribbon, #425)
 └── helpers/                        # Shared test utilities
@@ -66,6 +66,16 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `client_sprite_urls_test.dart` | 2 | #360 rule: a scan of `lib/` fails on any HOME artwork path (`other/home`, `sprites/home/`) outside the offline builder `sprite_url_builder.dart` (#516), and on any Showdown or PokeAPI GitHub sprite host outside the four offline fallbacks (#517) |
 | `sprite_cache_manager_test.dart` | 8 | Image disk cache (#505): `SpriteCacheManager` holds ≥ 2,000 images for ≥ 365 days under its own key; `clearLegacyImageCacheWith()` empties the old index and deletes the `libCachedImageData` temp folder (orphans included, the new cache's folder untouched), copes with the folder already gone, and still deletes it when emptying the index fails, without throwing; `FallbackNetworkImage` loads through it; a scan of `lib/` fails on any `CachedNetworkImage` / `CachedNetworkImageProvider` without `cacheManager: SpriteCacheManager.instance` and on any `NetworkImage` / `Image.network` |
 | `fallback_network_image_web_render_test.dart` | 3 | Web loader per URL (#358 follow-up): `webRenderMethodFor()` picks `HttpGet` for `.gif` and `.webp` URLs (so animated front sprites keep their frames) and the `<img>` loader for everything else; `FallbackNetworkImage` passes it to each `CachedNetworkImage` |
+| `cosmetic_form_label_test.dart` | 45 | Form labels: `cosmeticFormLabel()` (title case, Unown letters, punctuation, Vivillon patterns, female forms), `cosmeticFormLabels`/`cosmeticVarietyNames` from the registry, `shortFormLabel()`/`shortBaseFormLabel()`, and every `baseFormNameOverrides` key being a real PokéAPI default variety name |
+| `cosmetic_forms_provider_test.dart` | 1 | `cosmeticFormsProvider`: one failing `/pokemon-form/{name}` fetch drops only that form instead of failing the whole list |
+| `evolution_chain_builder_test.dart` | 38 | `isRegionalVariety()`, `regionalSuffixOf()` (incl. compound forms), `chainHasFormDetails()`, `formSuffixForSpecies()`, `buildFormChain()` for the default and Galarian chains (Zigzagoon → Obstagoon), `formLabel()`/`shortFormLabel()`, `computeBaseFormLabel()` |
+| `pokedex_form_filter_test.dart` | 27 | `battleMeaningfulForms()` — regional forms, Rotom appliances, Meowstic-F, Urshifu, Lycanroc kept; default variety, Megas, cap Pikachu and Eternamax excluded; plus the registry's `cosmeticVarietyNames` |
+| `form_data_test.dart` | 6 | `PokemonDataRegistry.psFormExceptions`: Showdown → PokéAPI names for the Ogerpon masks; unknown names give null; keys are lowercase and hyphenated |
+| `form_descriptor_test.dart` | 11 | `FormDescriptor.effectiveApiName` — base species, variety form, Mega from the held stone (`kMegaStoneMap`), and no Mega without a matching stone |
+| `ps_form_resolver_test.dart` | 8 | `resolveFormFromVarieties()` — exact match, forward and reverse prefix (`ogerpon-wellspring` → `-mask`, `necrozma-dawn-wings` → `necrozma-dawn`), last-segment match (`maushold-four`), and which rule wins |
+| `ps_import_overrides_test.dart` | 7 | PS import dialog overrides: `resolveTeamName()` (override, trimmed, else parsed) and `resolveFormatId()` |
+| `db_maintenance_relink_test.dart` | 12 | `DatabaseMaintenanceRepository.relinkOrphanedDescendants()` — orphaned instances' children re-parented to the nearest linked ancestor (or made roots) across chains, branches and runs of orphans; no instance deleted |
+| `pokemon_instance_relink_chain_test.dart` | 40 | `PokemonInstanceRepository.relinkOrphanedChain()` after an unlink or slot removal — children of orphaned instances (soft-deleted slots count as orphaned) re-parented to the nearest linked ancestor, `pokemon_instance:update` sync ops queued for re-parented instances that have a `remoteId`, the return value; and `deleteOrphanedInstances()` |
 
 ---
 
@@ -96,6 +106,7 @@ Flutter widget tests pumped via `pumpTestApp()`. Each test:
 | `items_list_filters_test.dart` | 8 | Items list filters (#540): gen filter, machine type filter (newest game's type only), search by move taught in any game, `shownMachine`; the machine row's move and type, the Gen chip, the type row only under Machines (leaving the pocket clears it), a move search shows the matched game's move |
 | `slot_config_tm_badges_test.dart` | 5 | Team builder TM numbers (#539): `machineVersionGroupFor` (sv, gen 8, USUM, BD/SP → `brilliant-diamond-shining-pearl`), `machineItemsFor`, the slot row badge (TM067), the move picker badge (TM125), no format → no badges |
 | `slot_config_ev_iv_test.dart` | 6 | Renders without crash, Save button, EV overflow snackbar, EV total display, IV defaults, female header falls back to the backend `home_female` (#360) |
+| `form_picker_sheet_test.dart` | 7 | `FormPickerSheet`: title and labels, tapping a form or the base form calls `onSelect`, many forms render, a cosmetic form tile works, and the base tile makes no `pokemonByNameProvider` call |
 
 **Key helper**: `pumpTestApp(tester, screen, db: db, extraOverrides: [...])` in `helpers/test_app.dart` — wraps the screen in a minimal `ProviderScope` + `GoRouter` + `MaterialApp.router`.
 
@@ -124,7 +135,7 @@ Tests that exercise multiple layers together against a real in-memory SQLite dat
 
 ## Services Tests (`test/services/`)
 
-Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/services/README.md`](../lib/services/README.md#pokemon_resolved)).
+Tests for the Flutter-side service layer: backend-resolved Pokémon data, catalog, API client, PS data and `withBackendFallback` (see [`lib/services/README.md`](../lib/services/README.md#pokemon_resolved)).
 
 | File | What it covers |
 |------|---------------|
@@ -138,6 +149,8 @@ Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/servi
 | `ps_data/ps_data_machines_test.dart` | The bundled `shared/machines.json` (#538), loaded from the real asset (fails if `pubspec.yaml` stops bundling it): `machineItem()` (label, kind, first gen, every game), `machineFor()`/`machinesForMove()`/`versionGroupGen()`, and `withMachineItems()` filling an offline learnset's machine rows (`tm24`) |
 | `catalog/catalog_offline_merge_test.dart` | Offline catalog builders: Conquest abilities and data cards excluded; item gen and name (#522); machines from the bundled data (#538): a TM's kind and every game's move and type with no disc, the machine's first gen over glitch `game_indices` (TM51), none for other items, a move's machines |
 | `util/backend_provider_utils_test.dart` | `withBackendFallback`: cache read/write failures never lose a result, a malformed entry is a miss, cache then offline fallback, `BackendUnavailableException`; stale-while-revalidate (#496): a fresh entry returns without waiting, a changed payload is cached and calls `onRefreshed`, an unchanged one writes nothing for an entry from the last day and gets a new 7-day expiry (same payload, no `onRefreshed`) for an older one, which is then served from the cache next session (#510), once per key per session, a failed refresh keeps the cache, an expired entry and `revalidate: false` still wait for the backend, at most `kMaxConcurrentRevalidations` refreshes at once |
+| `catalog/catalog_backend_repository_test.dart` | `PokemonBackendRepository`'s catalog calls (`fetchCatalogMoves`/`Move`, `Items`/`Item`, `Abilities`/`Ability`): parsed responses on 200, an error otherwise |
+| `catalog/catalog_models_test.dart` | `BackendMoveEntry`, `BackendItemEntry`, `BackendAbilityEntry` `fromJson`/`toJson` round trips; machine fields (#525), and entries cached before #522 parse with none |
 
 ---
 
@@ -149,6 +162,8 @@ Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/servi
 | `items/items_provider_test.dart` | Items list provider |
 | `moves/moves_provider_test.dart` | Moves list provider |
 | `settings/credits_sheet_test.dart` | Credits list names every icon source and the trademark notice; every credit URL is https; `registerThirdPartyLicenses()` adds PokéSprite's MIT licence (#335) |
+
+`test/widget_test.dart` is an empty placeholder left from the project template; it has no tests.
 
 ---
 

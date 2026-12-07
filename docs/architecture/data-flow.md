@@ -1,12 +1,12 @@
 # PokeTeamDex — Full Data Flow & Screen Architecture
 
-> Read this if you are confused about how data moves through the app, what each screen fetches, how forms work, and where the new backend resolved endpoint fits in.
+> Read this if you are confused about how data moves through the app, what each screen fetches, and how forms work. Updated 2026-12-07; for the fallback contract in full see [`lib/services/README.md` → `util/`](../../lib/services/README.md#util).
 
 ---
 
 ## Table of Contents
 
-1. [Big Picture — Three Data Sources](#1-big-picture--three-data-sources)
+1. [Big Picture — Data Sources](#1-big-picture--data-sources)
 2. [App Startup Sequence](#2-app-startup-sequence)
 3. [Caching Stack](#3-caching-stack)
 4. [Pokédex List / Grid Screen](#4-pokédex-list--grid-screen)
@@ -15,44 +15,36 @@
 7. [Team Detail Screen](#7-team-detail-screen)
 8. [Slot Config Screen](#8-slot-config-screen)
 9. [How Forms Work — The Critical Flow](#9-how-forms-work--the-critical-flow)
-10. [The Backend Resolved Endpoint — Where It Fits](#10-the-backend-resolved-endpoint--where-it-fits)
+10. [The Backend Resolved Endpoint](#10-the-backend-resolved-endpoint)
 11. [Provider Dependency Map](#11-provider-dependency-map)
 
 ---
 
-## 1. Big Picture — Three Data Sources
+## 1. Big Picture — Data Sources
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        DATA SOURCES                                 │
-├──────────────────┬──────────────────────┬───────────────────────────┤
-│   PokéAPI        │  Pokémon Showdown     │   Our Backend             │
-│  (network)       │  (local assets)       │  (network, new)           │
-├──────────────────┼──────────────────────┼───────────────────────────┤
-│ • Types          │ • Learnsets (per gen) │ • Aggregated resolved     │
-│ • Stats          │ • Move metadata       │   data (PokéAPI +         │
-│ • Abilities      │ • Items               │   Showdown + Smogon)      │
-│ • Moves          │ • Abilities           │ • Event moves PokéAPI     │
-│ • Sprites        │ • Pokedex (gen-       │   doesn't have            │
-│ • Species info   │   accurate types/     │ • Smogon competitive      │
-│ • Evolution      │   stats)              │   sets per format         │
-│   chains         │ • Form override maps  │ • 7-day PostgreSQL cache  │
-│ • Encounters     │ • Sprite stem maps    │                           │
-│                  │ • Mega stone map      │                           │
-│                  │ • Format→version maps │                           │
-└──────────────────┴──────────────────────┴───────────────────────────┘
-         │                   │                        │
-         ▼                   ▼                        ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                      FLUTTER APP                                    │
-│                                                                     │
-│  PokeApiRepository      PokemonDataRegistry      (future: Task E)  │
-│  (fetches + caches)     (loaded at startup,                        │
-│                          in-memory singleton)                       │
-└─────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                             DATA SOURCES                                │
+├────────────────────────────┬─────────────────────┬──────────────────────┤
+│ Our backend (primary)      │ PokéAPI (direct)    │ Bundled assets       │
+│                            │                     │ (shared/)            │
+├────────────────────────────┼─────────────────────┼──────────────────────┤
+│ • /pokemon/{id}/resolved:  │ • Pokémon list      │ • pokemon_registry   │
+│   types, stats, abilities, │ • Selected variety  │   (form labels,      │
+│   SpriteUrlsFull, species  │   (pokemonByName)   │   gating, megas)     │
+│ • varieties / forms / moves│ • Evolution chains  │ • pokesprite_icons   │
+│   (PokéAPI + Showdown +    │ • Encounters        │ • ribbons.json       │
+│   Smogon merged)           │ • Type / dex lists  │ • ps_data/ +         │
+│ • /moves /items /abilities │ • Offline fallback  │   machines.json      │
+│   (+ TM/HM/TR per game)    │   for everything    │   (offline only)     │
+│ • /misc (ribbons, marks)   │   on the left       │ • formats.json       │
+│ • Image URLs from the      │                     │                      │
+│   sprite service           │                     │                      │
+│ • 7-day PostgreSQL caches  │                     │                      │
+└────────────────────────────┴─────────────────────┴──────────────────────┘
 ```
 
-**Key rule:** PokéAPI is the primary data source for everything. The Showdown local assets fill gaps (event moves, gen-accurate types/stats, sprite routing). The backend resolved endpoint is the aggregated version of both — but Flutter currently doesn't call it yet (Task E).
+**Key rule:** the backend is the primary source for Pokémon, move, item and ability data and for every image URL (#297, #360). Providers go through `withBackendFallback`: backend → Hive cache → offline rebuild from PokéAPI + bundled Showdown data. PokéAPI is still called directly for things the backend doesn't serve (the list, a selected variety's full entry, evolution chains, encounters, type and regional dex lists).
 
 ---
 
@@ -62,71 +54,81 @@
 main()
   │
   ├─ 1. WidgetsFlutterBinding.ensureInitialized()
+  ├─ 2. dotenv.load('.env')                     ← optional, IDE-only debug switch
+  ├─ 3. Error handlers → AppLogger; third-party licences
+  ├─ 4. FcmService.init()                       ← Android/iOS/macOS push; never throws
   │
-  ├─ 2. Hive.initFlutter()
-  │      Hive.openBox('pokeapi_cache')          ← disk cache ready
+  ├─ 5. Hive.initFlutter()
+  │      openBox('pokeapi_cache')               ← PokéAPI responses
+  │      openBox('backend_fallback_cache')      ← backend responses (withBackendFallback)
+  │      clearBackendFallbackCacheIfStale()     ← cache format version check
+  │      clearLegacyImageCache() (background)   ← pre-#505 image cache
   │
-  ├─ 3. PokemonDataRegistry.initialize()        ← BLOCKS until done
-  │      loads shared/pokemon_registry.json
-  │      parses ~20 maps into memory:
-  │        megaStoneMap, psFormExceptions,
-  │        battleMeaningfulNames, cosmeticVarietyNames, ...
-  │      Result: PokemonDataRegistry.instance is ready
+  ├─ 6. PokemonDataRegistry.initialize()        ← BLOCKS until done
+  │      shared/pokemon_registry.json → form/label/gating maps
+  │      shared/pokesprite_icons.json → boxIcons
+  │      shared/ribbons.json          → RibbonCatalog
   │
-  ├─ 4. loadStoredToken()                       ← auth token from SharedPrefs
+  ├─ 7. loadStoredToken()                       ← auth token from SharedPreferences
+  ├─ 8. Workmanager hourly sync                 ← Android only
   │
-  └─ 5. runApp(ProviderScope(MyApp(...)))
-         │
-         └─ First frame renders
-              All registry data already in memory.
-              PokéAPI calls begin lazily as screens request them.
+  └─ 9. runApp(ProviderScope(MyApp(...)))
+         └─ MyApp: system tray (desktop), 15-min sync timer, lifecycle listener
+              Backend / PokéAPI calls begin lazily as screens request them.
 ```
 
-**What this means:** Every form name override, every sprite path map, every mega stone → form mapping is available from frame 1, before any network request happens.
+**What this means:** every form label, gating rule, Mega stone mapping and box icon is available from frame 1, before any network request happens. Showdown data (`PsDataService`) is loaded only when an offline fallback first needs it.
 
 ---
 
 ## 3. Caching Stack
 
-Data flows through three layers before hitting the network:
+### Backend-first providers (`withBackendFallback`)
+
+Used by `resolvedPokemonProvider`, `pokemonVarietiesProvider`, `pokemonFormsProvider`, `pokemonMovesProvider`, the flavor-text provider and the move/item/ability catalog providers.
 
 ```
-Riverpod Provider (in-memory, session)
-        │  cache miss (provider disposed or first load)
+Riverpod provider (in memory; resolvedPokemonProvider is keepAlive)
+        │  first read
         ▼
+Hive 'backend_fallback_cache' — fresh entry?
+  yes, and the provider opts into revalidation (resolved, varieties, forms):
+        return it now; once per key per session, call the backend in the
+        background (max 4 at a time). Changed → re-cache 7 d + rebuild.
+        Unchanged and > 1 day old → same payload, new 7-day expiry (#510).
+        │  no fresh entry (or provider doesn't revalidate)
+        ▼
+Backend GET (ApiClient: base URL in memory, max 6 /pokemon/* in flight)
+  ok → cache 7 days → return
+        │  fails
+        ▼
+Hive entry up to 24 h past expiry → return
+        │  none
+        ▼
+Online? → offline rebuild from PokéAPI + bundled PS data → cache 24 h → return
+Offline → BackendUnavailableException
+```
+
+### PokéAPI-direct providers
+
+```
 PokeApiRepository in-memory maps (session)
-  _pokemonById: Map<int, PokemonEntry>
-  _pokemonByName: Map<String, PokemonEntry>
-  _speciesById: Map<int, PokemonSpeciesEntry>
-  _formByName: Map<String, PokemonFormEntry>
+  _pokemonById, _speciesById, _formByName, _moveByName, _itemByName, …
         │  not in maps
         ▼
-Hive persistent cache (disk, survives restarts)
-  box: 'pokeapi_cache'
-  TTLs:
-    Pokemon detail .......... 7 days
-    Pokemon species ......... 7 days
-    Abilities / Moves / Items 7 days
-    Evolution chains ........ 7 days
-    Contest effects ......... 30 days
-    Pokemon list ............ 24 hours  (more volatile)
+Hive 'pokeapi_cache' (disk)
+  Pokémon / species / moves / items / abilities / evolution chains: 7 days
+  Contest effects: 30 days        Pokémon list: 24 hours
         │  expired or missing
         ▼
-PokéAPI network request
-  GET pokeapi.co/api/v2/pokemon/{id}        ~100–500ms
-  GET pokeapi.co/api/v2/pokemon-species/{id}
-  GET pokeapi.co/api/v2/pokemon-form/{name}
+PokéAPI network request (~100–500 ms)
 ```
 
-**Latency profile:**
-| Layer            | Hit latency | Notes                              |
-|------------------|-------------|------------------------------------|
-| Riverpod keepAlive | ~0ms       | `resolvedPokemonProvider` uses this |
-| In-memory map    | ~0.001ms    | Skips JSON re-parsing              |
-| Hive (disk)      | ~5–10ms     | Parses stored JSON                 |
-| PokéAPI network  | 100–500ms   | Cold miss                          |
+### Images
 
-**Why `resolvedPokemonProvider` is `keepAlive`:** The Pokédex list has ~50 tiles, each needing 2 providers. Without keepAlive, scrolling down and back would tear down and rebuild 100 providers, each triggering Hive reads and JSON parsing. keepAlive keeps them alive for the session.
+Every image is a sprite service URL from the backend. `FallbackNetworkImage` tries it, then the same file upstream (GitHub at the same commit, or Showdown); one failed self-hosted image puts upstream first for 60 s. Files are kept by `SpriteCacheManager` (≥ 2,000 images, 365 days, #505).
+
+**Why `resolvedPokemonProvider` is `keepAlive`:** the Pokédex list has ~50 tiles on screen. Without keepAlive, scrolling away and back would rebuild every tile's provider, each re-reading Hive and re-parsing JSON.
 
 ---
 
@@ -140,37 +142,18 @@ PokéAPI network request
 ### Provider chain
 
 ```
-pokedexFilterProvider (StateProvider)
-    generation: int?
-    type: String?
-    game: String?
-    sort: dexNumber | name
+pokedexFilterProvider
+    generation, type, game, sort
          │
          ▼
 filteredPokemonListProvider
-    ├─ pokemonListProvider
-    │    GET /pokemon?limit=10000  (24h TTL)
-    │    returns List<PokemonListEntry> {id, name}
-    │
-    ├─ _typeFilterIdsProvider    (when type selected)
-    │    GET /type/{typeName}
-    │
-    ├─ _gamePokedexProvider      (when game selected)
-    │    GET /pokedex/{dexName}
-    │    (merged for games with multiple sub-dex)
-    │
+    ├─ pokemonListProvider        PokéAPI GET /pokemon?limit=… (24h TTL), ids 1–1025
+    ├─ _typeFilterIdsProvider     PokéAPI GET /type/{name}       (when type selected)
+    ├─ _gamePokedexProvider       PokéAPI GET /pokedex/{dexName} (when game selected)
     ├─ pokemonSearchProvider
     ├─ showFavoritesOnlyProvider
-    └─ favoritesSetProvider
-    
-    Applies filters in order:
-    1. generation range
-    2. game regional dex
-    3. type intersection
-    4. favorites
-    5. search
-    6. sort
-    
+    └─ favoritesSetProvider       (Drift)
+
     Emits: List<PokemonListEntry> (paginated, 50 per page)
 ```
 
@@ -179,31 +162,19 @@ filteredPokemonListProvider
 ```
 For each tile (PokemonListTile or PokemonGridCard):
 
-resolvedPokemonProvider(pokemonId)   ← KEEPALIVE
-    │
-    ├─ pokemonDetailProvider(id)
-    │    GET /pokemon/{id}
-    │    → PokemonEntry { id, name, types, stats,
-    │                     abilities, moves, sprites,
-    │                     formNames, height, weight }
-    │
-    ├─ pokemonSpeciesProvider(id)
-    │    GET /pokemon-species/{id}
-    │    → PokemonSpeciesEntry { varieties, evolutionChainId,
-    │                            generationName, eggGroups,
-    │                            captureRate, isBaby/Legendary/Mythical }
-    │
-    └─ cosmeticFormsProvider(pokemonName)
-         Fires only if formNames.length > 1 AND not in noCosmeticFormsPokemon
-         GET /pokemon-form/{formName}  for each non-default form
-         → List<PokemonFormEntry> { spriteUrl, spriteShinyUrl }
-         (female patches applied here for frillish, jellicent, etc.)
+resolvedPokemonProvider((id, gen: null))     ← KEEPALIVE, backend first
+    GET /pokemon/{id}/resolved
+    → ResolvedPokemon { detail, species, cosmeticForms, spriteUrls }
 
-Image URL built by:
-  PokemonDataResolver.resolvePokedexImageUrl(
-    pokemonId, imageType, formEntry, cosmeticEntry,
-    spriteUrls, formSpriteUrls, varietySpriteUrls, genSpriteUrls
-  )
+pokemonFormsProvider((id, gen: null))        ONLY if it has form-entry cosmetics
+pokemonVarietiesProvider((id, gen: null))    ONLY if it has battle or cosmetic varieties
+    full sprite data for the form chips
+
+pokemonByNameProvider(selectedForm)          ONLY when a variety chip is selected
+    PokéAPI GET /pokemon/{name} → that form's types
+
+Image URL:
+  PokemonDataResolver.resolvePokedexImageUrl(…)
   Every URL is the backend's SpriteUrlsFull (no client overrides, #360);
   sprite mode with a gen filter reads game_front from /resolved?gen=N.
 ```
@@ -213,19 +184,17 @@ Image URL built by:
 ```
 User taps a form chip (e.g. "Alolan" on Raichu):
 
-If cosmetic form (e.g. Burmy-Sandy):
-  → uses cosmeticForms from resolvedPokemonProvider
-  → no new fetch
-  → sprite updates, types stay the same
+If cosmetic (form entry or cosmetic variety, e.g. Burmy-Sandy):
+  → sprite from pokemonFormsProvider / pokemonVarietiesProvider data
+  → types stay the same, no pokemonByNameProvider call
 
 If battle-meaningful variety (e.g. Alolan Raichu):
-  → pokemonByNameProvider("alolan-raichu")  autoDispose
-       GET /pokemon/alolan-raichu
-  → sprite updates, types update (Electric/Psychic)
+  → pokemonByNameProvider("raichu-alola")  autoDispose
+  → sprite and types update (Electric/Psychic)
 
 Navigation on tap:
   cosmetic / base:  push('/pokedex/{id}')
-  battle variety:   push('/pokedex/{id}?form=alolan-raichu')
+  battle variety:   push('/pokedex/{id}?form=raichu-alola')
 ```
 
 ---
@@ -237,89 +206,51 @@ Navigation on tap:
 
 ### What the user sees
 - Header with sprite, name, types, form switcher chips
-- 8 tabs: Overview, Stats, Abilities, Moves, Evolutions, Forms, Locations, Teams
+- Tabs: Overview, Stats, Abilities, Moves, Evolutions, Forms, Locations, Teams
 
 ### Provider chain
 
 ```
-PokemonDetailScreen(pokemonId: 3, initialFormName: 'giratina-origin')
+PokemonDetailScreen(pokemonId: 487, initialFormName: 'giratina-origin')
     │
-    ├─ resolvedPokemonProvider(3)   ← KEEPALIVE (same as list tile)
-    │    detail + species + cosmeticForms
+    ├─ resolvedPokemonProvider((id, gen: null))   ← same entry as the list tile
+    ├─ pokemonFormsProvider / pokemonVarietiesProvider   only when it has cosmetics
     │
     ├─ Local state:
-    │    _selectedFormName: String?    (battle variety, from form chips)
-    │    _selectedCosmeticFormName: String?  (cosmetic, from header chips)
-    │    _shiny: bool
+    │    _selectedFormName           (battle variety, from form chips)
+    │    _selectedCosmeticFormName   (cosmetic, from header chips)
+    │    _shiny
     │
     └─ pokemonByNameProvider(_selectedFormName)   autoDispose
-         Fires ONLY when user selects a battle variety
-         GET /pokemon/{formName}
-         Returns full PokemonEntry for that form
-         (different stats/types/abilities)
+         ONLY when a battle variety is selected → its stats/types/abilities
 ```
 
 ### Tab-specific providers
 
 ```
-Stats tab:
-  Uses resolvedPokemonProvider.detail.stats
-  OR pokemonByNameProvider(selectedForm).stats when form active
-
-Abilities tab:
-  abilityProvider(name)   per ability
-  GET /ability/{name}
-
-Moves tab:
-  moveProvider(name)   per move
-  GET /move/{name}
-  formatServiceProvider  (PS learnset data)
-  priorEvoMoveSetsProvider(id)
-    walks evolution chain to find pre-evo exclusive moves
-
-Evolutions tab:
-  evolutionChainProvider(chainId)
-  GET /evolution-chain/{chainId}
-  pokemonByNameProvider(formName)  for regional form nodes
-
-Forms tab:
-  pokemonByNameProvider(variety.name)  per variety
-  shows Mega/G-Max/regional forms with their stats
-
-Locations tab:
-  pokemonEncountersProvider(id)
-  GET /pokemon/{id}/encounters
-
-Teams tab:
-  teamSlotsProvider  (where this Pokémon is used)
+Stats tab:      resolved detail.stats, or pokemonByNameProvider(selected form)
+Abilities tab:  catalogAbilityProvider(name)     backend /abilities/{name}
+Moves tab:      pokemonMovesProvider((id, gen))  backend /pokemon/moves/{id}
+                  PS supplement + TM/HM/TR per game (MoveLearnDetail.machine, #526)
+                moveProvider(name)               per row (type, power, PP)
+                priorEvoMoveSetsProvider          pre-evolution moves
+Evolutions tab: evolutionChainProvider(chainId)  PokéAPI
+Forms tab:      pokemonByNameProvider(variety)   per variety (Mega/G-Max/regional)
+Locations tab:  pokemonEncountersProvider(id)    PokéAPI
+Teams tab:      Drift (slots using this Pokémon)
 ```
 
 ### Form switching in detail screen
 
 ```
 initialFormName = "giratina-origin"
-    │
-    ▼
-_selectedFormName = "giratina-origin"  (set from route param)
-    │
-    ▼
-pokemonByNameProvider("giratina-origin")
-    GET /pokemon/giratina-origin
-    returns: { id: 10007, types: [Ghost, Dragon], stats: {...} }
-    │
-    ▼
-Stats tab shows Giratina-Origin stats (Ghost/Dragon, 680 BST)
-Header shows Ghost/Dragon type badges
-Sprite shows Origin Forme art
+    → _selectedFormName = "giratina-origin"
+    → pokemonByNameProvider("giratina-origin")   (Ghost/Dragon, Origin stats)
+    → header + Stats tab show Origin Forme
 
-User taps "Altered" chip:
-    │
-    ▼
-_selectedFormName = null  (back to base)
-    │
-    ▼
-Uses resolvedPokemonProvider(483).detail  (Giratina base)
-Stats tab shows Altered stats (Ghost/Dragon, 680 BST different spread)
+User taps "Altered":
+    → _selectedFormName = null
+    → back to resolvedPokemonProvider data (Altered stats)
 ```
 
 ---
@@ -327,36 +258,27 @@ Stats tab shows Altered stats (Ghost/Dragon, 680 BST different spread)
 ## 6. Teams Screen
 
 ### What the user sees
-- Reorderable list of folders with nested teams
-- Each team row: name, format, 6 mini sprites
+- Folders with their teams (built lazily as slivers, #497), plus search, filter, sort and tags (#460–#464)
+- Each team row: name, format, tags, 6 slot icons
 - Add team / add folder / import from Showdown / sync status
 
 ### Provider chain
 
 ```
 TeamsScreen
-    │
-    ├─ foldersProvider
-    │    teamFolderRepositoryProvider.watchAll()
-    │    Stream<List<TeamFolder>>  (live DB updates)
-    │
-    ├─ allTeamsProvider
-    │    teamRepositoryProvider.watchAll()
-    │    Stream<List<Team>>
-    │
-    ├─ syncStateProvider     (syncing / idle / error)
-    ├─ pendingSyncCountProvider
+    ├─ foldersProvider            Stream<List<TeamFolder>>  (Drift)
+    ├─ allTeamsProvider           Stream<List<Team>>        (Drift)
+    ├─ tags + teamListView        search / filter / sort / tags (remembered if set, #461)
+    ├─ syncStateProvider, pendingSyncCountProvider
     ├─ isOnlineProvider
     └─ authTokenProvider
 
-Mini sprite row (per team):
-    teamSlotsProvider(teamId)
-        Stream<List<TeamSlot>>
-        │
-        └─ Per filled slot:
-             pokemonByNameProvider(transformFormName)
-               where transformFormName = mega/gmax/form name if active
-               → PokemonEntry for correct sprite ID
+Slot icon (TeamSlotSprite, per filled slot):
+    resolvedPokemonProvider((id, gen: null))     ┐ stale-while-revalidate:
+    pokemonVarietiesProvider((id, gen: null))    │ cached data renders at once,
+    pokemonFormsProvider((id, gen: null))        ┘ refreshed once per session
+    gmaxVarietyFor(...)  → the -gmax variety's icon when G-Max is on (#515)
+    Static placeholder while nothing is cached (#504); no PokéAPI call
 ```
 
 ---
@@ -373,33 +295,19 @@ Mini sprite row (per team):
 
 ```
 TeamDetailScreen(teamId)
-    │
-    ├─ teamByIdProvider(teamId)          ← current team metadata
-    ├─ teamSlotsProvider(teamId)         ← all slots, live stream
-    ├─ allFormatsProvider                ← ensures PS data loaded
-    ├─ formatServiceProvider
+    ├─ teamByIdProvider(teamId)
+    ├─ teamSlotsProvider(teamId)
+    ├─ formatServiceProvider      (format → gen)
     └─ maxBoxSizeProvider
 
 Per filled slot card (_FilledSlotCard):
-    │
-    ├─ pokemonDetailProvider(slot.pokemonId)
-    │    Base species data (always fetched)
-    │
-    ├─ pokemonByNameProvider(slot.formName)
-    │    ONLY when slot.formName != null AND form is battle variety
-    │    Gets form-specific types, stats, abilities
-    │
-    ├─ pokemonByNameProvider(megaFormName)
-    │    ONLY when slot.isMegaEvolved == true
-    │
-    ├─ pokemonByNameProvider(gmaxFormName)
-    │    ONLY when slot.hasGigantamax && slot.gigantamaxEnabled
-    │
-    ├─ cosmeticFormsProvider(pokemon.name)
-    │    For cosmetic forms (burmy-sandy stays here, no separate fetch)
-    │
+    ├─ resolvedPokemonProvider((id, gen: formatGen))   always
+    ├─ pokemonFormsProvider(...)                       ONLY with an active form
+    ├─ pokemonVarietiesProvider(...)                   ONLY with a form, Mega or G-Max on (#499)
+    │    Mega / G-Max / battle-form types, stats and art come from the varieties —
+    │    no pokemonByNameProvider call
+    ├─ catalogItemProvider(heldItem)
     └─ slotValidationProvider(slot, format)
-         Validates moves/abilities/items for format gen
 ```
 
 ---
@@ -414,7 +322,7 @@ Per filled slot card (_FilledSlotCard):
 - Ability, nature, held item
 - Mega/Gigantamax/Alpha/Tera toggles (gen-gated)
 - Form chips (variety + cosmetic)
-- 4 move slots with learnset picker
+- 4 move slots with learnset picker (TM numbers for the format's game, #539)
 - EV/IV bars + stat preview
 - Contest conditions (Gen 3/4)
 - Ribbons + instance chain linking
@@ -423,47 +331,35 @@ Per filled slot card (_FilledSlotCard):
 
 ```
 SlotConfigScreen(teamId, slotNumber)
+    ├─ teamSlotsProvider(teamId), teamByIdProvider(teamId)   format → gen
     │
-    ├─ teamSlotsProvider(teamId)         ← find this slot
-    ├─ teamByIdProvider(teamId)          ← format for gen gating
+    ├─ resolvedPokemonProvider((id, gen: formatGen))   ← MAIN GATEWAY
+    ├─ pokemonFormsProvider / pokemonVarietiesProvider((id, gen))
+    │    form chips, Mega and G-Max data (from varieties)
+    ├─ pokemonMovesProvider((id or form id, gen))      legal moves + TMs
+    ├─ priorEvoMoveSetsProvider                         pre-evolution moves
     │
-    ├─ resolvedPokemonProvider(slot.pokemonId)   ← MAIN GATEWAY
-    │    detail + species + cosmeticForms
-    │    Provides: base stats, all learnable moves, cosmetic form list
+    ├─ allFormatsProvider, formatServiceProvider        formats
+    ├─ useFormatSpritesProvider                         sprite mode setting
     │
-    ├─ priorEvoMoveSetsProvider(slot.pokemonId)
-    │    Walks evolution chain to surface pre-evo exclusive moves
-    │
-    ├─ pokemonByNameProvider(formName)    LAZY — only when form active
-    ├─ pokemonByNameProvider(megaForm)    LAZY — only when mega toggled ON
-    ├─ pokemonByNameProvider(gmaxForm)    LAZY — only when gmax toggled ON
-    │
-    ├─ formatServiceProvider              PS learnset + event moves
-    ├─ allFormatsProvider                 ensures PS data loaded
-    ├─ useFormatSpritesProvider           sprite versioning pref
-    │
-    ├─ _abilityDetailProvider(name)       per ability (effect text)
-    ├─ _moveDetailProvider(name)          per move (type, power, PP)
-    └─ _itemDetailProvider(name)          per item
+    ├─ catalogAbilityProvider(name)   per ability (effect text)
+    ├─ catalogMoveProvider(name)      per move (type, power, PP)
+    └─ catalogItemProvider(name)      held item
 ```
 
-### What triggers a new PokéAPI fetch in SlotConfig
+### What triggers a new fetch in SlotConfig
 
 ```
-Action                    │ Fetch triggered?          │ What changes
-──────────────────────────┼───────────────────────────┼────────────────────────────
-Open screen               │ resolvedPokemonProvider   │ Base stats, moves, abilities
-Tap form chip (variety)   │ pokemonByNameProvider     │ Types, stats, abilities, moves
-Tap form chip (cosmetic)  │ NONE                      │ Sprite only
-Hold mega stone item      │ NONE (yet)                │ Shows mega toggle
-Toggle mega ON            │ pokemonByNameProvider     │ Types, stats, abilities
-Toggle mega OFF           │ NONE (watch removed)      │ Reverts to base/form
-Toggle gmax ON            │ pokemonByNameProvider     │ G-Max move unlocked
-Toggle gmax OFF           │ NONE (watch removed)      │ G-Max move hidden
-Change level/nature/EVs   │ NONE                      │ Stat preview recalculates
-Change tera type          │ NONE                      │ Visual only (Gen 9)
-Change ability            │ NONE                      │ Validation re-runs
-Change move               │ NONE (already loaded)     │ Learnset already in memory
+Action                    │ Fetch triggered?                 │ What changes
+──────────────────────────┼──────────────────────────────────┼──────────────────────────
+Open screen               │ resolved, forms, varieties, moves│ Base data, learnset
+Tap form chip (variety)   │ pokemonMovesProvider(form id)    │ Types, stats, moves
+Tap form chip (cosmetic)  │ NONE                             │ Sprite only
+Hold a Mega Stone         │ NONE                             │ Shows mega toggle
+Toggle mega / gmax        │ NONE (varieties already loaded)  │ Types, stats, art, G-Max move
+Change level/nature/EVs   │ NONE                             │ Stat preview recalculates
+Change tera type          │ NONE                             │ Visual only (Gen 9)
+Change ability / move     │ catalog entry for the new one    │ Validation re-runs
 ```
 
 ---
@@ -509,27 +405,23 @@ Source:
 ### How each form type is fetched
 
 ```
-Battle Variety (e.g. "alolan-raichu"):
-  Source:  species.varieties list from /pokemon-species/{id}
-  Fetch:   pokemonByNameProvider("alolan-raichu")
-             GET /pokemon/alolan-raichu
-             Returns full PokemonEntry with own id, types, stats, abilities, moves
-  Used for: stats, abilities, move list, sprite
-  Navigation: push('/pokedex/{base_id}?form=alolan-raichu')
+Battle Variety (e.g. "raichu-alola"):
+  Source:  the backend's varieties (/pokemon/varieties/{id}) — types, stats,
+           abilities and sprite_urls for every non-default variety
+  Pokédex list / detail also call pokemonByNameProvider("raichu-alola")
+  (PokéAPI) for the selected form's full entry
+  Navigation: push('/pokedex/{base_id}?form=raichu-alola')
 
 Cosmetic Variety (e.g. "wormadam-sandy"):
-  Source:  species.varieties list (has /pokemon resource)
-  Fetch:   pokemonByNameProvider("wormadam-sandy")  — same as battle variety
-  BUT classified cosmetic because battleMeaningfulNames excludes it
+  Source:  the same varieties list
+  Classified cosmetic because battleMeaningfulNames excludes it
   Used for: sprite only (stats same as base)
   Navigation: push('/pokedex/{base_id}')  ← NO form param
 
-Form-Entry Cosmetic (e.g. "shellos-east-sea"):
-  Source:  detail.formNames list from /pokemon/{id}
-  Fetch:   cosmeticFormsProvider → GET /pokemon-form/shellos-east-sea
-             Returns PokemonFormEntry { spriteUrl, spriteShinyUrl }
-             NO stats, types, abilities — just sprites
-  Used for: sprite only
+Form-Entry Cosmetic (e.g. "shellos-east"):
+  Source:  the backend's forms (/pokemon/forms/{id}); offline,
+           cosmeticFormsProvider → PokéAPI /pokemon-form/{name}
+  NO stats, types, abilities — just sprites
   Navigation: push('/pokedex/{base_id}')  ← NO form param
 ```
 
@@ -538,132 +430,53 @@ Form-Entry Cosmetic (e.g. "shellos-east-sea"):
 Mega forms are a **battle variety** but gated by item:
 
 ```
-Venusaur (ID 3) has variety "venusaur-mega" (ID 10033)
-BUT this variety is only accessible when holding Venusaurite.
-
-PokéAPI sees:   Venusaur varieties = [venusaur, venusaur-mega]
-Our app:        Shows mega only when item is held (SlotConfig)
-                OR as a selectable variety (Forms tab of detail screen)
-
-In SlotConfig:
+In SlotConfig / team detail:
   1. User picks Venusaurite as held item
-  2. megaStoneMap["venusaurite"] → {base: "venusaur", mega: "venusaur-mega"}
+  2. megaStoneMap["venusaurite"] → venusaur-mega
   3. Mega toggle appears
   4. User toggles mega ON
-  5. pokemonByNameProvider("venusaur-mega")  fires
-  6. Stats update to Mega Venusaur's 780 BST, Thick Fat ability
+  5. The venusaur-mega entry of pokemonVarietiesProvider gives the types,
+     stats (Thick Fat, 625 BST) and artwork — no extra request
 
-In the Forms tab of detail screen:
+In the Forms tab of the detail screen:
   varieties include venusaur-mega regardless of item
   pokemonByNameProvider("venusaur-mega") fires on display
 ```
 
-### Why the `forms` field in the resolved endpoint was wrong
-
-Current (wrong) resolved response for `/pokemon/3/resolved`:
-```json
-{
-  "pokemon_id": 3,
-  "name": "venusaur",
-  "forms": ["venusaur"]   ← just its own name, useless
-}
-```
-
-What it should be:
-```json
-{
-  "pokemon_id": 3,
-  "name": "venusaur",
-  "forms": [
-    {
-      "name": "venusaur-mega",
-      "pokemon_id": 10033,
-      "types": ["Grass", "Poison"],
-      "base_stats": { "hp": 80, "atk": 100, ... },
-      "abilities": { "0": "Thick Fat" },
-      "sprite_urls": { ... }
-    }
-  ]
-}
-```
-
-**Why this matters for the frontend workflow:**
-
-```
-Current (broken) workflow to show Mega Venusaur:
-  1. User has Venusaur (ID 3)
-  2. App calls /pokemon/3/resolved  → gets Venusaur data + forms: ["venusaur"]
-  3. App still needs to call PokéAPI /pokemon-species/3 to get varieties list
-  4. App extracts variety URL, learns Mega = ID 10033
-  5. App calls /pokemon/10033/resolved (or PokéAPI directly)
-  → The resolved endpoint adds no value for form access
-
-Correct workflow with embedded forms:
-  1. User has Venusaur (ID 3)
-  2. App calls /pokemon/3/resolved  → gets Venusaur + Mega data embedded
-  3. User taps Mega → app reads from forms[] already in memory
-  → Zero extra requests
-```
-
-This redesign is an open question being discussed (see PR #243 comments).
+G-Max works the same way: `gmaxVarietyFor()` picks the `-gmax` variety for the default form or the active battle form (Urshifu Rapid Strike, Toxtricity Low Key) from the same varieties list, one lookup shared by the team list, team detail, instance picker and slot config (#515).
 
 ---
 
-## 10. The Backend Resolved Endpoint — Where It Fits
+## 10. The Backend Resolved Endpoint
 
-**Current state:** Flutter does NOT call the backend resolved endpoint yet. That is Task E (future work).
-
-### What the endpoint does today (Task D — PR #243)
+### What it does
 
 ```
 GET /pokemon/{id}/resolved?gen=N
 
 Aggregates from:
-  1. PokéAPI /pokemon/{id}          → types, stats, abilities, sprite URLs
-  2. PokéAPI /pokemon-species/{id}  → English name (for Smogon lookup)
-  3. Showdown pokedex.json          → gen-accurate types/stats
-  4. Showdown pokedex-gen-overrides → apply gen N historical values
-  5. Showdown event_learnsets.json  → event-only moves PokéAPI doesn't have
-  6. Smogon pkmn.github.io          → competitive sets per format (background load)
+  1. PokéAPI /pokemon/{id} + /pokemon-species/{id}
+  2. Showdown pokedex.json + pokedex-gen-overrides.json → gen-accurate types/stats
+  3. Showdown learnsets → event/egg/tutor/prior-evolution moves PokéAPI lacks
+  4. Smogon (pkmn.github.io) → competitive sets (background preload)
+  5. shared/machines.json → the TM/HM/TR for each PokéAPI machine move row
+  6. Sprite service → every sprite_urls set (per response, not cached)
 
-Caches result in PostgreSQL (pokemon_resolved table, 7-day TTL)
-Cache key: (pokemon_id, gen)
-
-Returns: {
-  pokemon_id, gen, name,
-  types,        ← gen-accurate (Clefairy is Normal in gen ≤ 5)
-  base_stats,   ← gen-accurate (Charizard SpA was 85 in gen 1)
-  abilities,
-  event_moves,  ← moves only in Showdown event data (e.g. Dratini ExtremeSpeed)
-  smogon_analyses,  ← competitive sets (null until 15s background load)
-  forms,        ← currently broken, needs redesign
-  sprite_urls,  ← official artwork + HOME + Showdown battle sprite
-  resolved_at
-}
+Caches in PostgreSQL (pokemon_resolved, 7-day TTL), one row per Pokémon and gen.
+Sub-resources: /pokemon/varieties/{id}, /forms/{id}, /moves/{id}, /smogon/{id},
+/flavor-text/{id} — see backend/README.md.
 ```
 
-### Where it will fit after Task E
+### How Flutter uses it
 
 ```
-TODAY (Task D — backend only):
-  Flutter → PokéAPI directly (unchanged)
-  Backend endpoint exists but Flutter doesn't call it yet
-
-AFTER TASK E (Flutter hybrid integration):
-
-  Flutter request flow:
-    resolvedPokemonProvider(id)
-      │
-      ├─ Check Hive 'pokemon_resolved_{id}_{gen}' (new box, 7d TTL)
-      │    Hit → return immediately
-      │
-      ├─ Miss → GET backend /pokemon/{id}/resolved?gen={gen}
-      │    Hit (DB cached) → return, write to Hive
-      │    Miss (DB cold) → backend aggregates → return → write to Hive
-      │
-      └─ If backend unreachable (offline):
-           Fall back to current behavior:
-           pokemonDetailProvider + pokemonSpeciesProvider + cosmeticFormsProvider
+resolvedPokemonProvider((id, gen))
+  ├─ Fresh Hive entry 'resolved_{id}[_g{gen}]' → return; refresh in background
+  ├─ Else GET /pokemon/{id}/resolved?gen → cache 7 d → return
+  ├─ Backend down → Hive entry ≤ 24 h past expiry
+  └─ Else (online) rebuild from pokemonDetailProvider + pokemonSpeciesProvider
+       + cosmeticFormsProvider, patched with bundled PS stat/type overrides and
+       learnset supplement moves → cache 24 h
 ```
 
 ### Gen-aware resolution example
@@ -693,89 +506,59 @@ Request: GET /pokemon/35/resolved?gen=6   (Clefairy in Gen 6)
 
 ## 11. Provider Dependency Map
 
-Complete map of which provider depends on which, across all screens.
-
 ```
-PokéAPI
-  └─ PokeApiRepository (singleton, fetches + memoizes)
-       │
-       ├─ pokemonDetailProvider(id)              autoDispose.family
-       │    [types, stats, abilities, moves, formNames, sprites]
-       │
-       ├─ pokemonByNameProvider(name)            autoDispose.family
-       │    Same as detail but keyed by name
-       │    Used for: form variants, Mega/Gmax
-       │
-       ├─ pokemonSpeciesProvider(id)             autoDispose.family
-       │    [varieties, evolutionChainId, generationName, eggGroups]
-       │
-       ├─ cosmeticFormsProvider(pokemonName)     autoDispose.family
-       │    [List<PokemonFormEntry>] — from /pokemon-form endpoint
-       │    Only fires if formNames.length > 1
-       │
-       ├─ abilityProvider(name)                 autoDispose.family
-       ├─ moveProvider(name)                    autoDispose.family
-       ├─ evolutionChainProvider(chainId)       autoDispose.family
-       ├─ pokemonEncountersProvider(id)         autoDispose.family
-       └─ priorEvoMoveSetsProvider(id)          autoDispose.family
+Backend first (withBackendFallback → ApiClient → FastAPI)
+  ├─ resolvedPokemonProvider((id, gen))        FutureProvider.family, KEEPALIVE, revalidates
+  │    → ResolvedPokemon { detail, species, cosmeticForms, spriteUrls }
+  ├─ pokemonVarietiesProvider((id, gen))       revalidates
+  ├─ pokemonFormsProvider((id, gen))           revalidates
+  ├─ pokemonMovesProvider((id, gen))           offline: PokéAPI moves + PS + machines.json
+  ├─ validLearnsetProvider((id, gen))
+  ├─ movesListProvider / itemsListProvider / abilitiesListProvider
+  ├─ catalogMoveProvider / catalogItemProvider / catalogAbilityProvider
+  └─ miscCategoryProvider(category), ribbonSpritesProvider   (/misc, no offline source)
 
-resolvedPokemonProvider(id)                    KEEPALIVE.family
-  = pokemonDetailProvider(id)
-  + pokemonSpeciesProvider(id)
-  + cosmeticFormsProvider(detail.name)
-  + female patch logic
-  → ResolvedPokemon { detail, species, cosmeticForms }
+PokéAPI direct (PokeApiRepository: memory maps → Hive 'pokeapi_cache' → network)
+  ├─ pokemonListProvider                        Pokédex list
+  ├─ pokemonByNameProvider(name)                autoDispose.family — selected variety
+  ├─ pokemonDetailProvider(id), pokemonSpeciesProvider(id)   offline fallback inputs
+  ├─ cosmeticFormsProvider(name)                offline fallback for form entries
+  ├─ moveProvider(name), abilityProvider(name)  detail-screen extras
+  ├─ evolutionChainProvider(chainId)
+  ├─ pokemonEncountersProvider(id)
+  └─ priorEvoMoveSetsProvider(...)
 
-  Used by:
-    PokemonListTile, PokemonGridCard      (Pokédex list)
-    PokemonDetailScreen                   (detail view)
-    SlotConfigScreen                      (team builder)
+Drift (local DB, streams)
+  ├─ foldersProvider, allTeamsProvider, teamByIdProvider(id), teamSlotsProvider(id)
+  └─ favoritesSetProvider, settings (AppConfigs)
 
-pokemonListProvider                        autoDispose
-  GET /pokemon?limit=10000
-  → List<PokemonListEntry>
+Formats
+  ├─ formatServiceProvider                      assets/data/ps/formats.json
+  ├─ allFormatsProvider                         gates slot validation and the move picker
+  └─ slotValidationProvider(slot, format)       uses moves list + gen-filtered catalogs
 
-filteredPokemonListProvider                autoDispose
-  = pokemonListProvider
-  + pokedexFilterProvider
-  + pokemonSearchProvider
-  + showFavoritesOnlyProvider
-  + _typeFilterIdsProvider   (if type filter)
-  + _gamePokedexProvider     (if game filter)
-
-teamSlotsProvider(teamId)                  autoDispose.family
-  Stream<List<TeamSlot>> from DB
-
-formatServiceProvider                      keepAlive
-  Loads PS learnsets/moves/items from Hive
-  Required for: move validation, event moves, sprite versioning
-
-allFormatsProvider                         keepAlive
-  Depends on formatServiceProvider
-  Emits true when PS data is fully loaded
-  Gates: slot validation, move picker
+Bundled data
+  ├─ PokemonDataRegistry.instance               registry, box icons, ribbons (startup)
+  └─ psDataServiceProvider                      shared/ps_data + machines.json (offline)
 ```
 
 ---
 
 ## Quick Reference: "I want to know X about a Pokémon"
 
-| What you want                          | Provider / Source                        |
-|----------------------------------------|------------------------------------------|
-| Name, types, stats (current gen)       | `pokemonDetailProvider(id)`              |
-| Species info, varieties list           | `pokemonSpeciesProvider(id)`             |
-| Cosmetic form sprites                  | `cosmeticFormsProvider(name)`            |
-| All of the above merged                | `resolvedPokemonProvider(id)`            |
-| A specific form's stats/types          | `pokemonByNameProvider("form-name")`     |
-| Mega form data                         | `pokemonByNameProvider("base-mega")`     |
-| Ability effect text                    | `abilityProvider("ability-name")`        |
-| Move details (power, type, PP)         | `moveProvider("move-name")`              |
-| What moves it can learn (gen-filtered) | `formatServiceProvider` + learnsets      |
-| Event moves PokéAPI doesn't have       | `formatServiceProvider.eventMovesForGen` |
-| Gen-accurate types (e.g. gen 5)        | `GET /pokemon/{id}/resolved?gen=5`       |
-| Smogon competitive sets                | `GET /pokemon/{id}/resolved` (smogon_analyses) |
-| Where it appears in the wild           | `pokemonEncountersProvider(id)`          |
-| Pre-evolution exclusive moves          | `priorEvoMoveSetsProvider(id)`           |
-| Sprite path for gen 2 Crystal          | `PokemonDataResolver.resolveFormSprite`  |
-| Mega stone → which form it unlocks     | `PokemonDataRegistry.megaStoneMap`       |
-| Form name override (PS → PokéAPI)      | `PokemonDataRegistry.psFormExceptions`   |
+| What you want                          | Provider / Source                              |
+|----------------------------------------|------------------------------------------------|
+| Name, types, stats, images             | `resolvedPokemonProvider((id, gen))`           |
+| Gen-accurate types/stats (e.g. gen 5)  | `resolvedPokemonProvider((id, gen: 5))`        |
+| Species info, varieties list           | `resolvedPokemonProvider(...).species`         |
+| Variety data (Mega, G-Max, regional)   | `pokemonVarietiesProvider((id, gen))`          |
+| Cosmetic form sprites                  | `pokemonFormsProvider((id, gen))`              |
+| A selected variety's full PokéAPI entry| `pokemonByNameProvider("form-name")`           |
+| What moves it can learn (gen-filtered) | `pokemonMovesProvider((id, gen))`              |
+| Which TM teaches a move in a game      | `MoveLearnDetail.machine`, `BackendMoveEntry.machines` |
+| Ability / move / item details          | `catalogAbilityProvider` / `catalogMoveProvider` / `catalogItemProvider` |
+| Smogon competitive sets                | `GET /pokemon/smogon/{id}`                     |
+| Where it appears in the wild           | `pokemonEncountersProvider(id)`                |
+| Pre-evolution exclusive moves          | `priorEvoMoveSetsProvider(...)`                |
+| Mega stone → which form it unlocks     | `PokemonDataRegistry.megaStoneMap`             |
+| Form name override (PS → PokéAPI)      | `PokemonDataRegistry.psFormExceptions`         |

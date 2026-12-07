@@ -1,6 +1,6 @@
 # PokeTeamDex — Progress Tracker
 
-> Updated 2026-06-09 after v1.0.6 release.
+> Updated 2026-12-07 (v1.2.0 released; TM/HM/TR work since then is unreleased). Every open GitHub issue has an unchecked entry below.
 
 ---
 
@@ -92,8 +92,8 @@
 - [x] **gen-sprites** — PS transparent sprites for Gen 1–5 (gen5ani animated GIFs for BW), HOME/official artwork for Gen 6+; "Use generation sprites" toggle in Settings
 - [x] **gen-learnsets** — move picker filtered by format version groups; game formats check exact version-group, gen formats union all groups in that gen; validation flags illegal moves/abilities/items
 - [x] **event/gift movesets** — event and gift Pokémon movesets sourced from PS learnset data; surfaced in slot config move picker and used during move legality validation
-- [ ] **format-sync** — fetch and sync competitive formats (tiers, rulesets) from Pokémon Showdown and Smogon *(deferred — post-release)*
-- [ ] **custom-formats** — custom format builder UI *(deferred — post-release)*
+- [ ] **format-sync** — fetch and sync competitive formats (tiers, rulesets) from Pokémon Showdown and Smogon *(deferred — post-release)* *(#193)*
+- [ ] **custom-formats** — custom format builder UI *(deferred — post-release)* *(#194)*
 
 ---
 
@@ -141,7 +141,7 @@
 - [x] Widget tests — slot config form (EV overflow, IV clamping)
 - [x] Integration tests — full CRUD flow: create folder → team → add slots → verify Drift DB
 - [x] Integration tests — conflict resolution (local newer, remote newer, remote deleted)
-- [ ] Integration tests — offline → online sync (write offline, come online, verify push + pull) *(requires HTTP mock layer; deferred post-release)*
+- [ ] Integration tests — offline → online sync (write offline, come online, verify push + pull) *(requires HTTP mock layer; deferred post-release)* *(#195)*
 - [x] CI: run the backend tests (`backend/tests`) on PRs *(#477)*
 
 ---
@@ -155,7 +155,7 @@
 ### Navigation & Shell
 
 - [x] **Adaptive nav** — `BottomNavigationBar` < 600dp, `NavigationRail` 600–840dp, permanent `NavigationDrawer` > 840dp; overflow fixes for team tile sprites, slot card type badges, location encounter table
-- [ ] **Pokéathlon stats in Slot Config** — display Pokéathlon stats per Pokémon in Slot Config; requires investigation into a viable data source (PokéAPI `/pokeathlon-stat/` only returns nature-affinity data, not per-Pokémon base values) *(requires investigation)*
+- [ ] **Pokéathlon stats in Slot Config** — display Pokéathlon stats per Pokémon in Slot Config; requires investigation into a viable data source (PokéAPI `/pokeathlon-stat/` only returns nature-affinity data, not per-Pokémon base values) *(requires investigation)* *(#196)*
 - [x] **Connectivity status button** — wifi icon + coloured dot on every screen's AppBar; green = online + signed in, amber = online + not signed in, red = offline; tapping opens sheet with live Device / PokéAPI / Backend API / Account status rows + refresh button
 - [x] **Teams tab** — shows "On your teams" list (team name, slot #, nickname, format label, tap to navigate); "Add to a team" sheet with team picker → slot grid showing current occupants; replacement confirmation dialog; "New team" creation from the sheet; inserts slot with defaults (L50, IVs 31) and queues sync op
 
@@ -183,6 +183,8 @@
 
 ### Bug Fixes & Polish Needed
 
+- [ ] **MSI "Launch after Finish" doesn't start the app** — four WiX 4 approaches failed (PRs #90–#94); the EXE installer is the primary Windows download. Labelled `wontfix`, kept open as a known issue *(#96)*
+- [ ] **"NoSuchError" on web while teams load** — teams and the API base URL field in Settings hung, then errored (reported 2026-06-05, before the web fixes in #449/#457/#481). Labelled `wontfix`; re-test and close if it no longer happens *(#110)*
 - [x] **Web app crashes on startup since #457** — `.env` was never deployed (`firebase.json` ignores `**/.*`); the old catch-all rewrite served `index.html` for it, which `flutter_dotenv` accepted, but `assets/` misses now 404 and `dotenv.load` throws. Catch the load failure in `main()`; `.env` stays an IDE-only debug switch *(#481, PR #482)*
 - [x] **Background sync never syncs** — the Android WorkManager task calls `SyncService.run()` without the token, so it returns immediately; pass `token:` *(#479)*
 - [x] **Unsaved changes guard** — when leaving slot config with unsaved changes, show a dialog offering "Discard" or "Save" before navigating away; works in both narrow (PopScope on Scaffold) and wide layout (back button on team detail intercepted via canCloseNotifier)
@@ -316,10 +318,14 @@
 
 ## Optional / Post-release Enhancements
 
-- [ ] **Master-detail side panel** — on wide layouts (> 840dp) show Pokédex list + detail and Teams list + team detail as side-by-side panels rather than full navigations; primarily a desktop UX polish item, irrelevant on mobile
+- [ ] **Master-detail side panel** — on wide layouts (> 840dp) show Pokédex list + detail and Teams list + team detail as side-by-side panels rather than full navigations; primarily a desktop UX polish item, irrelevant on mobile *(#197)*
 - [x] **API docs for the sprite service and backend** — docstrings, field descriptions and examples on every endpoint; gen and other fixed-value parameters as dropdowns; Authorize button for the admin secrets *(#405)*
 - [x] **Logging for the sprite service** — the backend's sinks (JSON stdout, rotating file, Loki) and request log, admin events (sign-ins, imports, cache flushes, who changed what), and the admin UI's browser errors via `POST /admin/logs` *(#406)*
 - [x] **Empty sprite git clones' checkout after publish** — the working tree in `git/<source>/` is a third copy of the files (≈5.3 GB for `pokeapi`, alongside the pack and `files/`); empty it after each import and keep `.git`, so later imports still fetch only changes *(#485)*
+- [ ] **Unlink all children / all parents** — on a linked slot, cut every link below it (descendants become unlinked) or every link above it (the slot becomes the new origin), alongside today's single Unlink *(#222)*
+- [ ] **Interactive Pokémon link graph screen** — a graph view of a Pokémon's instance chain where parent/child links can be created and removed *(#223)*
+- [ ] **Missing ribbons** — compare the slot config ribbon picker with Bulbapedia's ribbon list and fill the gaps (may be covered by the #490 catalog, which added the 5 newer ribbons; check before closing) *(#208)*
+- [ ] **Wiki and API documentation page** — how to use and deploy the app, backend, database and sprite service, plus an API reference for the backend and the sprite service *(#403)*
 
 ---
 
@@ -434,6 +440,8 @@
   - [x] Team builder move picker: TM numbers for the format's game *(#539)*
   - [x] Items list: gen filter UI, machine type filter, search by move taught *(#540)*
 
+
+- [ ] **Import / read Pokémon save files** — read a game save, load its teams and boxes as read-only teams synced to the backend, which can be copied to normal teams; PKHeX as reference *(#176)*
 ---
 
 ## Deferred / Post-release
@@ -447,6 +455,7 @@
 - [x] **Replace `FirebaseMessaging.getToken()`** (#443) — Done in #448 by dropping push on web instead: the web token was fetched and discarded and the backend only sends to the `app-updates` topic, so web never received a push but always asked for permission; `FcmService.isSupported` is false on web, `firebase-messaging-sw.js` removed
 - [x] **Web: browsers keep serving an old build from cache** (#449) — Done in #450: `--web-content-hash` build; `firebase.json` serves everything `no-cache` and only `main.dart.<hash>.js` and `assets/**` as `immutable` (verified live); bootstrap inlined in `index.html`; no update checks on web
 
-- [ ] **G-Max moves in move list + detail** — G-Max moves (`g-max-*`) are currently accessible via the moves browser but don't appear in PokéAPI's learned-by lists; source from PS/Bulbapedia data and surface them as a filterable category in the move list and as a distinct section in Pokémon detail Moves tab
-- [ ] **PS sync: live directory watch** — `Directory.watch()` + three-way conflict resolution (PS file mtime vs local `updated_at` vs remote `updated_at`)
-- [ ] **Contest moves toggle** — contest move mode in slot config; separate 4-move picker showing contest information (appeal, jam, type) per move
+- [ ] **Legends Z-A and Champions support** — Pokémon, items, Mega Evolution, stats, formats, filters, moves and slot configuration for both games *(#175)*
+- [ ] **G-Max moves in move list + detail** — G-Max moves (`g-max-*`) are currently accessible via the moves browser but don't appear in PokéAPI's learned-by lists; source from PS/Bulbapedia data and surface them as a filterable category in the move list and as a distinct section in Pokémon detail Moves tab *(#198)*
+- [ ] **PS sync: live directory watch** — `Directory.watch()` + three-way conflict resolution (PS file mtime vs local `updated_at` vs remote `updated_at`) *(#199)*
+- [ ] **Contest moves toggle** — contest move mode in slot config; separate 4-move picker showing contest information (appeal, jam, type) per move *(#200)*
