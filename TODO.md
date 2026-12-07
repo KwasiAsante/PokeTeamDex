@@ -324,7 +324,7 @@
 - [x] **Empty sprite git clones' checkout after publish** — the working tree in `git/<source>/` is a third copy of the files (≈5.3 GB for `pokeapi`, alongside the pack and `files/`); empty it after each import and keep `.git`, so later imports still fetch only changes *(#485)*
 - [ ] **Unlink all children / all parents** — on a linked slot, cut every link below it (descendants become unlinked) or every link above it (the slot becomes the new origin), alongside today's single Unlink *(#222)*
 - [ ] **Interactive Pokémon link graph screen** — a graph view of a Pokémon's instance chain where parent/child links can be created and removed *(#223)*
-- [ ] **Wiki and API documentation page** — how to use and deploy the app, backend, database and sprite service, plus an API reference for the backend and the sprite service *(#403)*
+- [x] **Wiki and API documentation page** — how to use and deploy the app, backend, database and sprite service, plus an API reference for the backend and the sprite service *(#403)*
 - [ ] **Architecture docs on the docs site** — move the root README's internals sections (architecture, state, Drift schema, services, format engine, models, auth, sync, data-flow diagrams) into an Architecture section of `docs/site/` *(#546)*
 
 ---
