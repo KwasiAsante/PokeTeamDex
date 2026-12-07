@@ -4,6 +4,20 @@ All notable changes to PokeTeamDex are documented here.
 
 ---
 
+## [1.3.1] — 2026-12-07
+
+### Added
+
+- **Documentation site** (#403) — user, self-hosting, server operations, sprite service and developer guides, with generated backend and sprite service API reference pages, built and deployed to GitHub Pages; a Documentation link in Settings → About
+
+### Fixed
+
+- The Pokémon detail header showed only the placeholder instead of the default artwork for any Pokémon already cached (shiny was unaffected): the base official artwork URL was dropped from the resolved-Pokémon cache; existing cache entries recover it without clearing (#549)
+- Backend image sets `SHARED_DIR` and `PS_DATA_DIR` (#403)
+- Sprite service and Neon backup image builds no longer run on tag pushes (#547)
+
+---
+
 ## [1.3.0] — 2026-12-07
 
 ### Added
