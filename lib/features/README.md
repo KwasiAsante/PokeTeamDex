@@ -71,7 +71,7 @@ The core team builder feature — the most complex module.
 - Ability cards — gen-gated (hidden abilities hidden for Gen 1–4; abilities not yet introduced hidden by format gen)
 - Nature dropdown (25 natures with stat deltas inline)
 - Held item — searchable picker with sprite + effect
-- 4 Move slots — learnable moves filtered by generation/format
+- 4 Move slots — learnable moves filtered by generation/format; a move learnt by TM/HM/TR shows its machine number ("TM067") as a badge on the slot row and in the move picker, for the format's battle game (`machineVersionGroupFor`, #539)
 - EV grid (0–252/stat, 510 total cap with overflow block)
 - IV grid (0–31/stat, renamed DVs with max 15 in Gen 1–2)
 - Tera Type selector (18-type chips, Gen 9 / SV formats only)

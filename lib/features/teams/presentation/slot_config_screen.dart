@@ -46,6 +46,7 @@ import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
 import 'package:poke_team_dex/shared/theme/pokemon_type_colors.dart';
 import 'package:poke_team_dex/shared/utils/snack_bar.dart';
 import 'package:poke_team_dex/shared/utils/stat_calculator.dart' as stat;
+import 'package:poke_team_dex/shared/utils/version_groups.dart' show machineLabel;
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/favorite_button.dart';
 import 'package:poke_team_dex/shared/widgets/move_type_chip.dart';
@@ -762,6 +763,19 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
           ...effectiveLearnableMoves,
           ...effectivePriorEvoMoves,
         }.toList()..sort();
+        // TM/HM/TR numbers for the format's game (#539): its own version
+        // group for a game format, else its gen's battle game. A prior-evo
+        // move takes its ancestor's machine row.
+        final machineVg = format != null ? machineVersionGroupFor(format) : null;
+        final effectiveMachineMoves = machineVg == null
+            ? const <String, String>{}
+            : {
+                ...machineItemsFor(
+                  priorEvoMoveSetsAsync.asData?.value.expand((a) => a.moves) ?? const [],
+                  machineVg,
+                ),
+                ...machineItemsFor(effectivePokemonMoves, machineVg),
+              };
 
         // ── Stats ──────────────────────────────────────────────────────────
         // Priority: form > mega > base.
@@ -949,7 +963,8 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
                   showMaxMoves: canDynamax,
                   useGMax: canGigantamax && _hasGigantamax && _gigantamaxEnabled,
                   priorEvoMoves: effectivePriorEvoMoves,
-                  eventMoves: effectiveEventMoves),
+                  eventMoves: effectiveEventMoves,
+                  machineMoves: effectiveMachineMoves),
               const SizedBox(height: 24),
               // ── EVs / Stat Exp. ──
               _SectionTitle(
@@ -1634,6 +1649,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     bool useGMax = false,
     Set<String> priorEvoMoves = const {},
     Set<String> eventMoves = const {},
+    Map<String, String> machineMoves = const {},
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -1656,7 +1672,9 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
               // Tap target row
               InkWell(
                 onTap: () => _pickMove(i, learnableMoves,
-                    priorEvoMoves: priorEvoMoves, eventMoves: eventMoves),
+                    priorEvoMoves: priorEvoMoves,
+                    eventMoves: eventMoves,
+                    machineMoves: machineMoves),
                 borderRadius: BorderRadius.circular(4),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1693,6 +1711,11 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
                         Padding(
                           padding: const EdgeInsets.only(left: 4, right: 2),
                           child: _EventMoveBadge(),
+                        ),
+                      if (_moves[i] != null && machineMoves[_moves[i]] != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, right: 2),
+                          child: _MachineBadge(item: machineMoves[_moves[i]]!),
                         ),
                       // Inline type + special-move chip + stats when selected
                       if (moveDetail != null) ...[
@@ -2095,6 +2118,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
     List<String> learnableMoves, {
     Set<String> priorEvoMoves = const {},
     Set<String> eventMoves = const {},
+    Map<String, String> machineMoves = const {},
   }) async {
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -2105,6 +2129,7 @@ class _SlotConfigState extends ConsumerState<SlotConfigScreen> {
         label: 'Move ${moveIndex + 1}',
         priorEvoMoves: priorEvoMoves,
         eventMoves: eventMoves,
+        machineMoves: machineMoves,
       ),
     );
     if (result != null) setState(() { _moves[moveIndex] = result; _dirty = true; });
@@ -3287,12 +3312,16 @@ class _MovePickerSheet extends ConsumerStatefulWidget {
   final Set<String> priorEvoMoves;
   final Set<String> eventMoves;
 
+  /// Move → its TM/HM/TR in the format's game (#539).
+  final Map<String, String> machineMoves;
+
   const _MovePickerSheet({
     required this.moves,
     required this.label,
     this.current,
     this.priorEvoMoves = const {},
     this.eventMoves = const {},
+    this.machineMoves = const {},
   });
 
   @override
@@ -3378,6 +3407,7 @@ class _MovePickerSheetState extends ConsumerState<_MovePickerSheet> {
                 isSelected: _filtered[i] == widget.current,
                 isPriorEvo: widget.priorEvoMoves.contains(_filtered[i]),
                 isEvent: widget.eventMoves.contains(_filtered[i]),
+                machine: widget.machineMoves[_filtered[i]],
                 onTap: () => Navigator.pop(context, _filtered[i]),
               ),
             ),
@@ -3394,6 +3424,9 @@ class _MoveListTile extends ConsumerWidget {
   final bool isSelected;
   final bool isPriorEvo;
   final bool isEvent;
+
+  /// The TM/HM/TR that teaches it in the format's game (`tm126`), if any.
+  final String? machine;
   final VoidCallback onTap;
 
   const _MoveListTile({
@@ -3402,6 +3435,7 @@ class _MoveListTile extends ConsumerWidget {
     required this.onTap,
     this.isPriorEvo = false,
     this.isEvent = false,
+    this.machine,
   });
 
   @override
@@ -3431,6 +3465,10 @@ class _MoveListTile extends ConsumerWidget {
                 if (isEvent) ...[
                   const SizedBox(width: 4),
                   _EventMoveBadge(),
+                ],
+                if (machine != null) ...[
+                  const SizedBox(width: 4),
+                  _MachineBadge(item: machine!),
                 ],
               ],
             ),
@@ -3518,6 +3556,35 @@ class _EventMoveBadge extends StatelessWidget {
           fontSize: 9,
           fontWeight: FontWeight.w600,
           color: colorScheme.onSecondaryContainer,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
+// The TM/HM/TR that teaches a move in the format's game (#539), e.g. "TM126",
+// in the picker and slot.
+class _MachineBadge extends StatelessWidget {
+  final String item;
+  const _MachineBadge({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      key: ValueKey('machine-badge-$item'),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        machineLabel(item),
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w600,
+          color: colorScheme.onPrimaryContainer,
           letterSpacing: 0.3,
         ),
       ),
