@@ -430,7 +430,7 @@
   - [x] App: TM numbers in Pokémon learnsets *(#526)*
 
 - [ ] **TM/HM/TR follow-ups** (after #467)
-  - [ ] App: bundle `shared/machines.json` for offline machine data, drop the `/machine` calls *(#538)*
+  - [x] App: bundle `shared/machines.json` for offline machine data, drop the `/machine` calls *(#538)*
   - [ ] Team builder move picker: TM numbers for the format's game *(#539)*
   - [ ] Items list: gen filter UI, machine type filter, search by move taught *(#540)*
 
