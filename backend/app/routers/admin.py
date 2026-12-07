@@ -91,11 +91,13 @@ async def notify_update(
     x_notify_secret: NotifySecret,
 ) -> dict:
     """
-    Called by CI after a new GitHub release is published.
+    Called by `release.yml`'s `notify-backend` job after a tagged release
+    finishes building.
 
-    Updates the in-memory latest version and release URL, then sends an FCM
-    push notification to the `app-updates` topic so devices are alerted
-    immediately. Requires `X-Notify-Secret` header.
+    Updates the in-memory latest version and release URL reported by
+    `GET /admin/version`, then sends an FCM push notification to the
+    `app-updates` topic (if Firebase is configured). Requires the
+    `X-Notify-Secret` header (`NOTIFY_UPDATE_SECRET`).
     """
     _require_admin_secret(x_notify_secret)
 
@@ -114,9 +116,9 @@ async def get_version() -> dict:
     Returns the most-recently-notified app version and its release URL.
     No secret needed.
 
-    Polled by the Flutter app at startup to decide whether to prompt the
-    user to update. Falls back to the server's `APP_VERSION` env var
-    until `POST /admin/notify-update` is called for the first time.
+    Falls back to the server's `APP_VERSION` env var until
+    `POST /admin/notify-update` is called for the first time. The app doesn't
+    call this: it checks GitHub Releases for updates itself.
     """
     return {
         "latest_version": _latest_version,
@@ -139,6 +141,10 @@ async def clear_catalog_cache(
     the affected kinds here so the server reloads fresh data from PokéAPI
     rather than serving the stale DB cache until TTL expires.
     A background re-preload starts automatically after eviction.
+
+    Pass `kinds` (repeatable: `move`, `item`, `ability`) or `?all=true` for every
+    catalog row; the misc copies (#424) that share the table are always kept.
+    Requires the `X-Admin-Secret` header (`NOTIFY_UPDATE_SECRET`).
     """
     from app.services.catalog_service import catalog_service
 
@@ -167,7 +173,8 @@ async def clear_misc_cache(x_admin_secret: AdminSecret) -> dict:
     service calls this after a misc preference or file change. The stored
     copy stays: it's only served while the sprite service is down.
     `deleted` is the number of answers dropped (the category list and each
-    category asked for)."""
+    category asked for). Requires the `X-Admin-Secret` header
+    (`NOTIFY_UPDATE_SECRET`)."""
     from app.services.misc_service import misc_service
 
     _require_admin_secret(x_admin_secret)
@@ -186,6 +193,9 @@ async def clear_pokemon_cache(
     Resolved data (incl. nested varieties) is cached for ttl_days=7. After
     fixing a sprite/registry override, the affected pokemon_id(s) must be
     evicted here for the fix to show up before the TTL expires.
+
+    Pass `ids` (repeatable) or `?all=true` for every row. Requires the
+    `X-Admin-Secret` header (`NOTIFY_UPDATE_SECRET`).
     """
     _require_admin_secret(x_admin_secret)
     if not ids and not clear_all:

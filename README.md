@@ -1,5 +1,7 @@
 # PokeTeamDex
 
+**📖 Docs: <https://kwasiasante.github.io/PokeTeamDex/>** (using the app, running your own server, operations, and the API reference)
+
 A full-featured Pokémon team builder and Pokédex browser built with Flutter. Supports offline-first team management with cloud sync, competitive format validation, Pokémon Showdown import/export, and deep Pokémon data browsing across all nine generations.
 
 ---
@@ -468,127 +470,7 @@ The backend is a stateless FastAPI service. It stores nothing beyond what the cl
 
 ### API Endpoints
 
-```mermaid
-graph LR
-    subgraph Auth
-        A1["POST /auth/register"]
-        A2["POST /auth/login"]
-    end
-
-    subgraph Folders
-        F1["GET /folders"]
-        F2["POST /folders"]
-        F3["PATCH /folders/:id"]
-        F4["DELETE /folders/:id"]
-    end
-
-    subgraph Teams
-        T1["GET /teams"]
-        T2["POST /teams"]
-        T3["GET /teams/:id"]
-        T4["PATCH /teams/:id"]
-        T5["DELETE /teams/:id"]
-        T6["GET /teams/:id/slots"]
-        T7["GET / PUT / DELETE /teams/:id/slots/:n"]
-        T8["GET /slots/:id"]
-    end
-
-    subgraph Sync["Sync — primary"]
-        S1["GET /sync/pull?since="]
-        S2["POST /sync/push"]
-    end
-
-    subgraph PSData["PS Data"]
-        P1["GET /ps-data/version"]
-        P2["GET /ps-data/file/:name"]
-    end
-
-    subgraph Instances
-        I1["GET /instances"]
-        I2["GET /instances/:id"]
-        I3["PATCH /instances/:id"]
-        I4["DELETE /instances/:id"]
-    end
-
-    subgraph Pokemon["Pokémon Data Resolution"]
-        PR1["GET /pokemon/:id/resolved"]
-        PR2["GET /pokemon/varieties/:id"]
-        PR3["GET /pokemon/forms/:id"]
-        PR4["GET /pokemon/smogon/:id"]
-        PR5["GET /pokemon/moves/:id?gen="]
-        PR6["GET /pokemon/flavor-text/:id"]
-    end
-
-    subgraph Catalog["Catalog — moves/items/abilities"]
-        C1["GET /moves"]
-        C2["GET /moves/:id_or_name"]
-        C3["GET /items"]
-        C4["GET /items/:id_or_name"]
-        C5["GET /abilities"]
-        C6["GET /abilities/:id_or_name"]
-    end
-
-    subgraph Misc["Misc — ribbons, marks, …"]
-        M1["GET /misc"]
-        M2["GET /misc/:category"]
-        M3["GET /misc/:category/:name"]
-    end
-
-    subgraph Logs
-        L1["POST /logs/device"]
-    end
-
-    subgraph Admin
-        AD1["POST /admin/notify-update"]
-        AD2["GET /admin/version"]
-        AD3["DELETE /admin/cache/pokemon"]
-        AD4["DELETE /admin/cache/catalog"]
-        AD5["DELETE /admin/cache/misc"]
-    end
-
-    subgraph Health
-        H1["GET /health"]
-    end
-```
-
-Every endpoint, with request and response schemas, is described in [`backend/README.md`](backend/README.md#key-endpoints) and in the API's own `/docs` (served when `DEBUG=true`).
-
-**POST /sync/push** is the primary write endpoint. It accepts a batch of operations that can cross-reference each other by `client_local_id`:
-
-```json
-{
-  "ops": [
-    { "type": "folder_create", "client_local_id": "folder-abc", "name": "Competitive" },
-    { "type": "team_create",   "client_local_id": "team-xyz",
-      "folder_client_local_id": "folder-abc", "name": "Rain Team", "format_label": "gen9vgc2024" },
-    { "type": "slot_upsert",   "team_client_local_id": "team-xyz",
-      "slot": 1, "pokemon_id": 6, "level": 50 }
-  ]
-}
-```
-
-Response resolves `client_local_id` → `remote_id` mappings so the app can update its local records:
-
-```json
-{
-  "created": [
-    { "entity_type": "folder", "client_local_id": "folder-abc", "remote_id": 42 },
-    { "entity_type": "team",   "client_local_id": "team-xyz",   "remote_id": 17 }
-  ]
-}
-```
-
-**GET /sync/pull?since=2026-01-01T00:00:00Z** returns all entities changed after the given timestamp:
-
-```json
-{
-  "tags":    [...],
-  "folders": [...],
-  "teams":   [...],
-  "instances": [...],
-  "slots":   [...]
-}
-```
+Every backend and sprite service endpoint, with parameters, responses and examples, is in the generated [API reference](https://kwasiasante.github.io/PokeTeamDex/reference/) (#403). How push and pull fit together is under [Sync System](#sync-system).
 
 ### Database Models
 
@@ -886,331 +768,38 @@ Every catalog and resolver provider uses this contract (`withBackendFallback`, `
 
 ## Local Development Setup
 
-### Prerequisites
-
-- Flutter **3.50.1** (the version CI pins; `pubspec.lock` is resolved with it), Dart ≥ 3.11.5
-- Docker + Docker Compose
-- Python 3.12+ (for the PS data sync script)
-
-### 1. Clone and install Flutter dependencies
-
-```bash
-git clone https://github.com/KwasiAsante/PokeTeamDex.git
-cd poke_team_dex
-flutter pub get
-```
-
-### 2. Start the backend
-
-```bash
-cd backend
-cp .env.example .env          # Fill in SECRET_KEY (any random string for dev)
-docker compose up -d          # PostgreSQL on :5432, FastAPI on :8009, sprite service on :8010
-```
-
-The `start.sh` entrypoint runs `alembic upgrade head` automatically before starting uvicorn.
-
-### 3. Populate PS data (one-time)
-
-```bash
-pip install -r scripts/requirements.txt
-python scripts/sync_ps_data.py
-```
-
-This downloads trimmed Pokémon Showdown JSON files into `shared/ps_data/` — read directly by the backend and bundled into the Flutter app. The files are committed, so this is only needed to refresh them. `shared/machines.json` (TMs/HMs/TRs) is refreshed the same way with `python scripts/sync_machines.py`.
-
-### 4. Regenerate Drift code after schema changes
-
-```bash
-dart run build_runner build --delete-conflicting-outputs
-```
-
-### 5. Run the app
-
-```bash
-flutter run                    # Auto-selects connected device / emulator
-flutter run -d chrome          # Web
-flutter run -d macos           # macOS desktop
-```
-
-Point the app at your local backend: **Settings → API Base URL** → `http://localhost:8009`.
+Prerequisites, starting the backend locally, running the app on each platform, and regenerating Drift code: [Local setup](https://kwasiasante.github.io/PokeTeamDex/developing/local-setup/).
 
 ### Environment Variables (backend)
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `DATABASE_URL` | Async PostgreSQL connection string | `postgresql+asyncpg://dev:dev@db:5432/poketeamdex` |
-| `SECRET_KEY` | JWT signing secret — use a long random string in production | `openssl rand -hex 32` |
-| `ALGORITHM` | JWT algorithm | `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime | `43200` (30 days) |
-| `PUBLIC_BASE_URL` | Public scheme + host for `/pokemon` navigation URLs; set it behind a TLS-terminating proxy (empty = from the request) | `https://poketeamdex.duckdns.org` |
-| `SPRITE_SERVICE_URL` | The sprite service; empty = upstream URLs built by the backend | `http://sprites:8010` |
-| `NOTIFY_UPDATE_SECRET` | Secret for the `/admin` endpoints and the release notify call | random string |
-
-The full list is in [`backend/README.md`](backend/README.md#environment-variables).
+Every API and sprite service variable, with defaults: [Configuration](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/).
 
 ---
 
 ## Deploying the Backend
 
-The backend is a stateless FastAPI service that can be deployed anywhere Docker runs.
+The backend is a stateless FastAPI container plus the sprite service container, deployable anywhere Docker runs; PostgreSQL is external (`DATABASE_URL`). `start.sh` runs `alembic upgrade head` on every start, so migrations never need running by hand.
 
-### Docker Compose (self-hosted / VPS)
-
-`start.sh` runs `alembic upgrade head` automatically before uvicorn starts — **you never need to run migrations manually**. The production compose file (`docker-compose.prod.yml`) runs the API container and the self-hosted sprite service (`sprites/`, see [`sprites/README.md`](sprites/README.md)); PostgreSQL is an external service configured via `DATABASE_URL` in `.env.prod`. Production uses [Neon](https://neon.com). See [`backend/SETUP.md`](backend/SETUP.md) for the connection-string format and dump/restore steps.
-
-```bash
-cd backend
-# First deploy: copy and fill in the env file
-cp .env.prod.example .env.prod   # set DATABASE_URL, SECRET_KEY, etc.
-
-# Every deploy (first or subsequent):
-docker compose -f docker-compose.prod.yml down
-docker compose -f docker-compose.prod.yml up -d
-
-# Verify
-curl http://localhost:8000/health
-# → {"status": "ok"}
-```
+| Topic | Docs |
+|---|---|
+| First deploy, step by step | [Run your own](https://kwasiasante.github.io/PokeTeamDex/self-host/) |
+| Updating, logs, caches, backups | [Server operations](https://kwasiasante.github.io/PokeTeamDex/operations/) |
+| Alembic commands and writing migrations | [Server migrations](https://kwasiasante.github.io/PokeTeamDex/database/migrations/) |
+| Refreshing Showdown / TM data | [Game data updates](https://kwasiasante.github.io/PokeTeamDex/operations/game-data/) |
 
 > **Local dev** uses `docker-compose.yml` (no suffix), which also spins up a `postgres:16` container so no external DB is needed.
-
-### Railway / Render / Fly.io
-
-1. Point the platform at the `backend/` directory (it has a `Dockerfile`)
-2. Set the environment variables in the platform dashboard:
-   - `SECRET_KEY`
-   - `DATABASE_URL` (the platform's managed PostgreSQL URL)
-3. `start.sh` runs migrations then starts the server automatically — no extra step needed:
-
-```bash
-# backend/start.sh (runs automatically on container start)
-alembic upgrade head
-uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
-```
-
-### Alembic Migrations
-
-| Migration | Description |
-|-----------|-------------|
-| `0001_initial_schema` | Users, teams, folders, slots |
-| `0002_nullable_folder` | `folder_id` nullable on teams |
-| `0003_add_is_deleted` | Soft-delete + sync status columns |
-| `0004_pokemon_instances` | PokemonInstances table |
-| `0005_full_slot_config` | All slot config columns (ribbons, contest stats, gimmicks) |
-| `0006_add_format_label_to_teams` | `format_label` column on teams |
-| `0007_add_tera_type_to_slots` | `tera_type` column on TeamSlots |
-| `0008_add_sort_order_and_is_box` | `sort_order` on Teams/TeamFolders; `is_box` on Teams |
-| `0009_add_pokemon_resolved` | `pokemon_resolved` cache table (server-side aggregation cache, 7-day TTL) |
-| `0010_add_catalog_cache` | `catalog_cache` table — same JSONB + 7-day TTL pattern, for `GET /moves`/`/items`/`/abilities` |
-| `0011_add_tags` | `tags` table; `tag_ids` on teams and team folders (#462) |
-| `0012_ribbon_ids` | Stored ribbon IDs rewritten to the #490 catalog (data only, #491) |
-
-```bash
-cd backend
-alembic upgrade head      # Apply all pending migrations
-alembic downgrade -1      # Roll back one step
-alembic history           # Show applied migrations
-alembic current           # Show current revision
-```
-
-### Updating PS Data
-
-When Pokémon Showdown releases format updates, run:
-
-```bash
-python scripts/sync_ps_data.py
-git add shared/ps_data/
-git commit -m "chore: update PS data"
-# Redeploy the backend: it serves the new data at once. The app's bundled
-# copy (offline fallback only) updates with the next app release.
-```
 
 ---
 
 ## Deploying the Frontend
 
-Web, Android, Windows, and Linux release builds are fully automated via GitHub Actions — no manual steps needed after pushing a version tag.
-
-### Web — Firebase Hosting
-
-Deployed automatically to **https://poketeamdex.web.app** on every push to `main` and on every `v*.*.*` tag (`deploy-web.yml`).
-
-### Android — APK
-
-Built and uploaded to the GitHub Release automatically on every version tag. Signed with the keystore stored in GitHub Secrets.
-
-```bash
-# Manual build (if needed)
-flutter build apk --release
-# Output: build/app/outputs/flutter-apk/app-release.apk
-```
-
-### Windows — MSI + EXE
-
-Both installers built on every version tag and uploaded to the GitHub Release automatically (`release.yml`).
-
-> **Known issue #96**: the MSI "Launch after Finish" checkbox does not start the app. Use the EXE installer as the primary Windows download.
-
-### Linux — tar.gz, AppImage, Flatpak
-
-Three artifacts are built and uploaded to every GitHub Release automatically (`release.yml`). To build manually:
-
-#### Prerequisites
-
-```bash
-sudo apt-get install -y \
-  clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev \
-  libfuse2 flatpak flatpak-builder
-
-flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user --noninteractive flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
-```
-
-#### 1. Build the Flutter bundle
-
-```bash
-flutter build linux --release
-```
-
-The system tray comes from `tray_manager` 0.9, built on `nativeapi`: its C++ is compiled during this build against GTK 3, X11 and Xi (the `-dev` packages above), and the tray icon is a StatusNotifierItem over D-Bus. Nothing extra is bundled. GNOME shows it only with the AppIndicator extension (enabled on Ubuntu); KDE and most other desktops show it as-is.
-
-#### 2. Package tar.gz
-
-Includes a `.desktop` file, app icon, and `install.sh` for desktop integration.
-
-```bash
-TAG=v1.0.8   # replace with actual tag
-BUNDLE=build/linux/x64/release/bundle
-cp linux/flatpak/io.github.KwasiAsante.PokeTeamDex.desktop "$BUNDLE/"
-cp assets/images/app_icon.png "$BUNDLE/io.github.KwasiAsante.PokeTeamDex.png"
-cp linux/install.sh "$BUNDLE/install.sh"
-chmod +x "$BUNDLE/install.sh"
-cd "$BUNDLE" && tar -czf ~/PokeTeamDex-$TAG-linux-x64.tar.gz . && cd -
-```
-
-After extracting, users run `./install.sh` once to register the app in their launcher.
-
-#### 3. Build AppImage
-
-Requires `libfuse2`. Run `appimagetool` with `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable.
-
-```bash
-TAG=v1.0.8
-wget -q "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" \
-  -O /tmp/appimagetool
-chmod +x /tmp/appimagetool
-
-mkdir -p /tmp/PokeTeamDex.AppDir
-cp -r build/linux/x64/release/bundle/. /tmp/PokeTeamDex.AppDir/
-
-printf '#!/bin/bash\nSELF=$(readlink -f "$0")\nHERE=$(dirname "$SELF")\nexec "$HERE/poke_team_dex" "$@"\n' \
-  > /tmp/PokeTeamDex.AppDir/AppRun
-chmod +x /tmp/PokeTeamDex.AppDir/AppRun
-
-printf '[Desktop Entry]\nName=PokeTeamDex\nExec=poke_team_dex\nIcon=io.github.KwasiAsante.PokeTeamDex\nType=Application\nCategories=Game;\n' \
-  > /tmp/PokeTeamDex.AppDir/io.github.KwasiAsante.PokeTeamDex.desktop
-cp assets/images/app_icon.png /tmp/PokeTeamDex.AppDir/io.github.KwasiAsante.PokeTeamDex.png
-ln -sf io.github.KwasiAsante.PokeTeamDex.png /tmp/PokeTeamDex.AppDir/.DirIcon
-
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 /tmp/appimagetool \
-  /tmp/PokeTeamDex.AppDir ~/PokeTeamDex-$TAG-x86_64.AppImage
-```
-
-To run: `chmod +x PokeTeamDex-*.AppImage && ./PokeTeamDex-*.AppImage`. Double-click in a file manager requires `libfuse2` installed on the host.
-
-#### 4. Build Flatpak
-
-The manifest packages the bundle from step 1 into the `org.freedesktop.Platform` 24.08 runtime; there are no extra modules to build. For the tray it grants `--talk-name=org.kde.StatusNotifierWatcher` and `--own-name=org.kde.StatusNotifierItem-2-1` (the app is PID 2 in the sandbox).
-
-```bash
-TAG=v1.0.8
-
-# Route all output through /tmp (ext4) so rofiles-fuse overlay works correctly.
-# Required when the project directory is on NTFS/exFAT/FUSE-mounted storage.
-flatpak-builder --user --force-clean \
-  --state-dir=/tmp/poke-flatpak-state \
-  --repo=/tmp/poke-flatpak-repo \
-  /tmp/poke-flatpak-build \
-  linux/flatpak/manifest.yml
-flatpak build-bundle /tmp/poke-flatpak-repo ~/PokeTeamDex-$TAG.flatpak \
-  io.github.KwasiAsante.PokeTeamDex
-
-# Clean up build artefacts
-rm -rf /tmp/poke-flatpak-state /tmp/poke-flatpak-repo /tmp/poke-flatpak-build
-```
-
-To install: `flatpak install PokeTeamDex-*.flatpak`  
-To run: `flatpak run io.github.KwasiAsante.PokeTeamDex`
-
-> **Note**: if your project directory is on a native ext4/btrfs filesystem, you can omit the `--state-dir`/`--repo` overrides and build in-place using `--disable-rofiles-fuse` instead.
-
-#### 5. Upload to GitHub Release
-
-```bash
-TAG=v1.0.8
-gh release upload $TAG \
-  ~/PokeTeamDex-$TAG-linux-x64.tar.gz \
-  ~/PokeTeamDex-$TAG-x86_64.AppImage \
-  ~/PokeTeamDex-$TAG.flatpak \
-  --clobber
-```
-
-### macOS / iOS
-
-Not automated — build and distribute manually:
-
-```bash
-flutter build macos --release
-flutter build ios --release     # requires macOS + Xcode + provisioning profile
-```
-
-### Platform summary
-
-| Platform | Distribution | CI automated |
-|----------|-------------|:---:|
-| Web | Firebase Hosting (`poketeamdex.web.app`) | ✓ push to main + tags |
-| Android | APK on GitHub Releases | ✓ tags only |
-| Windows | MSI + EXE on GitHub Releases | ✓ tags only |
-| Linux | tar.gz + AppImage + Flatpak on GitHub Releases | ✓ tags only |
-| macOS | Manual | — |
-| iOS | Manual | — |
+Web deploys to Firebase Hosting on every push to `main`; Android, Windows and Linux builds are produced by `release.yml` on every version tag (macOS and iOS are manual). Installing a released build: [Install the app](https://kwasiasante.github.io/PokeTeamDex/using/install/). Building each platform by hand, including Linux packaging: [Building apps](https://kwasiasante.github.io/PokeTeamDex/developing/building/). Cutting a release: [Releases](https://kwasiasante.github.io/PokeTeamDex/developing/releases/).
 
 ---
 
 ## Testing
 
-```
-test/
-├── unit/                 # Pure Dart logic: stats, Showdown import/export, sync, forms, formats, icons, team list view
-├── widget/               # Widget tests with an in-memory Drift DB: teams, team detail, slot config, Pokémon detail, items, machines
-├── integration/          # Multi-layer tests against a real Drift DB: CRUD, sync conflicts, tag sync, migrations v13/v14
-├── services/             # API client, backend repository + models, catalog, PS data, withBackendFallback, sprite URLs
-├── features/             # Per-feature providers (moves, items, abilities) and the credits sheet
-├── fixtures/             # Recorded backend responses
-└── helpers/
-    ├── test_app.dart     # pumpTestApp() — ProviderScope + GoRouter wrapper
-    └── test_database.dart  # openTestDatabase() — NativeDatabase.memory()
-```
-
-Backend (`backend/tests/`), sprite service (`sprites/tests/`) and script (`scripts/tests/`) tests are pytest suites; CI runs each on PRs that touch them.
-
-```bash
-# Run everything
-flutter test
-
-# Run by layer
-flutter test test/unit/
-flutter test test/widget/
-flutter test test/integration/
-
-# With coverage report
-flutter test --coverage
-genhtml coverage/lcov.info -o coverage/html
-open coverage/html/index.html
-```
-
-See [`test/README.md`](test/README.md) for the full per-file test breakdown.
+Every suite (Flutter, backend, sprite service, scripts, docs site), how to run it and what CI runs: [Testing](https://kwasiasante.github.io/PokeTeamDex/developing/testing/). Per-file Flutter test breakdown: [`test/README.md`](test/README.md).
 
 ---
 

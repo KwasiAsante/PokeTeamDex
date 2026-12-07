@@ -1,5 +1,5 @@
 # Neon → local Postgres backup stack (#323). Backup target ONLY: the API never connects here.
-# Runs as its own stack, separate from the API's docker-compose.prod.yml. See backend/SETUP.md → "Backups".
+# Runs as its own stack, separate from the API's docker-compose.prod.yml. See the docs site: https://kwasiasante.github.io/PokeTeamDex/operations/backups/
 name: poketeamdex-backup
 
 services:

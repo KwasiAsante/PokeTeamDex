@@ -11,6 +11,8 @@ cd scripts && python -m pytest -q
 
 | File | What it covers |
 |------|----------------|
+| `tests/test_check_docs_site.py` | `check_docs_site.py`: absolute links in markdown/HTML, secret patterns (webhooks, tokens, real DB passwords, IPs) vs placeholders, the built API reference's schemas and `../<svc>.json` loading |
+| `tests/test_export_openapi.py` | `export_openapi.py` (no network, fake interpreter): dummy env per service, schema checks (title, paths, no hosted `servers`), relative and venv-symlink interpreter paths |
 | `tests/test_capture_item_sprite_snapshot.py` | `capture_item_sprite_snapshot.py` (no network): paging through `/items`, and refusing a capture taken with the sprite service overlay on |
 | `tests/test_sync_machines.py` | `sync_machines.py` (no network): labels from item names (HM/TR/`tm00`), release order and the default game, type at the time (Curse `???`), first gen, the move reverse index, output format |
 | `tests/test_sync_transforms.py` | `sync_ps_data.py`'s data transforms (no network): numeric key quoting, PS id normalisation, prevo chains, learnset source parsing, per-gen learnsets, pokedex/formats/moves/items/abilities transforms |
@@ -205,3 +207,41 @@ docker exec poketeamdex_sprites python -m app.lookup snapshot --items   # compar
 ### When to run
 
 Only on purpose: the file is the baseline of the #422 report. Re-capture only if the catalog's own item sprites change (`CatalogService._merge_item`).
+
+---
+
+## export_openapi.py
+
+Exports the backend's or the sprite service's OpenAPI schema for the docs site's API reference (#403). CI (`deploy-docs.yml`) runs it before every docs build; you only need it to preview the reference locally.
+
+### What it does
+
+1. Runs `app.openapi()` in a separate interpreter from the service's folder (both services are packages named `app` with different dependencies). No server or database: the backend gets dummy `DATABASE_URL`/`SECRET_KEY`, the sprite service a temporary `DATA_DIR`
+2. Checks the schema: the service's title, at least one path, and no `servers` entry pointing at the hosted instance
+3. Writes it to `--out` (gitignored under `docs/site/reference/`)
+
+### Usage
+
+```bash
+# --python: an interpreter with that service's requirements installed
+python scripts/export_openapi.py --service backend --out docs/site/reference/backend.json --python backend/.venv/bin/python
+python scripts/export_openapi.py --service sprites --out docs/site/reference/sprites.json --python sprites/.venv/bin/python
+```
+
+Exits 1 with the reason (import error, missing interpreter, failed check) instead of writing a bad file.
+
+---
+
+## check_docs_site.py
+
+Checks the docs site (#403) for what `zensical build --strict` doesn't catch. CI (`deploy-docs.yml`) runs it after every build.
+
+- **Absolute links** (`](/x)`, `href="/x"`): fine locally, 404 on GitHub Pages, where the site lives under `/PokeTeamDex/`
+- **Possible secrets** in `docs/site/**/*.md`: Discord webhook URLs, GitHub tokens, database URLs with a real password (placeholders like `<password>` and local-dev defaults like `password`, `postgres`, `dev` pass), IP addresses other than `127.0.0.1`, `0.0.0.0` and `10.0.2.2` (the Android emulator's host alias)
+- **Built API reference**: `reference/backend.json` and `reference/sprites.json` exist and pass the same secret scan (route docstrings publish through them), and each reference page loads `../<svc>.json`
+
+### Usage
+
+```bash
+python scripts/check_docs_site.py --docs docs/site --site site   # after exporting schemas and building
+```

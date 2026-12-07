@@ -71,6 +71,9 @@ async def pull(
     Pass `?since=<ISO 8601 timestamp>` to fetch only records updated after that
     time (delta sync). Omit it for a full pull. Instances are returned in
     ascending ID order so parent–child links can be resolved in a single pass.
+
+    Includes soft-deleted entities (`is_deleted`), so clients can delete
+    them locally. Merge tags first: folders and teams refer to them by id.
     """
     tag_q = select(Tag).where(Tag.user_id == current_user.id)
     folder_q = select(TeamFolder).where(TeamFolder.user_id == current_user.id)
@@ -118,7 +121,24 @@ async def push(body: SyncPushRequest, current_user: CurrentUser, db: DB) -> Sync
     (e.g. a team_create that references a folder_create in the same batch) are
     resolved via an in-memory map built as the batch is processed.
     Entity-not-found conditions are silently skipped rather than aborting the
-    whole batch.
+    whole batch. Created entities come back with their `client_local_id` →
+    server id mapping.
+
+    Op types: `tag_create`, `tag_update`, `tag_delete`, `folder_create`,
+    `folder_update`, `folder_delete`, `team_create`, `team_update`,
+    `team_delete`, `instance_create`, `instance_update`, `slot_upsert`,
+    `slot_delete`.
+
+    Tags (#462):
+
+    - Folders and teams carry `tag_ids` (server ids) plus `tag_client_local_ids`.
+      Create ops always apply them; update ops only when `update_tag_ids` is
+      true. Ids of tags the user doesn't own, or of deleted tags, are dropped.
+    - Tag names are unique per user, ignoring case. A `tag_create` whose name
+      already exists reuses that tag and returns its id; a `tag_update` rename
+      onto another tag's name is skipped.
+    - `tag_delete` soft-deletes the tag and removes its id from every team and
+      folder, bumping their `updated_at` so other devices pull the change.
     """
     tag_map: dict[int, int] = {}  # client_local_id → server id (this batch)
     folder_map: dict[int, int] = {}

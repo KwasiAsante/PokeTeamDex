@@ -15,6 +15,7 @@ import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
 import 'package:poke_team_dex/features/settings/presentation/credits_sheet.dart';
+import 'package:poke_team_dex/features/settings/presentation/docs_tile.dart';
 import 'package:poke_team_dex/features/teams/providers/team_list_view_provider.dart';
 import 'package:poke_team_dex/features/teams/services/ps_export_service.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
@@ -321,6 +322,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _SectionHeader('About'),
           const SizedBox(height: 8),
           _AppVersionTile(),
+          const DocsTile(),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.favorite_outline),

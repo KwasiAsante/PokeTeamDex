@@ -1,0 +1,100 @@
+# Docs site (#403): built by Zensical, deployed to GitHub Pages by
+# .github/workflows/deploy-docs.yml. Preview: see docs/site/README.md.
+site_name: PokeTeamDex Docs
+site_description: How to use, self-host, operate and develop PokeTeamDex.
+site_url: https://kwasiasante.github.io/PokeTeamDex/
+repo_url: https://github.com/KwasiAsante/PokeTeamDex
+repo_name: KwasiAsante/PokeTeamDex
+edit_uri: edit/main/docs/site/
+docs_dir: docs/site
+
+exclude_docs: |
+  README.md
+  requirements.txt
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: red
+      accent: red
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: red
+      accent: red
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Using the app:
+      - using/index.md
+      - Install: using/install.md
+      - Accounts and sync: using/accounts-and-sync.md
+      - Building teams: using/teams.md
+      - Settings: using/settings.md
+  - Use the hosted instance:
+      - hosted/index.md
+  - Run your own:
+      - self-host/index.md
+      - Configuration: self-host/configuration.md
+  - Server operations:
+      - operations/index.md
+      - Deploy and update: operations/deploy.md
+      - Logs: operations/logs.md
+      - Caches: operations/caches.md
+      - Game data updates: operations/game-data.md
+      - App releases: operations/app-releases.md
+      - Backups: operations/backups.md
+      - Running the sprite service: operations/sprite-service.md
+  - Sprite service:
+      - sprites/index.md
+      - Imports: sprites/imports.md
+      - Admin UI: sprites/admin-ui.md
+      - Preferences and pins: sprites/preferences.md
+      - Index and checks: sprites/index-and-checks.md
+  - Database:
+      - database/index.md
+      - Neon: database/neon.md
+      - Local PostgreSQL: database/local-postgres.md
+      - Dump and restore: database/dump-restore.md
+      - Server migrations: database/migrations.md
+      - App database: database/app-database.md
+  - Developing:
+      - developing/index.md
+      - Local setup: developing/local-setup.md
+      - Project structure: developing/project-structure.md
+      - Testing: developing/testing.md
+      - Scripts: developing/scripts.md
+      - CI workflows: developing/ci.md
+      - Building apps: developing/building.md
+      - Releases: developing/releases.md
+      - Conventions: developing/conventions.md
+  - API reference:
+      - reference/index.md
+      - Backend API: reference/backend.md
+      - Sprite service API: reference/sprites.md

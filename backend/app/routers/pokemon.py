@@ -191,8 +191,35 @@ async def get_resolved_pokemon(
       - `flavor` — embed Pokédex flavor text entries
       Default (omitted): slim entries; no extra API calls.
 
-    Navigation URLs (`smogon_url`, `varieties_url`, `forms_url`) are absolute
-    so the client can follow them directly without constructing paths.
+    A species name PokéAPI's `/pokemon` doesn't know resolves to the species'
+    default variety (`mimikyu` → `mimikyu-disguised` / 778, #351); the same
+    applies to every `/pokemon/.../{name_or_id}` endpoint.
+
+    Navigation URLs (`moves_url`, `smogon_url`, `varieties_url`, `forms_url`,
+    `flavor_text_url`, and each variety's `resolved_url`) are absolute so the
+    client can follow them directly without constructing paths.
+
+    **Cache.** One `pokemon_resolved` row per Pokémon and gen (no `gen` uses the
+    gen-9 row). The row stores the built URLs and links, so after changing the
+    icon map or logic, how links are built, or `PUBLIC_BASE_URL`, flush it:
+    `DELETE /admin/cache/pokemon?all=true`.
+
+    **Sprites (#358).** With `SPRITE_SERVICE_URL` set, every response's
+    `sprite_urls` (the Pokémon's, its varieties' and its forms') and forms'
+    `front_sprite_url` are the sprite service's choices for the request's gen.
+    The cache never holds them, so a preference change or import shows on the
+    next request. While the service is down the built URLs are served, and it is
+    skipped for 30 s after a failure. A field the service leaves empty stays
+    empty.
+
+    **TM numbers (#522).** A `machine` learn detail from PokéAPI carries
+    `machine`, the item that teaches the move in that version group (`tm24`);
+    Showdown supplement rows only know a gen, so theirs is null.
+
+    `smogon_analyses` is null while the Smogon preload runs (~15 s after a cold
+    start) or when the Pokémon has no data in any loaded format.
+
+    No authentication required.
     """
     if gen is not None and not 1 <= gen <= 9:
         raise HTTPException(status_code=400, detail="gen must be between 1 and 9")

@@ -65,20 +65,9 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 
 ## Endpoints
 
-| Route | Description |
-|-------|-------------|
-| `GET /health` | `{"status": "ok", "files_dir": true}` |
-| `GET/HEAD /files/<path>` | File at `<DATA_DIR>/files/<path>`. Hits get `Cache-Control: public, max-age=31536000, immutable`; every response (including 404) gets `Access-Control-Allow-Origin: *` for the web build. |
-| `GET /v1/pokemon/{key}/resolved?gen=&explain=` | The chosen file per `SpriteUrlsFull` field (same 16 field names as the backend). `gen` omitted = no gen (the Pokédex). `explain=true` adds the rule behind each choice. 404 for an unknown key. |
-| `POST /v1/resolve` | `{"keys": [...], "gen": 5}` → `{"results": {key: sprite_urls or null}}`, up to 500 keys; the backend's call for `/varieties` and `/forms` (#358) |
-| `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
-| `GET /v1/items/{key}/resolved?explain=` | `{"key", "sprite", "why"}`: the item's chosen file (#417). `why` only with `explain=true`. 404 for a name that isn't an item |
-| `POST /v1/items/resolve` | `{"keys": [...]}` → `{"results": {key: {"sprite": url or null} or null}}`, up to 500 keys; the backend's call for `/items` (#420) |
-| `GET /v1/items/{key}/assets` | Every indexed file for the item, grouped by source and kind (`item`) |
-| `GET /v1/misc` | `{"categories": [{"category", "count"}]}`: the misc categories the index has (#423) |
-| `GET /v1/misc/{category}` | `{"category", "count", "entries"}`: every entry with `key`, `name` (English), `names` (`eng`, `jpn`, `jpn_ro`), `description`, `origin_gen`, `extra` (the category's other `misc.json` fields: a mark's `id` and `title`, a type logo's `colors`, `attributes`), `sprite` (the chosen URL) and `variants` (variant → URL for every file: `gen-8`, `home`, `gen-4/shadow`…; custom art as `custom[/<label>]`). The backend's source for `/misc` (#424). 404 for an unknown category |
-| `GET /v1/misc/{category}/{name}?explain=` | One entry, the same shape, plus `why` with `explain=true`. 404 for an unknown category or entry |
-| `GET /v1/misc/{category}/{name}/assets` | Every indexed file for the entry, grouped by source and kind (`misc`) |
+Every lookup and admin endpoint, with parameters, responses and examples, is in the [Sprite service API reference](https://kwasiasante.github.io/PokeTeamDex/reference/sprites/), generated from this service's OpenAPI schema (#403). Not in it:
+
+- `GET/HEAD /files/<path>`: the file at `<DATA_DIR>/files/<path>`. Hits get `Cache-Control: public, max-age=31536000, immutable`; every response (including 404) gets `Access-Control-Allow-Origin: *` for the web build.
 
 An item `key` is the backend catalog's item name (`leftovers`, `normalium-z`, `tm01`); an old name answers like its item (`leek` → `stick`). A Pokémon `key` is a PokéAPI Pokémon or form name, not case-sensitive (`Pikachu` = `pikachu`; `POST /v1/resolve` answers under the name as sent). The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
 
@@ -89,6 +78,8 @@ An item `key` is the backend catalog's item name (`leftovers`, `normalium-z`, `t
 Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `ADMIN_SECRET` unset, scripts get 403), or a signed-in admin UI session plus the UI's `X-Admin-UI: 1` header. Another site can't add that header without a CORS preflight, which the service never allows, so the session cookie alone changes nothing.
 
 ### Admin UI
+
+How to turn it on and use it: [Admin UI](https://kwasiasante.github.io/PokeTeamDex/sprites/admin-ui/). Below: how it works and every page.
 
 `/admin` (#359): server-rendered pages (Jinja2 + htmx), no build step. Sign in with a PokeTeamDex account whose email is in `ADMIN_EMAILS`; the service checks it with the backend's `POST /auth/login` and `GET /auth/me` and keeps neither the password nor the token. The session is an HMAC-signed, `HttpOnly`, `SameSite=Strict` cookie (7 days) holding only the email, re-checked against `ADMIN_EMAILS` on every request. Pages send a strict Content-Security-Policy (scripts and styles from the service only).
 
@@ -168,18 +159,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 
 ## Importers
 
-```bash
-python -m app.importers import --all            # or: import pokeapi showdown
-python -m app.importers import pokeapi --force  # rebuild even if up to date
-                                                # (showdown: also accepts a folder that shrank >10%)
-python -m app.importers status
-python -m app.importers import --all --no-prune # keep old revisions this time
-python -m app.importers import showdown --no-index  # don't rebuild the index afterwards
-python -m app.importers prune [--dry-run]       # keep current + previous revision only
-python -m app.importers convert-webp            # WebP copies for already-imported revisions, then reindex
-```
-
-With `DISCORD_WEBHOOK_URL` set, every import run (CLI or admin API) posts to Discord when it starts, for each source that fails, when it finishes (green; orange with failures or an index warning) and if it crashes. A notification that can't be sent is logged as a warning and never fails the import.
+Running imports (commands, options, first-import size and time, cleanup, `sources.toml`, custom art, Discord notifications): [Sprite service → Imports](https://kwasiasante.github.io/PokeTeamDex/sprites/imports/) in the docs site. Below: what each source imports and how an import works.
 
 | Source | Repo | Ref | Imported folders |
 |---|---|---|---|
@@ -217,45 +197,13 @@ How the Showdown import works:
 
 ### Custom art (#392)
 
-The `custom` source is art no other source has (a fan-made Unown A in the official-artwork style, …), from `<DATA_DIR>/custom/`. Its files are named for what they are, under the PokéAPI key they're for (an alias goes to its Pokémon, #390):
-
-| Name | Fills |
-|---|---|
-| `unown/artwork.png` | `official_artwork` (`artwork-shiny`, `-female`, `-female-shiny` for the others) |
-| `unown/home.png` | `home` and its variants the same way |
-| `pikachu/battle_front-gen5.gif` | the gen 5 battle sprite; without `-genN`, the Pokédex's (no gen) |
-| `meowstic/icon-female-shiny.webp` | `icon_female_shiny` |
-| `unown/artwork--fanart.png` | `--<label>` sets the file's style, to keep two versions apart (`style: fanart` in a rule) |
-
-Item and misc art (#416) goes in `items/<item key>/sprite.png` and `misc/<category>/<name>/sprite.png` (e.g. `items/leftovers/sprite--fanart.png`, `misc/ribbon/champion-ribbon/sprite.png`): one name, `sprite`, with the same `--<label>` for a style. The admin API lists, uploads and pins them (`domain` on `/v1/admin/custom`, #418); the admin UI doesn't yet (#419).
-
-PNG, GIF or WebP; lower case. `credits.yaml` maps a file to `artist` (required for an upload), `link` and `note` (e.g. the licence or permission); the admin UI shows them next to the file. A name it can't read, or a folder that isn't a Pokémon, lands in the Unmatched queue with the reason.
-
-- **Import:** `python -m app.importers import custom` (or Imports → custom, or any upload) publishes the folder's images as `files/custom/<time>/…` when they changed, then rebuilds the index. Credits stay in the folder, so editing one publishes nothing.
-- **Never a default:** no rule in `preferences.yaml` names `custom`, so a custom file is only used where a pin or a rule asks for it.
-- **Admin UI:** "Upload your own…" on any field of a Pokémon page (prefilled; "Pin it now" pins it to that field), or Preferences → Custom art (every file with its credit and pins; upload, edit credit, delete). An upload takes a few seconds: it imports and rebuilds the index.
+The `custom` source is art no other source has, from `<DATA_DIR>/custom/`: files named for the PokéAPI key and field they fill (an alias goes to its Pokémon, #390), item and misc art under `items/` and `misc/` (#416), credits in `credits.yaml`. It is published as `files/custom/<time>/…` when it changes and is **never a default**: no rule in `preferences.yaml` names `custom`, so a file is only used where a pin or rule asks for it. A name it can't read lands in the Unmatched queue with the reason. File naming, uploading and importing: [Imports → Your own art](https://kwasiasante.github.io/PokeTeamDex/sprites/imports/#your-own-art).
 
 Folder rules (git sources): each rule is a repo-relative folder (ending in `/`) or file, and the longest matching rule decides. That lets an excluded folder keep a re-included subfolder.
 
 ### `sources.toml`
 
-Optional overrides, read from `<DATA_DIR>/sources.toml`, so the server can change sources without an image rebuild:
-
-```toml
-[pokeapi]
-ref = "c0542f7c51215d9672439012838c99f520596cbd"   # pin instead of tracking master
-exclude_extra = ["sprites/pokemon/other/dream-world/"]
-
-[koenig]
-enabled = false   # skipped by `import --all`
-
-[showdown]
-folders_extra = ["itemicons", "types"]   # mirror more Showdown folders
-request_interval = 0.5                   # seconds between requests
-user_agent = "PokeTeamDex-sprite-mirror/1.0 (contact: you@example.com)"
-```
-
-Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the defaults), `include_extra` / `exclude_extra` (add to them), `exclude_names`. Showdown keys: `base_url`, `enabled`, `folders` (replaces the default list), `folders_extra` (adds to it), `request_interval`, `user_agent`. Unknown sources or keys are an error.
+Optional per-source overrides in `<DATA_DIR>/sources.toml` (pin a ref, add or drop folders, disable a source, Showdown request pacing), read without an image rebuild; unknown sources or keys are an error. Example and every key: [Imports → Changing sources without a rebuild](https://kwasiasante.github.io/PokeTeamDex/sprites/imports/#changing-sources-without-a-rebuild). Parsed by `app/importers/sources.py`.
 
 ## Index
 
@@ -263,16 +211,7 @@ Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the de
 
 **Default forms are aliases (#390).** A Pokémon's default form is the Pokémon itself, so when its name differs (`unown-a`, `burmy-plant`, `shellos-west`, `xerneas-active`: 26 species) it is an alias of the Pokémon's key (`unown`), the key the backend asks for. No file, pin or rule is stored under an alias: the build files its files under the Pokémon, the admin API saves a pin or rule sent for it on the Pokémon (the Pokémon's own wins on a clash), and the lookup API answers an alias like its Pokémon. The admin UI lists the Pokémon once, by the alias's name, and `/admin/pokemon/unown-a` redirects to `/admin/pokemon/unown`. The default form is the one whose form id is the Pokémon's id; PokéAPI's `is_default` flag decides only for varieties, because for Xerneas it names Neutral while form 716 (and the app's base form) is Active. A Pokémon PokéAPI gives forms it doesn't have (Mothim, Scatterbug, Spewpa: `noCosmeticFormsPokemon` in `shared/pokemon_registry.json`, the same list the app uses) owns all of them: every form name is an alias, and the admin lists it once by its own name. The build reads that list, so a change to it needs a rebuild (the image copies the file, so it also needs a new image).
 
-```bash
-python -m app.index build                  # rebuild (also: after imports)
-python -m app.index unmatched              # files with no key; exits 1 if any
-python -m app.index unmatched --known      # ...plus expected extras, counted by reason
-python -m app.index coverage               # species missing an icon / front / HOME / artwork
-python -m app.index show garchomp-mega-z   # every file for one key, with kind, style, size and path
-python -m app.index unmatched --domain item  # only item (or pokemon, misc) files
-python -m app.index coverage --items --misc  # ...plus item and misc keys with no file (report only)
-python -m app.index show type/fire         # works for item and misc keys too
-```
+Commands (`build`, `unmatched`, `coverage`, `show` and their options): [Index and checks](https://kwasiasante.github.io/PokeTeamDex/sprites/index-and-checks/).
 
 **Items and misc (#416).** The same build also files item and misc art, in two more **domains** next to `pokemon`:
 - **Item keys** are the backend catalog's item names (its `/items` `name`): PokéAPI's `items.csv` identifiers with a one-word `--suffix` cut off as the catalog cuts it (`normalium-z--held` → `normalium-z`, `bike--green` → `bike`; `storage-key--galactic-warehouse` keeps its suffix), plus every Showdown item PokéAPI doesn't have (`shared/ps_data/items.json`, slugged like the catalog: `PRZ Cure Berry` → `prz-cure-berry`). 12 of those are older names of items with art and are aliases, like a default form: `leek` → `stick`, `pretty-feather` → `pretty-wing`, and the Gen 2 Berries by effect (`berry` → `oran-berry`, `burnt-berry` → `aspear-berry`, `ice-berry` → `rawst-berry`, `miracle-berry` → `lum-berry`, …; the full list is `ALIASES` in `items.py`).
@@ -371,15 +310,7 @@ The misc section is seeded on its own, like items: an existing index gets it the
 
 Measured on 2026-12-04 against the local index: all 226 misc entries resolve; ribbons 53 `gen-8`, 2 `gen-6`, 32 `gen-4`, 25 `gen-3`; a whole category takes about 30 ms.
 
-```bash
-python -m app.lookup resolve xerneas --gen 6 --explain   # chosen files and the rule behind each
-python -m app.lookup resolve --item leftovers --explain  # an item's chosen file (#417)
-python -m app.lookup resolve --misc ribbon/champion-ribbon --explain  # a misc entry's (#423)
-python -m app.lookup prefs export [FILE]                 # database → YAML
-python -m app.lookup prefs load [FILE]                   # YAML → database (default: preferences.yaml)
-python -m app.lookup snapshot [-v]                       # compare with the backend's URLs; exits 1 on a difference
-python -m app.lookup snapshot --items [-v]               # what the item sprites change to (#422); exits 1 if any is lost
-```
+Commands (`resolve`, `prefs export`/`load`, `snapshot`): [Preferences and pins](https://kwasiasante.github.io/PokeTeamDex/sprites/preferences/#command-line) and [Index and checks](https://kwasiasante.github.io/PokeTeamDex/sprites/index-and-checks/#snapshot-checks).
 
 ### Snapshot check (#357 acceptance)
 
@@ -418,18 +349,7 @@ With an index's own preferences (`snapshot --items` uses them), pins show up as 
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DATA_DIR` | `/data` | Data root inside the container. Images live in `<DATA_DIR>/files`. |
-| `PUBLIC_BASE_URL` | empty | Public scheme + host, e.g. `https://sprites.poketeamdex.duckdns.org`. Public file URLs are built from this, never from the request, so they're correct behind any TLS-terminating proxy. Empty = relative `/files/…` URLs. |
-| `ADMIN_SECRET` | empty | `X-Admin-Secret` for `/v1/admin`. Empty = admin endpoints disabled (403). Compose: `SPRITES_ADMIN_SECRET`. |
-| `BACKEND_URL` | empty | The API whose `/resolved` cache is flushed after a change (compose: `http://api:8000`). Empty = no flush. |
-| `BACKEND_ADMIN_SECRET` | empty | The API's `NOTIFY_UPDATE_SECRET`, for that flush. Empty = no flush. |
-| `DISCORD_WEBHOOK_URL` | empty | Discord webhook for import notifications (started, finished, errors). Empty = none. Compose: `SPRITES_DISCORD_WEBHOOK_URL`. |
-| `ADMIN_EMAILS` | empty | PokeTeamDex accounts allowed into the admin UI, comma-separated (case-insensitive). Sign-in also needs `BACKEND_URL`. Empty = UI disabled. Compose: `SPRITES_ADMIN_EMAILS`. |
-| `SESSION_SECRET` | empty | Signs the admin UI's session cookie. Empty = a random key per start, so a restart signs everyone out. Compose: `SPRITES_SESSION_SECRET`. |
-| `LOKI_URL` | empty | Loki base URL (e.g. `http://loki:3100`) for the logs. Empty = no Loki; stdout and the log file still work. Prod compose: `SPRITES_LOKI_URL`, else the API's `LOKI_URL`. |
-| `LOG_DIR` | `<DATA_DIR>/logs` | Folder of the rotating log files (10 MB × 5): `poketeamdex-sprites.log` for the service, `poketeamdex-sprites-cli.log` for the CLIs. |
+Every variable, with its compose name (`SPRITES_*`) and default: [Configuration → Sprite service](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/#sprite-service). Defined in `app/config.py` (`Settings`); `LOG_DIR` defaults to `<DATA_DIR>/logs` and holds `poketeamdex-sprites.log` (service) and `poketeamdex-sprites-cli.log` (CLIs), 10 MB × 5.
 
 ## Logging
 
@@ -458,15 +378,4 @@ The service serves its own files and builds its own public URLs. A reverse proxy
 
 ## Local development
 
-```bash
-# From backend/: runs the API and the sprite service together
-docker compose up sprites          # http://localhost:8010/health
-
-# Or without Docker (any Python 3.12 venv)
-cd sprites
-pip install -r requirements.txt
-DATA_DIR=./data uvicorn app.main:app --port 8010 --reload
-python -m pytest -q
-```
-
-Production setup: [`backend/SETUP.md` → Sprite service](../backend/SETUP.md#sprite-service).
+Running the sprite service locally, with or without Docker, and its tests: [Local setup](https://kwasiasante.github.io/PokeTeamDex/developing/local-setup/) and [Testing](https://kwasiasante.github.io/PokeTeamDex/developing/testing/). Production setup: [Running the sprite service](https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/).

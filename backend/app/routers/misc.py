@@ -34,8 +34,11 @@ async def list_misc_categories() -> MiscCategoriesResponse:
     """
     The misc art categories (ribbons, marks, origin marks, special attributes,
     type icons and logos, body styles, move-category seals) with their entry
-    counts, from the sprite service. Kept for 5 minutes; the last answer is
-    served while the sprite service is down.
+    counts, from the sprite service's `/v1/misc` (#424). Kept for 5 minutes;
+    the last good answer is also stored in `catalog_cache`, so while the sprite
+    service is down the last answer is served from memory, else the stored
+    copy (a restart during an outage still answers). With nothing known at
+    all: `503` with `Retry-After: 30`. No authentication.
     """
     try:
         return await misc_mod.misc_service.categories()
@@ -55,6 +58,11 @@ async def list_misc_category(
     category's extra data, the chosen image (`sprite`, the sprite service's
     choice including admin pins) and every variant's image. Kept for 5
     minutes; the last answer is served while the sprite service is down.
+
+    `q` keeps entries whose name or key contains it (case ignored). An unknown
+    category is a 404. Each entry has `key` (`ribbon/champion-ribbon`), English
+    `name`, `names`, `description`, `origin_gen`, `extra`, `sprite` and
+    `variants`. No authentication.
     """
     answer = await _category(category)
     if not q:
@@ -71,7 +79,8 @@ async def get_misc_entry(
     category: _Category,
     name: Annotated[str, Path(description="Entry name within its category.", examples=["champion-ribbon"])],
 ) -> MiscEntry:
-    """One entry, as in `GET /misc/{category}`."""
+    """One entry, as in `GET /misc/{category}`: 404 for an unknown category or
+    name. No authentication."""
     answer = await _category(category)
     key = f"{answer.category}/{name.strip().lower()}"
     entry = next((e for e in answer.entries if e.key == key), None)

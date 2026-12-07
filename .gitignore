@@ -62,3 +62,10 @@ android/key.properties
 .worktrees/
 # Widget Preview related
 .widget_preview/
+
+# Docs site build output and generated API schemas (#403)
+/site/
+docs/site/reference/*.json
+/.venv-docs/
+/sprites/.venv/
+/.playwright-mcp/
