@@ -67,3 +67,4 @@ android/key.properties
 /site/
 docs/site/reference/*.json
 /.venv-docs/
+/sprites/.venv/
