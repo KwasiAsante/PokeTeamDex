@@ -40,6 +40,52 @@ const Map<String, String> kVersionGroupLabels = {
   'mega-dimension': 'Mega Dimension',
 };
 
+/// Every version group in release order (the Moves tab's game chips, #526).
+const List<String> kVersionGroupOrder = [
+  'red-green-japan',
+  'blue-japan',
+  'red-blue',
+  'yellow',
+  'gold-silver',
+  'crystal',
+  'ruby-sapphire',
+  'colosseum',
+  'firered-leafgreen',
+  'emerald',
+  'xd',
+  'diamond-pearl',
+  'platinum',
+  'heartgold-soulsilver',
+  'black-white',
+  'black-2-white-2',
+  'x-y',
+  'omega-ruby-alpha-sapphire',
+  'sun-moon',
+  'ultra-sun-ultra-moon',
+  'lets-go-pikachu-lets-go-eevee',
+  'sword-shield',
+  'the-isle-of-armor',
+  'the-crown-tundra',
+  'brilliant-diamond-shining-pearl',
+  'legends-arceus',
+  'scarlet-violet',
+  'the-teal-mask',
+  'the-indigo-disk',
+  'legends-za',
+  'mega-dimension',
+];
+
+/// A machine item's label: `tm24` → `TM24`, `hm01` → `HM01` (#526).
+String machineLabel(String item) => item.toUpperCase();
+
+/// Sort key for machine items: TMs, then HMs, then TRs, each by number.
+(int, int) machineSortKey(String item) {
+  const kinds = ['tm', 'hm', 'tr'];
+  final kind = item.length > 2 ? kinds.indexOf(item.substring(0, 2)) : -1;
+  final number = int.tryParse(item.length > 2 ? item.substring(2) : '') ?? 0;
+  return (kind == -1 ? kinds.length : kind, number);
+}
+
 /// `scarlet-violet` → `Scarlet/Violet`; an unknown group is title-cased.
 String versionGroupLabel(String versionGroup) =>
     kVersionGroupLabels[versionGroup] ??

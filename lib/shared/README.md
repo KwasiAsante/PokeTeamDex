@@ -49,5 +49,5 @@ Reusable UI components used across multiple features.
 | File | Exports | Purpose |
 |------|---------|---------|
 | `stat_calculator.dart` | `StatCalculator` | Gen III+ stat formula for HP and non-HP stats; used by the slot config real-time stat preview |
-| `version_groups.dart` | `versionGroupLabel()`, `kVersionGroupLabels` | Short labels for every PokéAPI version group (`scarlet-violet` → `Scarlet/Violet`, `legends-za` → `Legends: Z-A`), shared by the move, item and ability detail screens (#525; replaced three copies that missed the DLCs, Let's Go, Z-A and keyed BD/SP wrongly) |
+| `version_groups.dart` | `versionGroupLabel()`, `kVersionGroupLabels`, `kVersionGroupOrder`, `machineLabel()`, `machineSortKey()` | Short labels for every PokéAPI version group (`scarlet-violet` → `Scarlet/Violet`, `legends-za` → `Legends: Z-A`), shared by the move, item, ability and Pokémon detail screens (#525; replaced three copies that missed the DLCs, Let's Go, Z-A and keyed BD/SP wrongly). Release order for the Moves tab's game chips, and machine labels (`tm24` → `TM24`) and their sort order (TMs, HMs, TRs by number) for its TM column (#526) |
 | `snack_bar.dart` | `showAppSnackBar()`, `snackBarError()` | Floating `SnackBar` helpers with `SnackBarBehavior.floating` applied consistently |

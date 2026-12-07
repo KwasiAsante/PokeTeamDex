@@ -30,6 +30,7 @@ import 'package:poke_team_dex/services/pokemon_resolved/pokemon_resolved_provide
          pokemonFormsProvider, pokemonVarietiesProvider;
 import 'package:poke_team_dex/shared/theme/pokemon_type_colors.dart';
 import 'package:poke_team_dex/shared/utils/snack_bar.dart';
+import 'package:poke_team_dex/shared/utils/version_groups.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/favorite_button.dart';
@@ -998,40 +999,12 @@ class _MovesTabState extends ConsumerState<_MovesTab> {
   static const _methodOrder = ['level-up', 'machine', 'egg', 'tutor', 'event'];
   static const _methodLabels = {
     'level-up': 'Level Up',
-    'machine': 'TM / HM',
+    'machine': 'TM / HM / TR',
     'egg': 'Egg Moves',
     'tutor': 'Move Tutor',
     'event': 'Event Moves',
   };
 
-  // Canonical release order for version-group chips.
-  static const _vgOrder = [
-    'red-blue',
-    'yellow',
-    'gold-silver',
-    'crystal',
-    'ruby-sapphire',
-    'firered-leafgreen',
-    'emerald',
-    'diamond-pearl',
-    'platinum',
-    'heartgold-soulsilver',
-    'black-white',
-    'black-2-white-2',
-    'x-y',
-    'omega-ruby-alpha-sapphire',
-    'sun-moon',
-    'ultra-sun-ultra-moon',
-    'lets-go-pikachu-lets-go-eevee',
-    'sword-shield',
-    'the-isle-of-armor',
-    'the-crown-tundra',
-    'brilliant-diamond-and-shining-pearl',
-    'legends-arceus',
-    'scarlet-violet',
-    'the-teal-mask',
-    'the-indigo-disk',
-  ];
 
   /// All unique version-group names found in the moves list, sorted by release date.
   List<String> _versions(List<MoveSummary> moves) {
@@ -1043,8 +1016,8 @@ class _MovesTabState extends ConsumerState<_MovesTab> {
     }
     return seen.toList()
       ..sort((a, b) {
-        final ai = _vgOrder.indexOf(a);
-        final bi = _vgOrder.indexOf(b);
+        final ai = kVersionGroupOrder.indexOf(a);
+        final bi = kVersionGroupOrder.indexOf(b);
         // Known entries sort by position (descending); unknown entries go to the end.
         if (ai == -1 && bi == -1) return a.compareTo(b);
         if (ai == -1) return 1;
@@ -1072,13 +1045,21 @@ class _MovesTabState extends ConsumerState<_MovesTab> {
         final level = vgd.level ?? 0;
         groups.putIfAbsent(method, () => []);
         // Avoid duplicates within same method
-        if (!groups[method]!.any((r) => r.moveName == moveName)) {
-          groups[method]!.add(_MoveRow(moveName: moveName, level: level));
+        final existing = groups[method]!.indexWhere((r) => r.moveName == moveName);
+        // The TM/HM/TR that teaches it in this game (#526). With no game
+        // selected the rows span games, so there's no one label.
+        final machine = version != null ? vgd.machine : null;
+        if (existing == -1) {
+          groups[method]!.add(_MoveRow(moveName: moveName, level: level, machine: machine));
+        } else if (machine != null && groups[method]![existing].machine == null) {
+          groups[method]![existing] = _MoveRow(moveName: moveName, level: level, machine: machine);
         }
       }
     }
     // Sort level-up by level
     groups['level-up']?.sort((a, b) => a.level.compareTo(b.level));
+    // TMs, HMs, TRs by number; rows without one (Showdown-only) after, by name.
+    groups['machine']?.sort(_byMachine);
     groups['event']?.sort((a, b) => a.moveName.compareTo(b.moveName));
     return groups;
   }
@@ -1164,7 +1145,7 @@ class _MovesTabState extends ConsumerState<_MovesTab> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 children: versions.map((v) {
-                  final label = v.split('-').map((s) => s.isEmpty ? '' : '${s[0].toUpperCase()}${s.substring(1)}').join(' ');
+                  final label = versionGroupLabel(v);
                   return Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
@@ -1264,10 +1245,24 @@ class _MovesTabState extends ConsumerState<_MovesTab> {
       .join(' ');
 }
 
+int _byMachine(_MoveRow a, _MoveRow b) {
+  if (a.machine == null || b.machine == null) {
+    if (a.machine != b.machine) return a.machine == null ? 1 : -1;
+    return a.moveName.compareTo(b.moveName);
+  }
+  final ka = machineSortKey(a.machine!), kb = machineSortKey(b.machine!);
+  if (ka.$1 != kb.$1) return ka.$1.compareTo(kb.$1);
+  if (ka.$2 != kb.$2) return ka.$2.compareTo(kb.$2);
+  return a.moveName.compareTo(b.moveName);
+}
+
 class _MoveRow {
   final String moveName;
   final int level;
-  const _MoveRow({required this.moveName, required this.level});
+
+  /// The machine item for the selected game (`tm24`), on TM/HM/TR rows.
+  final String? machine;
+  const _MoveRow({required this.moveName, required this.level, this.machine});
 }
 
 class _MoveGroup extends StatelessWidget {
@@ -1283,6 +1278,9 @@ class _MoveGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A TM column when any row knows its machine (#526); without one (only
+    // Showdown rows) the group looks as it did.
+    final showMachine = rows.any((r) => r.machine != null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1301,6 +1299,7 @@ class _MoveGroup extends StatelessWidget {
           child: Row(
             children: [
               if (showLevel) const SizedBox(width: 36, child: Text('Lv', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+              if (showMachine) const SizedBox(width: 48, child: Text('TM', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
               const Expanded(child: Text('Move', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
               const SizedBox(width: 52, child: Text('Type', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
               const SizedBox(width: 24, child: Text('Cat', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600), textAlign: TextAlign.center)),
@@ -1310,7 +1309,7 @@ class _MoveGroup extends StatelessWidget {
           ),
         ),
         const Divider(height: 1, indent: 16),
-        ...rows.map((r) => _MoveTile(row: r, showLevel: showLevel)),
+        ...rows.map((r) => _MoveTile(row: r, showLevel: showLevel, showMachine: showMachine)),
         const SizedBox(height: 8),
       ],
     );
@@ -1320,7 +1319,8 @@ class _MoveGroup extends StatelessWidget {
 class _MoveTile extends ConsumerWidget {
   final _MoveRow row;
   final bool showLevel;
-  const _MoveTile({required this.row, required this.showLevel});
+  final bool showMachine;
+  const _MoveTile({required this.row, required this.showLevel, this.showMachine = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1341,6 +1341,23 @@ class _MoveTile extends ConsumerWidget {
                 row.level == 0 ? '—' : '${row.level}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+            ),
+          if (showMachine)
+            SizedBox(
+              width: 48,
+              child: row.machine == null
+                  ? Text('—', style: Theme.of(context).textTheme.bodySmall)
+                  : GestureDetector(
+                      onTap: () => context.push('/items/${row.machine}'),
+                      child: Text(
+                        machineLabel(row.machine!),
+                        key: ValueKey('move-machine-label-${row.moveName}'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                    ),
             ),
           Expanded(
             child: Text(
