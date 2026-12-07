@@ -66,7 +66,7 @@ A full-featured Pokémon team builder and Pokédex browser built with Flutter. S
 
 PS data is downloaded and trimmed by `scripts/sync_ps_data.py` and bundled into `shared/ps_data/` at the project root — the single source both the Flutter app and the backend read from (backend directly off disk via `PS_DATA_DIR`, Flutter from the bundled asset). The app checks a SHA hash on startup and auto-downloads updates from the backend when the data changes upstream.
 
-**TMs, HMs and TRs** (each machine's move and type per game) come from PokéAPI's CSVs at a pinned commit, built into `shared/machines.json` by `scripts/sync_machines.py` (see [scripts/README.md](scripts/README.md#sync_machinespy)).
+**TMs, HMs and TRs** (each machine's move and type per game) come from PokéAPI's CSVs at a pinned commit, built into `shared/machines.json` by `scripts/sync_machines.py` (see [scripts/README.md](scripts/README.md#sync_machinespy)). The backend reads it, the sprite service files a disc per game from it, and the app bundles it as an asset for its offline catalog and learnsets (#538), so nothing calls PokéAPI's `/machine`.
 
 ---
 
@@ -381,7 +381,7 @@ lib/services/
 ├── util/
 │   └── backend_provider_utils.dart  # withBackendFallback<T>() — shared backend/cache/offline-fallback contract
 ├── ps_data/
-│   ├── ps_data_service.dart     # Raw shared/ps_data/ access for offline fallbacks
+│   ├── ps_data_service.dart     # Raw shared/ps_data/ (and shared/machines.json) access for offline fallbacks
 │   └── ps_data_providers.dart   # psDataServiceProvider
 ├── sync/
 │   ├── sync_service.dart        # Push + pull orchestration
