@@ -46,6 +46,14 @@ Builds the Flutter web target and deploys to Firebase Hosting at **https://poket
 
 ---
 
+## deploy-docs.yml — Docs site
+
+**Trigger:** pull request targeting `main` or push to `main`, when `docs/site/`, `mkdocs.yml`, the backend or sprite service app code or requirements, `shared/`, `scripts/export_openapi.py`, `scripts/check_docs_site.py` or this workflow changes; also manually dispatchable via `workflow_dispatch`
+
+Builds the docs site (#403) and deploys it to GitHub Pages at **https://kwasiasante.github.io/PokeTeamDex/**. Steps: export both services' OpenAPI schemas with `scripts/export_openapi.py` (each from its own virtualenv, no server or database), `zensical build --strict` (broken links fail), then `scripts/check_docs_site.py` (absolute links, possible secrets, the built API reference). PRs stop there; pushes to `main` upload the site and deploy it with `actions/deploy-pages` (`pages: write`, `id-token: write`, `github-pages` environment). Deploys never cancel each other. Needs no secrets. See `docs/site/README.md`.
+
+---
+
 ## deploy-backend.yml — Backend Docker image
 
 **Trigger:** push to `main` when any file under `backend/` (except `backend/backup/`) or `shared/` changes; also manually dispatchable via `workflow_dispatch`
