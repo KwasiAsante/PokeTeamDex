@@ -6,12 +6,16 @@ import 'package:poke_team_dex/data/pokemon_data_resolver.dart';
 import 'package:poke_team_dex/features/items/providers/items_provider.dart'
     show catalogItemProvider, itemProvider;
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
+import 'package:poke_team_dex/services/catalog/catalog_models.dart';
 import 'package:poke_team_dex/services/pokeapi/models/item_entry.dart';
 import 'package:poke_team_dex/services/pokeapi/poke_api_providers.dart';
+import 'package:poke_team_dex/shared/utils/version_groups.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/skeleton_box.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
+import 'package:poke_team_dex/shared/widgets/machine_disc.dart';
+import 'package:poke_team_dex/shared/widgets/type_badge.dart';
 import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
     show iconUrlCandidates;
@@ -45,6 +49,7 @@ class ItemDetailScreen extends ConsumerWidget {
       ),
       data: (item) => _ItemDetailBody(
         item: item,
+        catalog: catalogAsync.asData?.value,
         // The catalog's icon is the sprite service's choice (#421), like the
         // item list's. PokéAPI's own URL only while the catalog entry loads
         // or can't be fetched.
@@ -58,8 +63,13 @@ class ItemDetailScreen extends ConsumerWidget {
 
 class _ItemDetailBody extends StatelessWidget {
   final ItemEntry item;
+
+  /// The backend catalog entry, when loaded: a TM/HM/TR's per-game move,
+  /// type and disc (#525).
+  final BackendItemEntry? catalog;
   final String? spriteUrl;
-  const _ItemDetailBody({required this.item, required this.spriteUrl});
+  const _ItemDetailBody(
+      {required this.item, this.catalog, required this.spriteUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +118,14 @@ class _ItemDetailBody extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
-            if (item.machines.isNotEmpty)
+            // The backend's machine data (one row per game, with its disc,
+            // #525); offline without it, PokéAPI's machine refs as before.
+            if (catalog != null && catalog!.machines.isNotEmpty)
+              _Section(
+                title: 'Move Taught',
+                child: ItemMachinesCard(machines: catalog!.machines),
+              )
+            else if (item.machines.isNotEmpty)
               _Section(
                 title: 'Move Taught',
                 child: _MachinesCard(machines: item.machines),
@@ -268,7 +285,7 @@ class _FlavorSectionState extends State<_FlavorSection> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
-                    label: Text(_vgLabel(e.versionGroupName),
+                    label: Text(versionGroupLabel(e.versionGroupName),
                         style: const TextStyle(fontSize: 11)),
                     selected: _selectedVg == e.versionGroupName,
                     onSelected: (_) =>
@@ -291,6 +308,55 @@ class _FlavorSectionState extends State<_FlavorSection> {
 }
 
 // ── Machines (move taught) ────────────────────────────────────────────────────
+
+/// A TM/HM/TR's move per game from the backend catalog (#525): disc, game,
+/// move (links to it) and the move's type in that game. Newest game first.
+class ItemMachinesCard extends StatelessWidget {
+  final List<BackendItemMachine> machines;
+  const ItemMachinesCard({super.key, required this.machines});
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        for (final m in machines.reversed)
+          Padding(
+            key: ValueKey('item-machine-${m.versionGroup}'),
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                MachineDisc(url: m.sprite),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 110,
+                  child: Text(versionGroupLabel(m.versionGroup),
+                      style: textTheme.bodySmall
+                          ?.copyWith(color: colorScheme.onSurfaceVariant)),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => context.push('/moves/${m.move}'),
+                    child: Text(
+                      _fmt(m.move),
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.primary,
+                        fontWeight: FontWeight.bold,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ),
+                TypeBadge(type: m.type == 'unknown' ? '???' : m.type),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 class _MachinesCard extends ConsumerWidget {
   final List<ItemMachineRef> machines;
@@ -322,7 +388,7 @@ class _MachineTile extends ConsumerWidget {
         children: [
           SizedBox(
             width: 130,
-            child: Text(_vgLabel(machine.versionGroupName),
+            child: Text(versionGroupLabel(machine.versionGroupName),
                 style: textTheme.bodySmall
                     ?.copyWith(color: colorScheme.onSurfaceVariant)),
           ),
@@ -351,7 +417,8 @@ class _MachineTile extends ConsumerWidget {
   }
 }
 
-/// Fetches the MOVE name that a machine (TM/HM) teaches.
+/// Fetches the MOVE name that a machine (TM/HM) teaches. Only for the offline
+/// path: online, the catalog entry has every game's move (#525).
 final _moveMachineProvider =
     FutureProvider.autoDispose.family<String?, String>((ref, url) async {
   try {
@@ -576,22 +643,3 @@ String _fmt(String s) => s
     .split('-')
     .map((p) => p.isEmpty ? '' : '${p[0].toUpperCase()}${p.substring(1)}')
     .join(' ');
-
-String _vgLabel(String vg) {
-  const m = {
-    'red-blue': 'Red/Blue', 'yellow': 'Yellow',
-    'gold-silver': 'Gold/Silver', 'crystal': 'Crystal',
-    'ruby-sapphire': 'Ruby/Sapphire', 'emerald': 'Emerald',
-    'firered-leafgreen': 'FR/LG',
-    'diamond-pearl': 'Diamond/Pearl', 'platinum': 'Platinum',
-    'heartgold-soulsilver': 'HG/SS',
-    'black-white': 'Black/White', 'black-2-white-2': 'B2/W2',
-    'x-y': 'X/Y', 'omega-ruby-alpha-sapphire': 'OR/AS',
-    'sun-moon': 'Sun/Moon', 'ultra-sun-ultra-moon': 'US/UM',
-    'sword-shield': 'Sword/Shield',
-    'brilliant-diamond-and-shining-pearl': 'BD/SP',
-    'legends-arceus': 'Legends: Arceus',
-    'scarlet-violet': 'Scarlet/Violet',
-  };
-  return m[vg] ?? _fmt(vg);
-}

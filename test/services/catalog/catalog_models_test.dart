@@ -98,6 +98,52 @@ void main() {
     });
   });
 
+  group('machines (#525)', () {
+    test("an item's machines and kind parse and round-trip", () {
+      final entry = BackendItemEntry.fromJson({
+        'name': 'tm02',
+        'display_name': 'TM02',
+        'gen': 1,
+        'machine_kind': 'tm',
+        'machines': [
+          {'version_group': 'scarlet-violet', 'gen': 9, 'label': 'TM02', 'move': 'charm', 'type': 'Fairy',
+           'sprite': 'https://x/tm/fairy.png'},
+          {'version_group': 'gold-silver', 'gen': 2, 'label': 'TM02', 'move': 'curse', 'type': 'unknown',
+           'sprite': null},
+        ],
+      });
+      expect(entry.machineKind, 'tm');
+      expect(entry.machines.map((m) => (m.versionGroup, m.move, m.type, m.sprite)), [
+        ('scarlet-violet', 'charm', 'fairy', 'https://x/tm/fairy.png'),
+        ('gold-silver', 'curse', 'unknown', null),
+      ]);
+      final again = BackendItemEntry.fromJson(entry.toJson());
+      expect(again.machineKind, 'tm');
+      expect(again.machines.map((m) => m.toJson()), entry.machines.map((m) => m.toJson()));
+    });
+
+    test("a move's machines parse and round-trip", () {
+      final entry = BackendMoveEntry.fromJson({
+        'name': 'charm',
+        'type': 'fairy',
+        'damage_class': 'status',
+        'machines': [
+          {'version_group': 'scarlet-violet', 'gen': 9, 'item': 'tm02', 'label': 'TM02'},
+        ],
+      });
+      expect(entry.machines.single.item, 'tm02');
+      expect(entry.machines.single.label, 'TM02');
+      final again = BackendMoveEntry.fromJson(entry.toJson());
+      expect(again.machines.single.versionGroup, 'scarlet-violet');
+    });
+
+    test('entries cached before #522 (no machines) parse with none', () {
+      expect(BackendItemEntry.fromJson({'name': 'tm02', 'gen': 1}).machines, isEmpty);
+      expect(BackendItemEntry.fromJson({'name': 'tm02', 'gen': 1}).machineKind, isNull);
+      expect(BackendMoveEntry.fromJson({'name': 'charm'}).machines, isEmpty);
+    });
+  });
+
   group('BackendAbilityEntry', () {
     test('fromJson parses all fields', () {
       final json = {

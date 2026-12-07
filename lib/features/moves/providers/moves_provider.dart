@@ -152,6 +152,8 @@ final catalogMoveProvider =
 });
 
 /// Fetches a machine's item name and URL by the machine's full PokéAPI URL.
+/// Only for the offline path: online, the catalog move has every game's
+/// machine (#525).
 final machineProvider =
     FutureProvider.autoDispose.family<Map<String, String>, String>(
         (ref, url) async {

@@ -115,7 +115,7 @@ Dart models for the standalone `/moves`, `/items`, `/abilities` catalog endpoint
 
 | File | Purpose |
 | ---- | ------- |
-| `catalog_models.dart` | `BackendMoveEntry`, `BackendItemEntry`, `BackendAbilityEntry`, `BackendMiscEntry`, `BackendMiscCategory` (each with `fromJson`/`toJson`), `PaginatedCatalogResponse<T>` |
+| `catalog_models.dart` | `BackendMoveEntry`, `BackendItemEntry`, `BackendAbilityEntry`, `BackendMiscEntry`, `BackendMiscCategory` (each with `fromJson`/`toJson`), `PaginatedCatalogResponse<T>`. Machine data (#525): `BackendItemEntry.machineKind` / `machines` (`BackendItemMachine`: version group, gen, label, move, type at the time, that game's disc) and `BackendMoveEntry.machines` (`BackendMoveMachine`: version group, gen, item, label); `[]` for entries cached before #522 and for offline-built entries |
 | `misc_providers.dart` | `miscCategoryProvider(category)` (`/misc/{category}`, Hive-cached, no offline source) and `ribbonSpritesProvider` (ribbon key → image) (#425) |
 | `catalog_offline_merge.dart` | `buildOfflineMoveCatalog()`/`buildOfflineItemCatalog()`/`buildOfflineAbilityCatalog()` — client-side replication of the backend's `CatalogService._preload_kind` merge (enumerate PokéAPI names → fetch each concurrently → enrich with [`PsDataService`](#ps_data) → append PS-only entries) for `movesListProvider`/`itemsListProvider`/`abilitiesListProvider`'s offline fallback. Items PS lacks take PokéAPI's English name and lowest `game_indices` gen, like the backend (#522); offline has no `shared/machines.json`, so glitch-indexed TM51–55/HM08 report an earlier gen |
 
