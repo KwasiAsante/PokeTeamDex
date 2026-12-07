@@ -79,6 +79,8 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 
 ### Admin UI
 
+How to turn it on and use it: [Admin UI](https://kwasiasante.github.io/PokeTeamDex/sprites/admin-ui/). Below: how it works and every page.
+
 `/admin` (#359): server-rendered pages (Jinja2 + htmx), no build step. Sign in with a PokeTeamDex account whose email is in `ADMIN_EMAILS`; the service checks it with the backend's `POST /auth/login` and `GET /auth/me` and keeps neither the password nor the token. The session is an HMAC-signed, `HttpOnly`, `SameSite=Strict` cookie (7 days) holding only the email, re-checked against `ADMIN_EMAILS` on every request. Pages send a strict Content-Security-Policy (scripts and styles from the service only).
 
 | Page | What it does |
@@ -157,18 +159,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 
 ## Importers
 
-```bash
-python -m app.importers import --all            # or: import pokeapi showdown
-python -m app.importers import pokeapi --force  # rebuild even if up to date
-                                                # (showdown: also accepts a folder that shrank >10%)
-python -m app.importers status
-python -m app.importers import --all --no-prune # keep old revisions this time
-python -m app.importers import showdown --no-index  # don't rebuild the index afterwards
-python -m app.importers prune [--dry-run]       # keep current + previous revision only
-python -m app.importers convert-webp            # WebP copies for already-imported revisions, then reindex
-```
-
-With `DISCORD_WEBHOOK_URL` set, every import run (CLI or admin API) posts to Discord when it starts, for each source that fails, when it finishes (green; orange with failures or an index warning) and if it crashes. A notification that can't be sent is logged as a warning and never fails the import.
+Running imports (commands, options, first-import size and time, cleanup, `sources.toml`, custom art, Discord notifications): [Sprite service → Imports](https://kwasiasante.github.io/PokeTeamDex/sprites/imports/) in the docs site. Below: what each source imports and how an import works.
 
 | Source | Repo | Ref | Imported folders |
 |---|---|---|---|
@@ -407,18 +398,7 @@ With an index's own preferences (`snapshot --items` uses them), pins show up as 
 
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DATA_DIR` | `/data` | Data root inside the container. Images live in `<DATA_DIR>/files`. |
-| `PUBLIC_BASE_URL` | empty | Public scheme + host, e.g. `https://sprites.poketeamdex.duckdns.org`. Public file URLs are built from this, never from the request, so they're correct behind any TLS-terminating proxy. Empty = relative `/files/…` URLs. |
-| `ADMIN_SECRET` | empty | `X-Admin-Secret` for `/v1/admin`. Empty = admin endpoints disabled (403). Compose: `SPRITES_ADMIN_SECRET`. |
-| `BACKEND_URL` | empty | The API whose `/resolved` cache is flushed after a change (compose: `http://api:8000`). Empty = no flush. |
-| `BACKEND_ADMIN_SECRET` | empty | The API's `NOTIFY_UPDATE_SECRET`, for that flush. Empty = no flush. |
-| `DISCORD_WEBHOOK_URL` | empty | Discord webhook for import notifications (started, finished, errors). Empty = none. Compose: `SPRITES_DISCORD_WEBHOOK_URL`. |
-| `ADMIN_EMAILS` | empty | PokeTeamDex accounts allowed into the admin UI, comma-separated (case-insensitive). Sign-in also needs `BACKEND_URL`. Empty = UI disabled. Compose: `SPRITES_ADMIN_EMAILS`. |
-| `SESSION_SECRET` | empty | Signs the admin UI's session cookie. Empty = a random key per start, so a restart signs everyone out. Compose: `SPRITES_SESSION_SECRET`. |
-| `LOKI_URL` | empty | Loki base URL (e.g. `http://loki:3100`) for the logs. Empty = no Loki; stdout and the log file still work. Prod compose: `SPRITES_LOKI_URL`, else the API's `LOKI_URL`. |
-| `LOG_DIR` | `<DATA_DIR>/logs` | Folder of the rotating log files (10 MB × 5): `poketeamdex-sprites.log` for the service, `poketeamdex-sprites-cli.log` for the CLIs. |
+Every variable, with its compose name (`SPRITES_*`) and default: [Configuration → Sprite service](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/#sprite-service). Defined in `app/config.py` (`Settings`); `LOG_DIR` defaults to `<DATA_DIR>/logs` and holds `poketeamdex-sprites.log` (service) and `poketeamdex-sprites-cli.log` (CLIs), 10 MB × 5.
 
 ## Logging
 
@@ -447,15 +427,4 @@ The service serves its own files and builds its own public URLs. A reverse proxy
 
 ## Local development
 
-```bash
-# From backend/: runs the API and the sprite service together
-docker compose up sprites          # http://localhost:8010/health
-
-# Or without Docker (any Python 3.12 venv)
-cd sprites
-pip install -r requirements.txt
-DATA_DIR=./data uvicorn app.main:app --port 8010 --reload
-python -m pytest -q
-```
-
-Production setup: [Running the sprite service](https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/) and [Sprite service](https://kwasiasante.github.io/PokeTeamDex/sprites/) in the docs site.
+Running the sprite service locally, with or without Docker, and its tests: [Local setup](https://kwasiasante.github.io/PokeTeamDex/developing/local-setup/) and [Testing](https://kwasiasante.github.io/PokeTeamDex/developing/testing/). Production setup: [Running the sprite service](https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/).

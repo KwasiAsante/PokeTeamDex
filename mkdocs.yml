@@ -74,6 +74,9 @@ nav:
   - Sprite service:
       - sprites/index.md
       - Imports: sprites/imports.md
+      - Admin UI: sprites/admin-ui.md
+      - Preferences and pins: sprites/preferences.md
+      - Index and checks: sprites/index-and-checks.md
   - Database:
       - database/index.md
       - Neon: database/neon.md
@@ -83,7 +86,13 @@ nav:
       - App database: database/app-database.md
   - Developing:
       - developing/index.md
+      - Local setup: developing/local-setup.md
+      - Project structure: developing/project-structure.md
+      - Testing: developing/testing.md
       - Scripts: developing/scripts.md
+      - CI workflows: developing/ci.md
+      - Building apps: developing/building.md
+      - Releases: developing/releases.md
       - Conventions: developing/conventions.md
   - API reference:
       - reference/index.md

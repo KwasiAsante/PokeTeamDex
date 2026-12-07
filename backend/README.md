@@ -101,19 +101,7 @@ backend/
 
 ## Running Locally
 
-```bash
-# Start PostgreSQL + API + sprite service
-docker compose up -d
-
-# Check health (the local compose file maps the API to port 8009)
-curl http://localhost:8009/health
-# → {"status": "ok"}
-
-# View interactive API docs (only served when DEBUG=true, which the local compose file sets)
-open http://localhost:8009/docs
-```
-
-In `/docs`, click **Authorize** to send credentials with every request: *HTTPBearer* takes the `access_token` from `POST /auth/login`, *AdminSecret* / *NotifySecret* take `NOTIFY_UPDATE_SECRET` for the `/admin` endpoints. `gen` parameters are 1–9 dropdowns. `/redoc` and `/openapi.json` follow the same `DEBUG` switch.
+`docker compose up -d` from this folder starts Postgres, the API (`localhost:8009`, interactive docs at `/docs`) and the sprite service. Details, `/docs` authorization and running without Docker: [Local setup](https://kwasiasante.github.io/PokeTeamDex/developing/local-setup/).
 
 ## Environment Variables
 
