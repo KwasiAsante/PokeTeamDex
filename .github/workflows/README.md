@@ -61,7 +61,7 @@ Builds the FastAPI Docker image and pushes it to GHCR as `ghcr.io/kwasiasante/po
 
 ## deploy-backup.yml — Backup runner Docker image
 
-**Trigger:** push to any branch when any file under `backend/backup/` (or this workflow) changes (`deploy-backend.yml` ignores that folder); also manually dispatchable via `workflow_dispatch`
+**Trigger:** push to any branch when any file under `backend/backup/` (or this workflow) changes (`deploy-backend.yml` ignores that folder); tag pushes don't trigger it; also manually dispatchable via `workflow_dispatch`
 
 Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-backup:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-neon-local-backup`) for testing before merge.
 
@@ -71,7 +71,7 @@ Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as
 
 ## deploy-sprites.yml — Sprite service Docker image
 
-**Trigger:** push to any branch when any file under `sprites/`, one of the `shared/` files copied into the image (`pokemon_registry.json` #390, `ps_data/items.json` #416, `machines.json` #523) or this workflow changes; also manually dispatchable via `workflow_dispatch`
+**Trigger:** push to any branch when any file under `sprites/`, one of the `shared/` files copied into the image (`pokemon_registry.json` #390, `ps_data/items.json` #416, `machines.json` #523) or this workflow changes; tag pushes don't trigger it; also manually dispatchable via `workflow_dispatch`
 
 Runs the sprite service's pytest suite, then builds the self-hosted sprite service (#244) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-sprites:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-sprite-service-skeleton`) for testing before merge. The image isn't pushed if the tests fail.
 
