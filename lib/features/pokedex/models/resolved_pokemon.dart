@@ -53,15 +53,20 @@ class ResolvedPokemon {
         'smogon_analyses': smogonAnalyses,
       };
 
-  factory ResolvedPokemon.fromJson(Map<String, dynamic> json) => ResolvedPokemon(
-        detail: PokemonEntry.fromCacheJson(json['detail'] as Map<String, dynamic>),
+  factory ResolvedPokemon.fromJson(Map<String, dynamic> json) {
+    final spriteUrls = SpriteUrlsFull.fromJson(
+        json['sprite_urls'] as Map<String, dynamic>? ?? {});
+    return ResolvedPokemon(
+        detail: PokemonEntry.fromCacheJson(
+          json['detail'] as Map<String, dynamic>,
+          fallbackOfficialArtworkUrl: spriteUrls.officialArtwork,
+        ),
         species: PokemonSpeciesEntry.fromCacheJson(
             json['species'] as Map<String, dynamic>),
         cosmeticForms: (json['cosmetic_forms'] as List<dynamic>? ?? [])
             .map((f) => PokemonFormEntry.fromCacheJson(f as Map<String, dynamic>))
             .toList(),
-        spriteUrls: SpriteUrlsFull.fromJson(
-            json['sprite_urls'] as Map<String, dynamic>? ?? {}),
+        spriteUrls: spriteUrls,
         supplementMoves: (json['supplement_moves'] as List<dynamic>? ?? [])
             .map((m) => LearnsetSupplementMove.fromJson(m as Map<String, dynamic>))
             .toList(),
@@ -69,6 +74,7 @@ class ResolvedPokemon {
             ?.map((e) => Map<String, dynamic>.from(e as Map))
             .toList(),
       );
+  }
 
   int get id => detail.id;
   String get name => detail.name;

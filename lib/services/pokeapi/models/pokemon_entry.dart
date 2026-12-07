@@ -82,6 +82,7 @@ class PokemonEntry {
         'weight': weight,
         'base_experience': baseExperience,
         'types': types,
+        'official_artwork_url': officialArtworkUrl,
         'sprites': sprites,
         'stats': stats,
         'abilities': abilities.map((a) => a.toJson()).toList(),
@@ -92,7 +93,15 @@ class PokemonEntry {
   /// Round-trips a [toJson] payload — a flat snapshot of this object's own
   /// fields — as opposed to [fromJson], which parses a raw `/pokemon/{id}`
   /// PokéAPI response (a structurally different, nested shape).
-  factory PokemonEntry.fromCacheJson(Map<String, dynamic> json) {
+  ///
+  /// Entries cached before `official_artwork_url` was written have no such
+  /// key; [fallbackOfficialArtworkUrl] fills it for them (callers pass the
+  /// cached backend `sprite_urls.official_artwork`).
+  factory PokemonEntry.fromCacheJson(
+    Map<String, dynamic> json, {
+    String? fallbackOfficialArtworkUrl,
+  }) {
+    final sprites = json['sprites'] as Map<String, dynamic>?;
     return PokemonEntry(
       id: json['id'] as int,
       name: json['name'] as String,
@@ -101,7 +110,10 @@ class PokemonEntry {
       weight: json['weight'] as int,
       baseExperience: json['base_experience'] as int?,
       types: (json['types'] as List).cast<String>(),
-      sprites: (json['sprites'] as Map<String, dynamic>?),
+      officialArtworkUrl: json['official_artwork_url'] as String? ??
+          fallbackOfficialArtworkUrl ??
+          sprites?['other']?['official-artwork']?['front_default'] as String?,
+      sprites: sprites,
       stats: (json['stats'] as Map<String, dynamic>? ?? {})
           .map((k, v) => MapEntry(k, v as int)),
       abilities: (json['abilities'] as List<dynamic>? ?? [])
