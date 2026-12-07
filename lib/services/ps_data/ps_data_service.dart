@@ -15,6 +15,10 @@ import 'package:poke_team_dex/services/pokemon_resolved/models.dart'
 /// data — that responsibility moved to the backend (`CatalogService`,
 /// `PokemonResolverService`) and, for the offline path, lives in each
 /// provider's own `offlineFallback` closure.
+///
+/// It also loads `shared/machines.json` (#538), the TM/HM/TR data the
+/// backend reads (`scripts/sync_machines.py`, #521), so the offline catalog
+/// and learnsets know each game's machine without PokéAPI's `/machine`.
 class PsDataService {
   static const _dir = 'shared/ps_data';
 
@@ -23,6 +27,10 @@ class PsDataService {
   Map<String, dynamic> _abilities = const {};
   Map<String, dynamic> _pokedex = const {};
   Map<String, dynamic> _pokedexGenOverrides = const {};
+  Map<String, dynamic> _machineItems = const {};
+  Map<String, int> _versionGroupGen = const {};
+  Map<String, List<({String versionGroup, String item})>> _machinesByMove = const {};
+  Map<(String, String), String> _machineByVgMove = const {};
   final Map<int, Map<String, dynamic>> _learnsetsByGen = {};
   final Map<int, Future<Map<String, dynamic>>> _learnsetLoads = {};
 
@@ -51,6 +59,7 @@ class PsDataService {
       rootBundle.loadString('$_dir/abilities.json'),
       rootBundle.loadString('$_dir/pokedex.json'),
       rootBundle.loadString('$_dir/pokedex-gen-overrides.json'),
+      _loadOptional(_machinesAsset),
     ]);
 
     final decoded = await compute(_decodeJsonStrings, {
@@ -59,6 +68,7 @@ class PsDataService {
       'abilities': raw[2],
       'pokedex': raw[3],
       'pokedexGenOverrides': raw[4],
+      'machines': raw[5],
     });
 
     _moves = decoded['moves'] as Map<String, dynamic>;
@@ -67,8 +77,59 @@ class PsDataService {
     _pokedex = decoded['pokedex'] as Map<String, dynamic>;
     _pokedexGenOverrides =
         decoded['pokedexGenOverrides'] as Map<String, dynamic>;
+    _indexMachines(decoded['machines'] as Map<String, dynamic>);
     _initialized = true;
   }
+
+  static const _machinesAsset = 'shared/machines.json';
+
+  /// The asset's text, or `{}` when it isn't bundled (an empty table).
+  static Future<String> _loadOptional(String asset) async {
+    try {
+      return await rootBundle.loadString(asset);
+    } catch (_) {
+      return '{}';
+    }
+  }
+
+  void _indexMachines(Map<String, dynamic> data) {
+    _machineItems = (data['items'] as Map<String, dynamic>?) ?? const {};
+    _versionGroupGen = {
+      for (final e in ((data['version_groups'] as Map<String, dynamic>?) ?? const {}).entries)
+        e.key: ((e.value as Map<String, dynamic>)['gen'] as num).toInt(),
+    };
+    final byMove = <String, List<({String versionGroup, String item})>>{};
+    final byVgMove = <(String, String), String>{};
+    for (final e in ((data['moves'] as Map<String, dynamic>?) ?? const {}).entries) {
+      for (final row in e.value as List<dynamic>) {
+        final r = row as Map<String, dynamic>;
+        final vg = r['version_group'] as String;
+        final item = r['item'] as String;
+        (byMove[e.key] ??= []).add((versionGroup: vg, item: item));
+        byVgMove[(vg, e.key)] = item;
+      }
+    }
+    _machinesByMove = byMove;
+    _machineByVgMove = byVgMove;
+  }
+
+  /// A machine item's entry in `shared/machines.json` (`tm02`): `label`,
+  /// `kind` (tm/hm/tr), `first_gen`, `default` (its newest version group) and
+  /// `machines` (`[{version_group, move, type}]`, release order). Null for
+  /// other items.
+  Map<String, dynamic>? machineItem(String item) =>
+      _machineItems[item] as Map<String, dynamic>?;
+
+  /// The machines that teach [move], in release order; empty when none does.
+  List<({String versionGroup, String item})> machinesForMove(String move) =>
+      _machinesByMove[move] ?? const [];
+
+  /// The machine item that teaches [move] in [versionGroup] (`tm24`), or null.
+  String? machineFor(String versionGroup, String move) =>
+      _machineByVgMove[(versionGroup, move)];
+
+  /// A version group's generation, from `shared/machines.json`.
+  int? versionGroupGen(String versionGroup) => _versionGroupGen[versionGroup];
 
   /// Raw PS move data keyed by PS id (e.g. "thunderbolt"). Each value carries
   /// `name`, `gen`, `type`, `category`, `base_power`, `accuracy`, `pp`,

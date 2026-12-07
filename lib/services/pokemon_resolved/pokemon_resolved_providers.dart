@@ -45,6 +45,9 @@ final pokemonMovesProvider =
       // BASE species' PS learnset/supplement data for a genuine variety
       // (e.g. a Mega/regional/battle form selected in team slot config).
       final speciesPsId = psIdFromName(detail.name);
+      // PokéAPI's machine rows don't say which TM; the bundled machines.json
+      // does, like the backend's learnsets (#522, #538).
+      final allMoves = withMachineItems(detail.moves, psData);
 
       if (gen != null) {
         // Mirrors the backend's `_moves_by_gen` bucketing in resolve() —
@@ -53,7 +56,7 @@ final pokemonMovesProvider =
         // appeared in, side-game VGs included). Bucket it down to just the
         // requested gen's own version groups before returning, exactly like
         // the backend does, rather than returning the whole movepool.
-        final genMoves = _filterMovesToGen(detail.moves, gen);
+        final genMoves = _filterMovesToGen(allMoves, gen);
 
         final learnset = await psData.learnsetForGen(gen);
         final supplements = learnsetSupplementMoves(
@@ -102,7 +105,7 @@ final pokemonMovesProvider =
       }
 
       for (var g = 1; g <= 9; g++) {
-        final genMoves = _filterMovesToGen(detail.moves, g);
+        final genMoves = _filterMovesToGen(allMoves, g);
         for (final m in genMoves) {
           addMove(m);
         }
@@ -391,3 +394,23 @@ final pokemonFlavorTextProvider =
     toJson: (entries) => {'items': entries.map((e) => e.toJson()).toList()},
   );
 });
+
+/// [moves] with each PokéAPI `machine` row's TM/HM/TR item (`tm24`) filled in
+/// from the bundled `shared/machines.json` (#538), as the backend fills
+/// `MoveLearnDetail.machine` (#522). Other rows are unchanged.
+List<MoveSummary> withMachineItems(List<MoveSummary> moves, PsDataService psData) => [
+      for (final m in moves)
+        MoveSummary(name: m.name, learnDetails: [
+          for (final d in m.learnDetails)
+            d.method == 'machine' && d.machine == null
+                ? MoveLearnDetail(
+                    versionGroup: d.versionGroup,
+                    method: d.method,
+                    level: d.level,
+                    viaPrev: d.viaPrev,
+                    prevo: d.prevo,
+                    machine: psData.machineFor(d.versionGroup, m.name),
+                  )
+                : d,
+        ]),
+    ];

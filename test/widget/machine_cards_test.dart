@@ -1,7 +1,7 @@
-// TM/HM/TR cards on the item and move detail screens (#525): online they come
-// from the backend catalog (one row per game, newest first, with that game's
-// disc and no /machine calls); without catalog machines (offline) the
-// PokéAPI machine refs as before.
+// TM/HM/TR cards on the item and move detail screens (#525): they come from
+// the catalog entry (one row per game, newest first, with that game's disc).
+// Offline the entry is built from the bundled machines.json (#538) with no
+// discs; PokéAPI's /machine is never called.
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,16 +95,8 @@ const _tr01 = BackendItemEntry(
   ],
 );
 
-ItemEntry _pokeApiItem(String name) => ItemEntry(
-  name: name,
-  category: 'all-machines',
-  machines: const [
-    ItemMachineRef(
-      machineUrl: 'https://pokeapi.co/api/v2/machine/1/',
-      versionGroupName: 'red-blue',
-    ),
-  ],
-);
+ItemEntry _pokeApiItem(String name) =>
+    ItemEntry(name: name, category: 'all-machines');
 
 Future<_MockRepo> _pumpItem(
   WidgetTester tester,
@@ -112,9 +104,6 @@ Future<_MockRepo> _pumpItem(
   Future<BackendItemEntry> Function() catalog,
 ) async {
   final repo = _MockRepo();
-  when(
-    () => repo.fetchMachineMove(any()),
-  ).thenAnswer((_) async => 'mega-punch');
   await pumpTestApp(
     tester,
     ItemDetailScreen(itemName: name),
@@ -156,7 +145,7 @@ void main() {
     testWidgets('a TM: every game, newest first, with its move, type and disc', (
       tester,
     ) async {
-      final repo = await _pumpItem(tester, 'tm02', () async => _tm02);
+      await _pumpItem(tester, 'tm02', () async => _tm02);
       await tester.scrollUntilVisible(find.byType(ItemMachinesCard), 200);
       expect(_rowKeys(tester, 'item-machine-'), [
         'legends-za',
@@ -184,7 +173,6 @@ void main() {
             .type,
         '???',
       );
-      verifyNever(() => repo.fetchMachineMove(any()));
     });
 
     testWidgets('an HM', (tester) async {
@@ -216,21 +204,42 @@ void main() {
       expect(images, ['$_disc/dragon.png', '$_disc/fairy.png']);
     });
 
-    testWidgets('offline (no catalog machines): PokéAPI\'s machine refs', (
+    testWidgets('offline: rows from the bundled data, placeholder discs', (
       tester,
     ) async {
-      final repo = await _pumpItem(
-        tester,
-        'tm01',
-        () async => throw Exception('offline'),
+      // What buildOfflineItemEntry makes from machines.json: no sprites.
+      final offline = BackendItemEntry(
+        name: 'tm02',
+        displayName: 'TM02',
+        gen: 1,
+        machineKind: 'tm',
+        machines: [
+          for (final m in _tm02.machines)
+            BackendItemMachine(
+              versionGroup: m.versionGroup,
+              gen: m.gen,
+              label: m.label,
+              move: m.move,
+              type: m.type,
+            ),
+        ],
       );
+      await _pumpItem(tester, 'tm02', () async => offline);
+      await tester.scrollUntilVisible(find.byType(ItemMachinesCard), 200);
+      expect(_rowKeys(tester, 'item-machine-'), [
+        'legends-za',
+        'scarlet-violet',
+        'gold-silver',
+      ]);
+      expect(_discUrl(tester, 'item-machine-scarlet-violet'), isNull);
+      expect(find.text('Charm'), findsOneWidget);
+    });
+
+    testWidgets('no catalog entry at all: no card', (tester) async {
+      await _pumpItem(tester, 'tm01', () async => throw Exception('offline'));
       await tester.pump();
       expect(find.byType(ItemMachinesCard), findsNothing);
-      await tester.scrollUntilVisible(find.text('Mega Punch'), 200);
-      expect(find.text('Red/Blue'), findsOneWidget);
-      verify(
-        () => repo.fetchMachineMove('https://pokeapi.co/api/v2/machine/1/'),
-      ).called(1);
+      expect(find.text('Move Taught'), findsNothing);
     });
   });
 
@@ -256,28 +265,13 @@ void main() {
         ),
       ],
     );
-    const pokeApiCharm = MoveEntry(
-      id: 204,
-      name: 'charm',
-      machines: [
-        MoveMachineRef(
-          machineUrl: 'https://pokeapi.co/api/v2/machine/9/',
-          versionGroupName: 'x-y',
-        ),
-      ],
-    );
+    const pokeApiCharm = MoveEntry(id: 204, name: 'charm');
 
     Future<_MockRepo> pumpMove(
       WidgetTester tester,
       Future<BackendMoveEntry> Function() catalog,
     ) async {
       final repo = _MockRepo();
-      when(() => repo.fetchMachineByUrl(any())).thenAnswer(
-        (_) async => {
-          'name': 'tm99',
-          'url': 'https://pokeapi.co/api/v2/item/tm99/',
-        },
-      );
       await pumpTestApp(
         tester,
         const MoveDetailScreen(moveName: 'charm'),
@@ -301,7 +295,7 @@ void main() {
     testWidgets('each game\'s machine with its disc, newest first', (
       tester,
     ) async {
-      final repo = await pumpMove(tester, () async => charm);
+      await pumpMove(tester, () async => charm);
       await tester.scrollUntilVisible(find.byType(MoveMachinesCard), 200);
       await tester.pump();
       expect(_rowKeys(tester, 'move-machine-'), ['scarlet-violet', 'x-y']);
@@ -313,22 +307,13 @@ void main() {
         '$_disc/fairy.png',
       );
       expect(_discUrl(tester, 'move-machine-x-y'), isNull);
-      verifyNever(() => repo.fetchMachineByUrl(any()));
     });
 
-    testWidgets('offline (no catalog machines): PokéAPI\'s machine refs', (
-      tester,
-    ) async {
-      final repo = await pumpMove(
-        tester,
-        () async => throw Exception('offline'),
-      );
+    testWidgets('no catalog entry at all: no card', (tester) async {
+      await pumpMove(tester, () async => throw Exception('offline'));
       await tester.pump();
       expect(find.byType(MoveMachinesCard), findsNothing);
-      await tester.scrollUntilVisible(find.text('TM99'), 200);
-      verify(
-        () => repo.fetchMachineByUrl('https://pokeapi.co/api/v2/machine/9/'),
-      ).called(1);
+      expect(find.text('TM / HM / TR'), findsNothing);
     });
   });
 }

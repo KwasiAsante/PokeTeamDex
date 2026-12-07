@@ -14,7 +14,6 @@ class ItemEntry {
   final List<ItemFlavorText> flavorTextEntries;
   final List<ItemHeldByPokemon> heldByPokemon;
   final bool hasBabyTrigger;
-  final List<ItemMachineRef> machines;
 
   /// PokéAPI's English name (`names[en]`), e.g. "TM02".
   final String? englishName;
@@ -37,7 +36,6 @@ class ItemEntry {
     this.flavorTextEntries = const [],
     this.heldByPokemon = const [],
     this.hasBabyTrigger = false,
-    this.machines = const [],
     this.englishName,
     this.introducedGen,
   });
@@ -101,15 +99,8 @@ class ItemEntry {
       }
     }
 
-    // Machines
-    final machines = (json['machines'] as List? ?? []).map((m) {
-      final mMap = m as Map<String, dynamic>;
-      return ItemMachineRef(
-        machineUrl: (mMap['machine'] as Map)['url'] as String,
-        versionGroupName:
-            (mMap['version_group'] as Map)['name'] as String,
-      );
-    }).toList();
+    // Machines (TMs/HMs/TRs) come from the catalog, not PokéAPI's
+    // `/machine` refs: the backend's, or the bundled machines.json (#538).
 
     String? englishName;
     for (final n in (json['names'] as List? ?? [])) {
@@ -145,7 +136,6 @@ class ItemEntry {
       flavorTextEntries: flavorEntries,
       heldByPokemon: heldBy,
       hasBabyTrigger: json['baby_trigger_for'] != null,
-      machines: machines,
       englishName: englishName,
       introducedGen: introducedGen,
     );
@@ -205,11 +195,4 @@ class ItemHeldVersionDetail {
   final String versionName;
   const ItemHeldVersionDetail(
       {required this.rarity, required this.versionName});
-}
-
-class ItemMachineRef {
-  final String machineUrl;
-  final String versionGroupName;
-  const ItemMachineRef(
-      {required this.machineUrl, required this.versionGroupName});
 }

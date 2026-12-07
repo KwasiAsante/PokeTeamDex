@@ -32,6 +32,10 @@ void main() {
     when(() => psData.initialize()).thenAnswer((_) async {});
     when(() => psData.abilities).thenReturn(<String, dynamic>{});
     when(() => psData.items).thenReturn(<String, dynamic>{});
+    when(() => psData.moves).thenReturn(<String, dynamic>{});
+    when(() => psData.machineItem(any())).thenReturn(null);
+    when(() => psData.machinesForMove(any())).thenReturn(const []);
+    when(() => psData.versionGroupGen(any())).thenReturn(null);
   });
 
   group('buildOfflineAbilityCatalog excludes non-mainline abilities', () {
@@ -151,6 +155,71 @@ void main() {
       final result = await buildOfflineItemEntry(repo, psData, 'odd-thing');
       expect(result.displayName, 'Odd Thing');
       expect(result.gen, 1);
+    });
+  });
+
+  group('offline machines from the bundled machines.json (#538)', () {
+    setUp(() {
+      when(() => psData.machineItem('tm51')).thenReturn({
+        'label': 'TM51',
+        'kind': 'tm',
+        'first_gen': 4,
+        'default': 'diamond-pearl',
+        'machines': [
+          {'version_group': 'diamond-pearl', 'move': 'roost', 'type': 'flying'},
+        ],
+      });
+      when(() => psData.machineItem('tm02')).thenReturn({
+        'label': 'TM02',
+        'kind': 'tm',
+        'first_gen': 1,
+        'default': 'legends-za',
+        'machines': [
+          {'version_group': 'scarlet-violet', 'move': 'charm', 'type': 'fairy'},
+          {'version_group': 'legends-za', 'move': 'dragon-claw', 'type': 'dragon'},
+        ],
+      });
+      when(() => psData.versionGroupGen('diamond-pearl')).thenReturn(4);
+      when(() => psData.versionGroupGen('scarlet-violet')).thenReturn(9);
+      when(() => psData.versionGroupGen('legends-za')).thenReturn(9);
+      when(() => psData.machinesForMove('charm')).thenReturn(
+          const [(versionGroup: 'scarlet-violet', item: 'tm02')]);
+    });
+
+    test('a TM gets its kind and every game\'s move and type, no disc', () async {
+      when(() => repo.fetchItem('tm02')).thenAnswer((_) async =>
+          const ItemEntry(id: 306, name: 'tm02', englishName: 'TM02', introducedGen: 1));
+      final tm = await buildOfflineItemEntry(repo, psData, 'tm02');
+      expect(tm.machineKind, 'tm');
+      expect(tm.machines.map((m) => (m.versionGroup, m.gen, m.label, m.move, m.type, m.sprite)), [
+        ('scarlet-violet', 9, 'TM02', 'charm', 'fairy', null),
+        ('legends-za', 9, 'TM02', 'dragon-claw', 'dragon', null),
+      ]);
+    });
+
+    test('the machine\'s first gen beats glitch game_indices (TM51)', () async {
+      when(() => repo.fetchItem('tm51')).thenAnswer((_) async =>
+          const ItemEntry(id: 355, name: 'tm51', englishName: 'TM51', introducedGen: 1));
+      expect((await buildOfflineItemEntry(repo, psData, 'tm51')).gen, 4);
+    });
+
+    test('other items have no machines', () async {
+      when(() => repo.fetchItem('master-ball')).thenAnswer((_) async =>
+          const ItemEntry(id: 1, name: 'master-ball', introducedGen: 1));
+      final item = await buildOfflineItemEntry(repo, psData, 'master-ball');
+      expect(item.machineKind, isNull);
+      expect(item.machines, isEmpty);
+    });
+
+    test('a move gets the machines that teach it', () async {
+      when(() => repo.fetchMove('charm')).thenThrow(Exception('offline'));
+      when(() => psData.moves).thenReturn(<String, dynamic>{
+        'charm': {'name': 'Charm', 'gen': 2, 'type': 'Fairy', 'category': 'Status'},
+      });
+      final move = await buildOfflineMoveEntry(repo, psData, 'charm');
+      expect(move.machines.map((m) => (m.versionGroup, m.gen, m.item, m.label)), [
+        ('scarlet-violet', 9, 'tm02', 'TM02'),
+      ]);
     });
   });
 

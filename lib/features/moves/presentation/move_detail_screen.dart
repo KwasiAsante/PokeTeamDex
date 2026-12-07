@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/data/pokemon_data_resolver.dart';
 import 'package:poke_team_dex/features/moves/providers/moves_provider.dart'
-    show catalogMoveProvider, contestEffectProvider, machineProvider, superContestEffectProvider;
+    show catalogMoveProvider, contestEffectProvider, superContestEffectProvider;
 import 'package:poke_team_dex/features/items/providers/items_provider.dart'
     show catalogItemProvider;
 import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
@@ -17,7 +17,6 @@ import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/machine_disc.dart';
 import 'package:poke_team_dex/shared/widgets/move_type_chip.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
-import 'package:poke_team_dex/shared/widgets/skeleton_box.dart';
 import 'package:poke_team_dex/shared/widgets/type_badge.dart';
 import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
@@ -104,17 +103,12 @@ class _MoveDetailBody extends ConsumerWidget {
                 (move.contestCombos != null && move.contestCombos!.hasAny))
               _Section(
                   title: 'Contest', child: _ContestCard(move: move)),
-            // The backend's machine data (#525); offline without it,
-            // PokéAPI's machine refs as before.
+            // The backend's machine data (#525); offline the catalog entry
+            // gets them from the bundled machines.json (#538).
             if (catalog != null && catalog.machines.isNotEmpty)
               _Section(
                 title: 'TM / HM / TR',
                 child: MoveMachinesCard(machines: catalog.machines),
-              )
-            else if (move.machines.isNotEmpty)
-              _Section(
-                title: 'TM / HM / TR',
-                child: _MachinesCard(machines: move.machines),
               ),
             if (move.learnedByPokemon.isNotEmpty)
               _Section(
@@ -617,59 +611,6 @@ class MoveMachinesCard extends ConsumerWidget {
       if (g.versionGroup == m.versionGroup) return g.sprite;
     }
     return null;
-  }
-}
-
-class _MachinesCard extends ConsumerWidget {
-  final List<MoveMachineRef> machines;
-  const _MachinesCard({required this.machines});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      children: machines.map((m) => _MachineTile(machine: m)).toList(),
-    );
-  }
-}
-
-class _MachineTile extends ConsumerWidget {
-  final MoveMachineRef machine;
-  const _MachineTile({required this.machine});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final machineAsync = ref.watch(machineProvider(machine.machineUrl));
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(versionGroupLabel(machine.versionGroupName),
-                style: textTheme.bodySmall
-                    ?.copyWith(color: colorScheme.onSurfaceVariant)),
-          ),
-          machineAsync.when(
-            loading: () => const SkeletonBox(width: 80, height: 12),
-            error: (_, _) => Text('—', style: textTheme.bodySmall),
-            data: (item) => GestureDetector(
-              onTap: () => context.push('/items/${item['name']}'),
-              child: Text(
-                _fmt(item['name']!).toUpperCase(),
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.bold,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

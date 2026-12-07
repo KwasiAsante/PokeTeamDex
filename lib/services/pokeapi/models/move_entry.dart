@@ -16,7 +16,6 @@ class MoveEntry {
   final String? contestTypeName;
   final MoveMeta? meta;
   final MoveContestCombos? contestCombos;
-  final List<MoveMachineRef> machines;
   final List<MovePokemonRef> learnedByPokemon;
   final List<MovePastValue> pastValues;
   final List<MoveFlavorText> flavorTextEntries;
@@ -41,7 +40,6 @@ class MoveEntry {
     this.contestTypeName,
     this.meta,
     this.contestCombos,
-    this.machines = const [],
     this.learnedByPokemon = const [],
     this.pastValues = const [],
     this.flavorTextEntries = const [],
@@ -83,16 +81,8 @@ class MoveEntry {
       combos = MoveContestCombos.fromJson(rawCombos.cast<String, dynamic>());
     }
 
-    // Machines
-    final machines = <MoveMachineRef>[];
-    for (final m in (json['machines'] as List? ?? [])) {
-      final mMap = m as Map<String, dynamic>;
-      machines.add(MoveMachineRef(
-        machineUrl: (mMap['machine'] as Map)['url'] as String,
-        versionGroupName:
-            (mMap['version_group'] as Map)['name'] as String,
-      ));
-    }
+    // Machines (TMs/HMs/TRs) come from the catalog, not PokéAPI's
+    // `/machine` refs: the backend's, or the bundled machines.json (#538).
 
     // Learned by Pokémon (filter to nat dex 1–1025)
     final learnedBy = <MovePokemonRef>[];
@@ -147,7 +137,6 @@ class MoveEntry {
       contestTypeName: json['contest_type']?['name'] as String?,
       meta: meta,
       contestCombos: combos,
-      machines: machines,
       learnedByPokemon: learnedBy,
       pastValues: pastValues,
       flavorTextEntries: flavorEntries,
@@ -264,12 +253,6 @@ class MoveContestCombos {
       normalUseAfter.isNotEmpty ||
       superUseBefore.isNotEmpty ||
       superUseAfter.isNotEmpty;
-}
-
-class MoveMachineRef {
-  final String machineUrl;
-  final String versionGroupName;
-  const MoveMachineRef({required this.machineUrl, required this.versionGroupName});
 }
 
 class MovePokemonRef {

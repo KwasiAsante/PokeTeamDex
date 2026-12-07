@@ -110,7 +110,7 @@ Future<List<BackendMoveEntry>> buildOfflineMoveCatalog(
       final raw = entry.value as Map<String, dynamic>;
       final displayName = raw['name'] as String? ?? entry.key;
       final slug = psSlugFromDisplayName(displayName);
-      results[slug] = _mergeMove(raw, null, slug, psData.moves);
+      results[slug] = _mergeMove(raw, null, slug, psData);
     }
     AppLogger().w(
         '[catalog offline] move list unavailable; built ${results.length} entries from PS data only');
@@ -144,7 +144,7 @@ Future<List<BackendMoveEntry>> buildOfflineMoveCatalog(
     final psId = psIdFromName(canonicalName);
     coveredPsIds.add(psId);
     final raw = psData.moves[psId] as Map<String, dynamic>?;
-    results[canonicalName] = _mergeMove(raw, moveEntry, canonicalName, psData.moves);
+    results[canonicalName] = _mergeMove(raw, moveEntry, canonicalName, psData);
   }
 
   for (final entry in psData.moves.entries) {
@@ -153,7 +153,7 @@ Future<List<BackendMoveEntry>> buildOfflineMoveCatalog(
     final displayName = raw['name'] as String? ?? entry.key;
     final slug = psSlugFromDisplayName(displayName);
     if (results.containsKey(slug)) continue;
-    results[slug] = _mergeMove(raw, null, slug, psData.moves);
+    results[slug] = _mergeMove(raw, null, slug, psData);
   }
 
   for (final baseName in zVaries) {
@@ -189,7 +189,7 @@ Future<BackendMoveEntry> buildOfflineMoveEntry(
   if (raw == null && pokeApiEntry == null) {
     throw Exception('Move "$nameOrId" not found offline');
   }
-  var mergedMove = _mergeMove(raw, pokeApiEntry, canonicalName, psData.moves);
+  var mergedMove = _mergeMove(raw, pokeApiEntry, canonicalName, psData);
   return mergedMove;
 }
 
@@ -197,8 +197,9 @@ BackendMoveEntry _mergeMove(
   Map<String, dynamic>? raw,
   MoveEntry? pokeApiEntry,
   String slug,
-  Map<String, dynamic> psMoves,
+  PsDataService psData,
 ) {
+  final psMoves = psData.moves;
   final displayName = raw?['name'] as String? ?? _titleCaseSlug(slug);
   var gen = (raw?['gen'] as num?)?.toInt() ?? 1;
   String? type = raw?['type'] as String?;
@@ -277,7 +278,39 @@ BackendMoveEntry _mergeMove(
     target: target,
     effectShort: effectShort,
     effect: effect,
+    machines: offlineMoveMachines(psData, slug),
   );
+}
+
+/// A move's machines from the bundled `shared/machines.json` (#538), like
+/// the backend's `MoveEntry.machines` (#522).
+List<BackendMoveMachine> offlineMoveMachines(PsDataService psData, String move) => [
+      for (final m in psData.machinesForMove(move))
+        BackendMoveMachine(
+          versionGroup: m.versionGroup,
+          gen: psData.versionGroupGen(m.versionGroup),
+          item: m.item,
+          label: psData.machineItem(m.item)?['label'] as String? ?? m.item.toUpperCase(),
+        ),
+    ];
+
+/// A TM/HM/TR's per-game machines from the bundled `shared/machines.json`
+/// (#538), like the backend's `ItemEntry.machines` (#522). Offline there is
+/// no sprite service, so no disc.
+List<BackendItemMachine> offlineItemMachines(PsDataService psData, String item) {
+  final entry = psData.machineItem(item);
+  if (entry == null) return const [];
+  final label = entry['label'] as String? ?? item.toUpperCase();
+  return [
+    for (final m in entry['machines'] as List<dynamic>)
+      BackendItemMachine(
+        versionGroup: (m as Map<String, dynamic>)['version_group'] as String,
+        gen: psData.versionGroupGen(m['version_group'] as String),
+        label: label,
+        move: m['move'] as String,
+        type: m['type'] as String,
+      ),
+  ];
 }
 
 BackendMoveEntry _withDamageClass(BackendMoveEntry entry, String damageClass) => BackendMoveEntry(
@@ -300,6 +333,7 @@ BackendMoveEntry _withDamageClass(BackendMoveEntry entry, String damageClass) =>
       target: entry.target,
       effectShort: entry.effectShort,
       effect: entry.effect,
+      machines: entry.machines,
     );
 
 Future<List<BackendItemEntry>> buildOfflineItemCatalog(
@@ -315,7 +349,7 @@ Future<List<BackendItemEntry>> buildOfflineItemCatalog(
       final raw = entry.value as Map<String, dynamic>;
       final displayName = raw['name'] as String? ?? entry.key;
       final slug = psSlugFromDisplayName(displayName);
-      results[slug] = _mergeItem(raw, null, slug);
+      results[slug] = _mergeItem(raw, null, slug, psData);
     }
     AppLogger().w(
         '[catalog offline] item list unavailable; built ${results.length} entries from PS data only');
@@ -340,7 +374,7 @@ Future<List<BackendItemEntry>> buildOfflineItemCatalog(
     final psId = psIdFromName(canonicalName);
     coveredPsIds.add(psId);
     final raw = psData.items[psId] as Map<String, dynamic>?;
-    results[canonicalName] = _mergeItem(raw, itemEntry, canonicalName);
+    results[canonicalName] = _mergeItem(raw, itemEntry, canonicalName, psData);
   }
 
   for (final entry in psData.items.entries) {
@@ -349,7 +383,7 @@ Future<List<BackendItemEntry>> buildOfflineItemCatalog(
     final displayName = raw['name'] as String? ?? entry.key;
     final slug = psSlugFromDisplayName(displayName);
     if (results.containsKey(slug)) continue;
-    results[slug] = _mergeItem(raw, null, slug);
+    results[slug] = _mergeItem(raw, null, slug, psData);
   }
 
   AppLogger().d('[catalog offline] built ${results.length} item entries');
@@ -382,7 +416,7 @@ Future<BackendItemEntry> buildOfflineItemEntry(
   if (raw == null && pokeApiEntry == null) {
     throw Exception('Item "$nameOrId" not found offline');
   }
-  var mergedItem = _mergeItem(raw, pokeApiEntry, canonicalName);
+  var mergedItem = _mergeItem(raw, pokeApiEntry, canonicalName, psData);
   return mergedItem;
 }
 
@@ -390,16 +424,20 @@ BackendItemEntry _mergeItem(
   Map<String, dynamic>? raw,
   ItemEntry? pokeApiEntry,
   String slug,
+  PsDataService psData,
 ) {
   // Mirrors the backend's `_merge_item` (#522): Showdown's name and gen when it
-  // has the item, else PokéAPI's English name and the lowest `game_indices`
-  // generation. The backend checks shared/machines.json first for TMs/HMs/TRs;
-  // the app doesn't bundle it, so offline a few glitch-indexed machines
-  // (TM51–55, HM08) report an earlier gen than online.
+  // has the item, else PokéAPI's English name; then the machine's first gen
+  // from the bundled shared/machines.json (#538, so the glitch-indexed
+  // TM51–55 and HM08 get their real gen), then the lowest `game_indices`
+  // generation.
+  final machine = psData.machineItem(slug);
   final displayName =
       raw?['name'] as String? ?? pokeApiEntry?.englishName ?? _titleCaseSlug(slug);
-  final gen =
-      (raw?['gen'] as num?)?.toInt() ?? pokeApiEntry?.introducedGen ?? 1;
+  final gen = (raw?['gen'] as num?)?.toInt() ??
+      (machine?['first_gen'] as num?)?.toInt() ??
+      pokeApiEntry?.introducedGen ??
+      1;
   final megaSpeciesRaw = raw?['mega_species'] as Map<String, dynamic>?;
 
   return BackendItemEntry(
@@ -422,6 +460,8 @@ BackendItemEntry _mergeItem(
     isBattleRelevant: raw != null,
     effectShort: pokeApiEntry?.shortEffect,
     effect: pokeApiEntry?.longEffect,
+    machineKind: machine?['kind'] as String?,
+    machines: offlineItemMachines(psData, slug),
   );
 }
 

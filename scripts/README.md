@@ -70,7 +70,7 @@ After committing and deploying the backend, any app instance that fetches `GET /
 
 ## sync_machines.py
 
-Generates `shared/machines.json`: every TM, HM and TR with its move and type in each game (#521, part of #467). PokéAPI keeps one item per number (`tm02`) and one machine per version group, and its `/machine` endpoint has no machine number and no type, so the script reads PokéAPI's CSVs at a pinned commit (`SHA` in the script) instead.
+Generates `shared/machines.json`: every TM, HM and TR with its move and type in each game (#521, part of #467). PokéAPI keeps one item per number (`tm02`) and one machine per version group, and its `/machine` endpoint has no machine number and no type, so the script reads PokéAPI's CSVs at a pinned commit (`SHA` in the script) instead. The backend, the sprite service and the app (bundled asset for offline, #538) all read the file, so regenerating it updates all three.
 
 ### What it does
 

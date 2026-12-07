@@ -8,10 +8,8 @@ import 'package:poke_team_dex/features/items/providers/items_provider.dart'
 import 'package:poke_team_dex/features/pokedex/providers/resolved_pokemon_provider.dart';
 import 'package:poke_team_dex/services/catalog/catalog_models.dart';
 import 'package:poke_team_dex/services/pokeapi/models/item_entry.dart';
-import 'package:poke_team_dex/services/pokeapi/poke_api_providers.dart';
 import 'package:poke_team_dex/shared/utils/version_groups.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
-import 'package:poke_team_dex/shared/widgets/skeleton_box.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
 import 'package:poke_team_dex/shared/widgets/machine_disc.dart';
@@ -131,17 +129,12 @@ class _ItemDetailBody extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
-            // The backend's machine data (one row per game, with its disc,
-            // #525); offline without it, PokéAPI's machine refs as before.
+            // One row per game, with its disc (#525). Offline the catalog
+            // entry gets them from the bundled machines.json (#538).
             if (catalog != null && catalog!.machines.isNotEmpty)
               _Section(
                 title: 'Move Taught',
                 child: ItemMachinesCard(machines: catalog!.machines),
-              )
-            else if (item.machines.isNotEmpty)
-              _Section(
-                title: 'Move Taught',
-                child: _MachinesCard(machines: item.machines),
               ),
             if (item.heldByPokemon.isNotEmpty)
               _Section(
@@ -372,76 +365,6 @@ class ItemMachinesCard extends StatelessWidget {
     );
   }
 }
-
-class _MachinesCard extends ConsumerWidget {
-  final List<ItemMachineRef> machines;
-  const _MachinesCard({required this.machines});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      children: machines.map((m) => _MachineTile(machine: m)).toList(),
-    );
-  }
-}
-
-class _MachineTile extends ConsumerWidget {
-  final ItemMachineRef machine;
-  const _MachineTile({required this.machine});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // For items, the machine tells us the MOVE this TM teaches
-    // We use a move-specific machine provider
-    final moveNameAsync = ref.watch(_moveMachineProvider(machine.machineUrl));
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(versionGroupLabel(machine.versionGroupName),
-                style: textTheme.bodySmall
-                    ?.copyWith(color: colorScheme.onSurfaceVariant)),
-          ),
-          moveNameAsync.when(
-            loading: () => const SkeletonBox(width: 80, height: 12),
-            error: (_, _) => Text('—', style: textTheme.bodySmall),
-            data: (moveName) => GestureDetector(
-              onTap: moveName != null
-                  ? () => context.push('/moves/$moveName')
-                  : null,
-              child: Text(
-                moveName != null ? _fmt(moveName) : '—',
-                style: textTheme.bodySmall?.copyWith(
-                  color: moveName != null ? colorScheme.primary : null,
-                  fontWeight: moveName != null ? FontWeight.bold : null,
-                  decoration: moveName != null
-                      ? TextDecoration.underline
-                      : null,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fetches the MOVE name that a machine (TM/HM) teaches. Only for the offline
-/// path: online, the catalog entry has every game's move (#525).
-final _moveMachineProvider =
-    FutureProvider.autoDispose.family<String?, String>((ref, url) async {
-  try {
-    return await ref.read(pokeApiRepositoryProvider).fetchMachineMove(url);
-  } catch (_) {
-    return null;
-  }
-});
 
 // ── Held by Pokémon ───────────────────────────────────────────────────────────
 

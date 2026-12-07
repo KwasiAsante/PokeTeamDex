@@ -117,6 +117,7 @@ flutter:
     - shared/pokemon_registry.json
     - shared/ribbons.json
     - shared/pokesprite_icons.json
+    - shared/machines.json
     # Tray icons (TrayService): app icon on Windows/Linux, 16 px on macOS
     - assets/images/app_icon.png
     - macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_16.png
