@@ -120,7 +120,7 @@ Moves browser with full detail.
 Items browser.
 
 - Search by name; pocket filter; sort A→Z / Z→A / ID↑ / ID↓
-- `ItemDetailBottomSheet` — sprite (the catalog's, from the sprite service; PokéAPI's only while it loads or offline), fling power, attributes, effect, flavor text, baby trigger, move taught (TM/HM/TR, from the backend catalog, #525: per game, newest first, its disc, the move and its type at the time; PokéAPI's `/machine` refs only offline), Held by Pokémon
+- `ItemDetailBottomSheet` — title (the catalog's display name, e.g. `TM112`; PokéAPI's English name offline, the title-cased slug only without either), sprite (the catalog's, from the sprite service; PokéAPI's only while it loads or offline), fling power, attributes, effect, flavor text, baby trigger, move taught (TM/HM/TR, from the backend catalog, #525: per game, newest first, its disc, the move and its type at the time; PokéAPI's `/machine` refs only offline), Held by Pokémon
 
 ---
 
