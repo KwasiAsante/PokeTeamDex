@@ -86,4 +86,38 @@ void main() {
     await _pump(tester, () async => throw Exception('offline'));
     expect(_headerUrl(tester), _pokeApiUrl);
   });
+  group('title', () {
+    Future<void> pumpTm(WidgetTester tester, Future<BackendItemEntry> Function() catalog,
+        {String? englishName}) async {
+      await pumpTestApp(
+        tester,
+        const ItemDetailScreen(itemName: 'tm112'),
+        db: openTestDatabase(),
+        extraOverrides: [
+          catalogItemProvider('tm112').overrideWith((ref) => catalog()),
+          itemProvider('tm112').overrideWith(
+              (ref) async => ItemEntry(name: 'tm112', englishName: englishName)),
+        ],
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets("the catalog's name in the app bar and header, not the slug", (tester) async {
+      await pumpTm(tester,
+          () async => const BackendItemEntry(name: 'tm112', displayName: 'TM112', gen: 9));
+      expect(find.text('TM112'), findsNWidgets(2));
+      expect(find.text('Tm112'), findsNothing);
+    });
+
+    testWidgets("without the catalog, PokéAPI's English name", (tester) async {
+      await pumpTm(tester, () async => throw Exception('offline'), englishName: 'TM112');
+      expect(find.text('TM112'), findsNWidgets(2));
+    });
+
+    testWidgets('without either, the title-cased slug', (tester) async {
+      await pumpTm(tester, () async => throw Exception('offline'));
+      expect(find.text('Tm112'), findsNWidgets(2));
+    });
+  });
 }

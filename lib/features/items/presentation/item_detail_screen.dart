@@ -31,14 +31,17 @@ class ItemDetailScreen extends ConsumerWidget {
     final pokeApiKey =
         catalogAsync.asData?.value.pokeApiId?.toString() ?? itemName;
     final itemAsync = ref.watch(itemProvider(pokeApiKey));
+    // The catalog's name (`TM112`, Showdown's or PokéAPI's English name),
+    // like the item list's; the title-cased slug only until it loads.
+    final loadingTitle = catalogAsync.asData?.value.displayName ?? _fmt(itemName);
 
     return itemAsync.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: Text(_fmt(itemName))),
+        appBar: AppBar(title: Text(loadingTitle)),
         body: const LoadingState(),
       ),
       error: (e, _) => Scaffold(
-        appBar: AppBar(title: Text(_fmt(itemName))),
+        appBar: AppBar(title: Text(loadingTitle)),
         body: ErrorState(
           error: e,
           onRetry: () {
@@ -50,6 +53,9 @@ class ItemDetailScreen extends ConsumerWidget {
       data: (item) => _ItemDetailBody(
         item: item,
         catalog: catalogAsync.asData?.value,
+        title: catalogAsync.asData?.value.displayName ??
+            item.englishName ??
+            item.displayName,
         // The catalog's icon is the sprite service's choice (#421), like the
         // item list's. PokéAPI's own URL only while the catalog entry loads
         // or can't be fetched.
@@ -68,21 +74,28 @@ class _ItemDetailBody extends StatelessWidget {
   /// type and disc (#525).
   final BackendItemEntry? catalog;
   final String? spriteUrl;
-  const _ItemDetailBody(
-      {required this.item, this.catalog, required this.spriteUrl});
+
+  /// The catalog's display name, else PokéAPI's English name, else the slug.
+  final String title;
+  const _ItemDetailBody({
+    required this.item,
+    this.catalog,
+    required this.spriteUrl,
+    required this.title,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(item.displayName),
+        title: Text(title),
         actions: [const ConnectivityStatusButton(), const SettingsButton()],
       ),
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Header(item: item, spriteUrl: spriteUrl),
+            _Header(item: item, title: title, spriteUrl: spriteUrl),
             if ((item.cost != null && item.cost! > 0) ||
                 item.flingPower != null ||
                 item.flingEffectName != null)
@@ -147,8 +160,10 @@ class _ItemDetailBody extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   final ItemEntry item;
+  final String title;
   final String? spriteUrl;
-  const _Header({required this.item, required this.spriteUrl});
+  const _Header(
+      {required this.item, required this.title, required this.spriteUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +207,7 @@ class _Header extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.displayName,
+                Text(title,
                     style: textTheme.headlineMedium
                         ?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
