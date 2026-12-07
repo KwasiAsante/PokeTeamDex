@@ -8,7 +8,19 @@ When making significant code changes, keep READMEs accurate:
 - **Existing behaviour changed** (new endpoint, schema migration, new widget, config option, etc.) → update the relevant README to reflect the change.
 - **Directory has no README but should** → create one when you first touch that directory significantly. Use the existing READMEs as style reference (tables for file lists, brief purpose descriptions, no multi-paragraph prose).
 
-Directories that always have READMEs in this project: `lib/`, `lib/features/`, `lib/services/`, `lib/database/`, `lib/shared/`, `backend/`, `sprites/`, `test/`, `scripts/`, `assets/`, `.github/workflows/`.
+Directories that always have READMEs in this project: `lib/`, `lib/features/`, `lib/services/`, `lib/database/`, `lib/shared/`, `backend/`, `sprites/`, `test/`, `scripts/`, `assets/`, `.github/workflows/`, `docs/site/`.
+
+---
+
+## Docs Site
+
+The docs site (#403) is the one home for how-to material: using the app, self-hosting, server operations, the database, the sprite service, developing, and the API reference. Published at `https://kwasiasante.github.io/PokeTeamDex/`.
+
+- **Sources:** `docs/site/` (Markdown), config `mkdocs.yml` at the repo root, built by Zensical (pinned in `docs/site/requirements.txt`), deployed by `deploy-docs.yml`. Every new page goes in `nav`.
+- **Keep it current:** when behaviour, commands, env vars, ports or deploy steps change, update the matching `docs/site/` page **in the same PR**. Folder READMEs stay code maps (file tables, internals); don't copy how-to into them, link to the site.
+- **API reference is generated** from each service's `app.openapi()` (`scripts/export_openapi.py`). Route docstrings and `summary=` are its source: document endpoint behaviour there, not in a README. `backend/tests/test_openapi_schema.py` and `sprites/tests/test_openapi_schema.py` fail on a route without `summary=`.
+- **Public site:** never put env values, tokens, webhook URLs, IPs or anything from `.env`/`.env.prod` on a page; variable names are fine. `scripts/check_docs_site.py` (run in CI) flags absolute links (the site lives under `/PokeTeamDex/`) and secret-looking strings.
+- **Preview:** `docs/site/README.md`. CI build: `zensical build -f mkdocs.yml --clean --strict` (broken links fail).
 
 ---
 
@@ -122,7 +134,7 @@ Follow conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`
 - **Backend hosting**: Self-hosted server via Docker Compose, `https://poketeamdex.duckdns.org`
   - **Deploying**: `docker compose down && docker compose up -d` is all that's needed — `start.sh` runs `alembic upgrade head` automatically on every container start, so migrations never need to be run by hand.
   - **Local vs prod DB**: local `docker-compose.yml` spins up a `postgres:16` container alongside the API. `docker-compose.prod.yml` runs the API and sprite service containers; the API connects to an external PostgreSQL via `DATABASE_URL` in `.env.prod` (no Postgres container in prod).
-  - **Prod DB is Neon** (Postgres 18, AWS `us-east-1`, free plan; migrated from Supabase in #311). Use the **direct** (non-`-pooler`) endpoint. The app URL must be `postgresql+asyncpg://…?ssl=require`. asyncpg rejects `sslmode`/`channel_binding`. Postgres CLI tools (`psql`, `pg_dump`) need the opposite: `postgresql://…?sslmode=require`. Use the `postgres:18` Docker image for dump/restore. Full details in `backend/SETUP.md`.
+  - **Prod DB is Neon** (Postgres 18, AWS `us-east-1`, free plan; migrated from Supabase in #311). Use the **direct** (non-`-pooler`) endpoint. The app URL must be `postgresql+asyncpg://…?ssl=require`. asyncpg rejects `sslmode`/`channel_binding`. Postgres CLI tools (`psql`, `pg_dump`) need the opposite: `postgresql://…?sslmode=require`. Use the `postgres:18` Docker image for dump/restore. Full details in `docs/site/database/neon.md` and `docs/site/database/dump-restore.md` (`backend/SETUP.md` now only links to the docs site).
   - **Server env file**: on the server it's `~/docker/services/poketeamdex/.env` (the repo names it `.env.prod`; contents are the same).
 
 ---

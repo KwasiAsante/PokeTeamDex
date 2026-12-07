@@ -16,7 +16,7 @@ Every source folder has a README with a file-by-file map.
 ## Architecture
 
 How the pieces fit together lives in the repository for now (moving it here is
-a follow-up to #403):
+[#546](https://github.com/KwasiAsante/PokeTeamDex/issues/546)):
 
 - The root [README](https://github.com/KwasiAsante/PokeTeamDex/blob/main/README.md):
   architecture overview, navigation and state management, the Drift schema,

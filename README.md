@@ -1,5 +1,7 @@
 # PokeTeamDex
 
+**📖 Docs: <https://kwasiasante.github.io/PokeTeamDex/>** (using the app, running your own server, operations, and the API reference)
+
 A full-featured Pokémon team builder and Pokédex browser built with Flutter. Supports offline-first team management with cloud sync, competitive format validation, Pokémon Showdown import/export, and deep Pokémon data browsing across all nine generations.
 
 ---
