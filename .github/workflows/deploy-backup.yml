@@ -6,6 +6,8 @@ name: Deploy Backup Runner
 
 on:
   push:
+    # Branches only: path filters don't apply to tag pushes, and a tag ref gets no image tag.
+    branches: ['**']
     paths: ['backend/backup/**', '.github/workflows/deploy-backup.yml']
   workflow_dispatch:
 

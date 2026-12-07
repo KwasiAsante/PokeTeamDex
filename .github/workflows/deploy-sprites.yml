@@ -6,6 +6,8 @@ name: Deploy Sprite Service
 
 on:
   push:
+    # Branches only: path filters don't apply to tag pushes, and a tag ref gets no image tag.
+    branches: ['**']
     # shared/pokemon_registry.json (#390), shared/ps_data/items.json (#416) and shared/machines.json (#523)
     # are copied into the image.
     paths: ['sprites/**', 'shared/pokemon_registry.json', 'shared/ps_data/items.json', 'shared/machines.json',
