@@ -184,7 +184,7 @@
 ### Bug Fixes & Polish Needed
 
 - [ ] **MSI "Launch after Finish" doesn't start the app** — four WiX 4 approaches failed (PRs #90–#94); the EXE installer is the primary Windows download. Labelled `wontfix`, kept open as a known issue *(#96)*
-- [ ] **"NoSuchError" on web while teams load** — teams and the API base URL field in Settings hung, then errored (reported 2026-06-05, before the web fixes in #449/#457/#481). Labelled `wontfix`; re-test and close if it no longer happens *(#110)*
+- [x] **"NoSuchError" on web while teams load** — teams and the API base URL field in Settings hung, then errored (reported 2026-06-05). Old bug from before the web fixes in #449/#457/#481; closed as not planned *(#110)*
 - [x] **Web app crashes on startup since #457** — `.env` was never deployed (`firebase.json` ignores `**/.*`); the old catch-all rewrite served `index.html` for it, which `flutter_dotenv` accepted, but `assets/` misses now 404 and `dotenv.load` throws. Catch the load failure in `main()`; `.env` stays an IDE-only debug switch *(#481, PR #482)*
 - [x] **Background sync never syncs** — the Android WorkManager task calls `SyncService.run()` without the token, so it returns immediately; pass `token:` *(#479)*
 - [x] **Unsaved changes guard** — when leaving slot config with unsaved changes, show a dialog offering "Discard" or "Save" before navigating away; works in both narrow (PopScope on Scaffold) and wide layout (back button on team detail intercepted via canCloseNotifier)
@@ -324,7 +324,6 @@
 - [x] **Empty sprite git clones' checkout after publish** — the working tree in `git/<source>/` is a third copy of the files (≈5.3 GB for `pokeapi`, alongside the pack and `files/`); empty it after each import and keep `.git`, so later imports still fetch only changes *(#485)*
 - [ ] **Unlink all children / all parents** — on a linked slot, cut every link below it (descendants become unlinked) or every link above it (the slot becomes the new origin), alongside today's single Unlink *(#222)*
 - [ ] **Interactive Pokémon link graph screen** — a graph view of a Pokémon's instance chain where parent/child links can be created and removed *(#223)*
-- [ ] **Missing ribbons** — compare the slot config ribbon picker with Bulbapedia's ribbon list and fill the gaps (may be covered by the #490 catalog, which added the 5 newer ribbons; check before closing) *(#208)*
 - [ ] **Wiki and API documentation page** — how to use and deploy the app, backend, database and sprite service, plus an API reference for the backend and the sprite service *(#403)*
 
 ---
