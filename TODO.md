@@ -431,7 +431,7 @@
 
 - [ ] **TM/HM/TR follow-ups** (after #467)
   - [x] App: bundle `shared/machines.json` for offline machine data, drop the `/machine` calls *(#538)*
-  - [ ] Team builder move picker: TM numbers for the format's game *(#539)*
+  - [x] Team builder move picker: TM numbers for the format's game *(#539)*
   - [ ] Items list: gen filter UI, machine type filter, search by move taught *(#540)*
 
 ---
