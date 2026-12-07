@@ -68,14 +68,6 @@ Minimum:
 | `NOTIFY_UPDATE_SECRET` | Admin secret for cache flushes: `openssl rand -hex 32` |
 | `SPRITES_PUBLIC_BASE_URL` | `https://<sprites-host>` |
 | `SPRITES_DATA_DIR` | Absolute path for the images, e.g. `/srv/poketeamdex-sprites` |
-| `SHARED_DIR` | `/app/shared` (the game data baked into the image) |
-| `PS_DATA_DIR` | `/app/shared/ps_data` |
-
-!!! warning "Don't skip `SHARED_DIR` and `PS_DATA_DIR`"
-    The image doesn't set them, and without them the API still starts and
-    answers `/health` but runs without Showdown learnsets, moves, items, TM data
-    or the form registry. If you started without them, add them, restart, then
-    [flush the catalogs and Pokémon cache](../operations/caches.md).
 
 Every other setting is optional; see [Configuration](configuration.md).
 
@@ -132,7 +124,7 @@ between servers.
 ```bash
 curl -s https://<api-host>/health                       # {"status":"ok"}
 curl -s https://<sprites-host>/health                   # {"status":"ok","files_dir":true}
-curl -s -o /dev/null -w '%{http_code}\n' https://<api-host>/ps-data/version   # 200; 404 = SHARED_DIR / PS_DATA_DIR not set
+curl -s -o /dev/null -w '%{http_code}\n' https://<api-host>/ps-data/version   # 200; 404 = the API can't find its game data
 curl -s https://<api-host>/pokemon/25/resolved | grep -o '"home":"[^"]*"'
 # → "home":"https://<sprites-host>/files/pokeapi/…/other/home/25.png" once sprites are imported
 ```

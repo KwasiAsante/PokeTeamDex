@@ -105,7 +105,7 @@ backend/
 
 ## Environment Variables
 
-Every variable, with defaults and what it does: [Configuration](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/) in the docs site. Defined in `app/core/config.py` (`Settings`); `LOG_DIR` and `PS_DATA_DIR` are read directly from the environment.
+Every variable, with defaults and what it does: [Configuration](https://kwasiasante.github.io/PokeTeamDex/self-host/configuration/) in the docs site. Defined in `app/core/config.py` (`Settings`); `LOG_DIR`, `SHARED_DIR` and `PS_DATA_DIR` are read directly from the environment; the `Dockerfile` sets the last two to `/app/shared` and `/app/shared/ps_data`, where it copies `shared/`.
 
 ## Migrations
 

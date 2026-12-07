@@ -20,8 +20,8 @@ file. Names only here; never paste real values into docs, issues or chats.
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | `{}` | Firebase service account for release push notifications. `{}` = no push. |
 | `LOKI_URL` | `http://loki:3100` | Loki push URL for logs. Logs also go to stdout and `LOG_DIR`. See [Logs](../operations/logs.md). |
 | `LOG_DIR` | `./logs` | Folder for the rotating log file. |
-| `SHARED_DIR` | `../shared` | Game data folder. **Set it to `/app/shared` in Docker**: the image copies the data there but doesn't set this, and the default misses it. |
-| `PS_DATA_DIR` | `../shared/ps_data` | Showdown data folder. **Set it to `/app/shared/ps_data` in Docker**, for the same reason. |
+| `SHARED_DIR` | `/app/shared` in the image | Game data folder (Showdown data, form registry, TM data, ribbons). The image sets it; leave it unless you run the API outside Docker (code default `../shared`). |
+| `PS_DATA_DIR` | `/app/shared/ps_data` in the image | Showdown data folder. The image sets it; outside Docker the code default is `../shared/ps_data`. |
 
 ## Sprite service
 
