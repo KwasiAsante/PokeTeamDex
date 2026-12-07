@@ -29,9 +29,7 @@ const Map<String, String> kVersionGroupLabels = {
   'sword-shield': 'Sword/Shield',
   'the-isle-of-armor': 'Isle of Armor',
   'the-crown-tundra': 'Crown Tundra',
-  // PokéAPI's name; the "-and-" spelling never occurs but is kept harmless.
   'brilliant-diamond-shining-pearl': 'BD/SP',
-  'brilliant-diamond-and-shining-pearl': 'BD/SP',
   'legends-arceus': 'Legends: Arceus',
   'scarlet-violet': 'Scarlet/Violet',
   'the-teal-mask': 'Teal Mask',

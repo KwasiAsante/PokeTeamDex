@@ -94,6 +94,11 @@ void main() {
           machineVersionGroupFor(const GameFormat(
               id: 'usum', name: 'US/UM', short: 'US/UM', type: FormatType.game, gen: 7)),
           'ultra-sun-ultra-moon');
+      // PokéAPI's name, not "brilliant-diamond-and-shining-pearl".
+      expect(
+          machineVersionGroupFor(const GameFormat(
+              id: 'bdsp', name: 'BD/SP', short: 'BD/SP', type: FormatType.game, gen: 8)),
+          'brilliant-diamond-shining-pearl');
     });
 
     test('only machine rows in that game, with a machine', () {
