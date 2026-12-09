@@ -183,7 +183,7 @@
 
 ### Bug Fixes & Polish Needed
 
-- [ ] **MSI "Launch after Finish" doesn't start the app** — four WiX 4 approaches failed (PRs #90–#94); the EXE installer is the primary Windows download. Labelled `wontfix`, kept open as a known issue *(#96)*
+- [x] **MSI "Launch after Finish" doesn't start the app** — the `<Publish>` lived in an unreferenced `<Fragment>`, so the WiX linker dropped it and the Finish button never ran `LaunchApp`; moved inside `<Package>`, install-tested ticked and unticked *(#96, PR #550)*
 - [x] **"NoSuchError" on web while teams load** — teams and the API base URL field in Settings hung, then errored (reported 2026-06-05). Old bug from before the web fixes in #449/#457/#481; closed as not planned *(#110)*
 - [x] **Web app crashes on startup since #457** — `.env` was never deployed (`firebase.json` ignores `**/.*`); the old catch-all rewrite served `index.html` for it, which `flutter_dotenv` accepted, but `assets/` misses now 404 and `dotenv.load` throws. Catch the load failure in `main()`; `.env` stays an IDE-only debug switch *(#481, PR #482)*
 - [x] **Background sync never syncs** — the Android WorkManager task calls `SyncService.run()` without the token, so it returns immediately; pass `token:` *(#479)*
