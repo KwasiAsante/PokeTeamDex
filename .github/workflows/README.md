@@ -96,7 +96,7 @@ Creates a GitHub Release, then runs 4 build jobs in parallel, followed by a noti
 | Job | Output | Notes |
 |-----|--------|-------|
 | `build-android` | `PokeTeamDex-vX.Y.Z.apk` | Signed with release keystore from Secrets |
-| `build-windows` | `PokeTeamDex-vX.Y.Z-Setup.msi` + `PokeTeamDex-vX.Y.Z-Setup.exe` | WiX v4.0.5 (MSI) + Inno Setup (EXE); see known issue #96 for MSI launch bug |
+| `build-windows` | `PokeTeamDex-vX.Y.Z-Setup.msi` + `PokeTeamDex-vX.Y.Z-Setup.exe` | WiX v4.0.5 (MSI) + Inno Setup (EXE) |
 | `build-linux` | `PokeTeamDex-vX.Y.Z-linux-x64.tar.gz` + `PokeTeamDex-vX.Y.Z-x86_64.AppImage` + `PokeTeamDex-vX.Y.Z.flatpak` | `tray_manager` 0.9 compiles its native code (nativeapi) during `flutter build linux` against GTK 3/X11/Xi, so nothing extra is bundled; the Flatpak only packages the bundle and grants the tray's D-Bus names. Manual build steps: [Building apps → Linux](https://kwasiasante.github.io/PokeTeamDex/developing/building/#linux-targz-appimage-flatpak) in the docs site |
 | `build-backend-docker` | GHCR image tagged `vX.Y.Z` + `latest` | Same Dockerfile as `deploy-backend.yml` but version-tagged |
 | `notify-backend` | — | Runs after all 4 build jobs; POSTs to `/admin/notify-update` so the backend can surface the new version for in-app update checks |
