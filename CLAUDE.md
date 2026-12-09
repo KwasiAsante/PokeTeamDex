@@ -345,6 +345,7 @@ A test suite that only covers variety forms provides false confidence. Always in
 ## Windows Installer
 
 - **UI customisations go inside `<Package>`** (#96): a `<Fragment>` holding only an anonymous `<UI>`/`<Publish>` has no referenced symbol, so the linker silently drops it (build still passes). Verify a dialog change landed by querying the built MSI's `ControlEvent` table.
+- **Existing-install checks** (#551): MSI, EXE and Linux `install.sh` block a same/newer/other-architecture install and reuse the older install's folder. The MSI reads its own install record (`HKLM\Software\Asante\PokeTeamDex\MSI`: Version, Architecture, InstallDir, written by `InstallInfoComp`) from both registry views; the EXE reads its `_is1` uninstall key; `install.sh` reads `X-PokeTeamDex-*` keys in the launcher entry and the tarball's `release-info`. MSI and EXE deliberately don't detect each other. Behaviour table: `docs/site/using/install.md`.
 - WiX Toolset v4.0.5 (pinned — do not upgrade to v5+ without testing)
 - `wix harvest` does not exist in v4.0.5 — components are generated via PowerShell in CI
 - `Condition` in `<Custom>` elements uses attribute syntax, not inner text

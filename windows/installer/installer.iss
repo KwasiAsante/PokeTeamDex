@@ -1,7 +1,6 @@
 #define MyAppName      "PokeTeamDex"
 #define MyAppPublisher "Asante"
 #define MyAppExeName   "poke_team_dex.exe"
-#define MyAppDataDir   "com.asante.poke_team_dex"
 #define MyAppURL       "https://github.com/KwasiAsante/poke_team_dex"
 #define MyAppRegKey    "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + \
                        "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}_is1"
@@ -59,13 +58,40 @@ Filename: "{app}\{#MyAppExeName}"; \
 
 { ── Version helpers ─────────────────────────────────────────────────── }
 
-{ Read a string value from the uninstall registry key.
-  Checks HKLM first, then HKCU (for per-user installs). }
+{ Read a string value from this installer's uninstall registry key.
+  HKLM is the registry view of the current install mode (64-bit view in
+  64-bit mode, 32-bit view otherwise); HKCU covers per-user installs. }
 function ReadUninstallValue(const Name: String): String;
 begin
   Result := '';
-  if not RegQueryStringValue(HKLM64, '{#MyAppRegKey}', Name, Result) then
+  if not RegQueryStringValue(HKLM, '{#MyAppRegKey}', Name, Result) then
     RegQueryStringValue(HKCU, '{#MyAppRegKey}', Name, Result);
+end;
+
+{ Architecture of this install mode, as shown in messages. }
+function OwnArchLabel: String;
+begin
+  if Is64BitInstallMode then Result := '64-bit' else Result := '32-bit';
+end;
+
+{ Version of an install of the OTHER architecture (#551): our uninstall key
+  in the other registry view. Inno Setup keeps 64-bit and 32-bit installs in
+  separate views, so a key there means the other architecture. '' if none. }
+function GetOtherArchVersion(var ArchLabel: String): String;
+begin
+  Result := '';
+  ArchLabel := '';
+  if not IsWin64 then Exit; { 32-bit Windows has only one view }
+  if Is64BitInstallMode then
+  begin
+    if RegQueryStringValue(HKLM32, '{#MyAppRegKey}', 'DisplayVersion', Result) then
+      ArchLabel := '32-bit';
+  end
+  else
+  begin
+    if RegQueryStringValue(HKLM64, '{#MyAppRegKey}', 'DisplayVersion', Result) then
+      ArchLabel := '64-bit';
+  end;
 end;
 
 function GetInstalledVersion: String;
@@ -111,14 +137,34 @@ end;
 { ── Setup initialisation ─────────────────────────────────────────────── }
 
 { Called before the wizard is shown.
-  Handles all version-comparison scenarios and may abort setup. }
+  Handles all version-comparison scenarios and may abort setup (#551):
+    other architecture installed → block
+    same version installed       → block
+    newer version installed      → block
+    older version installed      → confirm, then upgrade in its folder }
 function InitializeSetup: Boolean;
 var
-  Installed, NewVer: String;
+  Installed, NewVer, OtherVer, OtherArch: String;
   Cmp: Integer;
 begin
   Result    := True;
   NewVer    := '{#AppVersion}';
+
+  { ── Other architecture (checked first) ─────────────────────────── }
+  OtherVer := GetOtherArchVersion(OtherArch);
+  if OtherVer <> '' then
+  begin
+    SuppressibleMsgBox(
+      '{#MyAppName} ' + OtherVer + ' (' + OtherArch + ') is installed on this computer.' + #13#10 +
+      'This installer is {#MyAppName} ' + NewVer + ' (' + OwnArchLabel + ').' + #13#10#13#10 +
+      'Download a ' + OtherArch + ' installer newer than ' + OtherVer + ', or uninstall ' +
+      '{#MyAppName} ' + OtherVer + ' first and make sure the version you want to install ' +
+      'is compatible with your system.',
+      mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+
   Installed := GetInstalledVersion;
 
   if Installed = '' then
@@ -129,10 +175,10 @@ begin
   if Cmp = 0 then
   begin
     { ── Same version ───────────────────────────────────────────────── }
-    MsgBox(
+    SuppressibleMsgBox(
       '{#MyAppName} ' + Installed + ' is already installed on this computer.' + #13#10 +
       'To reinstall, please uninstall the current version first.',
-      mbInformation, MB_OK);
+      mbInformation, MB_OK, IDOK);
     Result := False;
   end
   else if Cmp > 0 then
@@ -147,15 +193,13 @@ begin
   end
   else
   begin
-    { ── Downgrading to an older version ──────────────────────────── }
-    Result := MsgBox(
-      '{#MyAppName} ' + Installed + ' is currently installed.' + #13#10 +
-      'You are about to install an older version (' + NewVer + ').' + #13#10#13#10 +
-      'WARNING: To prevent compatibility issues this will:' + #13#10 +
-      '  ' + #183 + '  Remove the current installation' + #13#10 +
-      '  ' + #183 + '  Delete all app settings and local data' + #13#10#13#10 +
-      'This cannot be undone. Do you want to continue?',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    { ── Newer version installed: no downgrades ───────────────────── }
+    SuppressibleMsgBox(
+      '{#MyAppName} ' + Installed + ' is already installed on this computer, which is ' +
+      'newer than this installer ({#MyAppName} ' + NewVer + ').' + #13#10#13#10 +
+      'To install ' + NewVer + ', please uninstall the existing version first.',
+      mbInformation, MB_OK, IDOK);
+    Result := False;
   end;
 end;
 
@@ -172,19 +216,6 @@ begin
 end;
 
 { ── Install step ─────────────────────────────────────────────────────── }
-
-procedure WipeAppData;
-var
-  Path: String;
-begin
-  { %APPDATA% — Hive, SharedPreferences, Drift database }
-  Path := ExpandConstant('{userappdata}\{#MyAppDataDir}');
-  if DirExists(Path) then DelTree(Path, True, True, True);
-
-  { %LOCALAPPDATA% — fallback location used by some path_provider versions }
-  Path := ExpandConstant('{localappdata}\{#MyAppDataDir}');
-  if DirExists(Path) then DelTree(Path, True, True, True);
-end;
 
 procedure SilentUninstall;
 var
@@ -204,27 +235,14 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Installed, NewVer: String;
-  Cmp: Integer;
 begin
   if CurStep <> ssInstall then Exit;
 
-  Installed := GetInstalledVersion;
-  if Installed = '' then Exit; { Nothing installed — nothing to do }
-
-  NewVer := '{#AppVersion}';
-  Cmp    := CompareVersion(NewVer, Installed);
-
-  if Cmp < 0 then
-  begin
-    { Downgrade: wipe user data BEFORE uninstalling the old version }
-    WipeAppData;
-  end;
-
-  { For both upgrades and downgrades: silently remove the old installation
-    so the new installer has a clean slate to write into. }
-  SilentUninstall;
+  { Only an upgrade gets this far with something installed (InitializeSetup
+    blocks the rest): silently remove the old installation so the new one
+    has a clean slate to write into. }
+  if GetInstalledVersion <> '' then
+    SilentUninstall;
 end;
 
 { ── Directory initialisation ─────────────────────────────────────────── }
