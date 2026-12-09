@@ -344,7 +344,7 @@ A test suite that only covers variety forms provides false confidence. Always in
 
 ## Windows Installer
 
-- **Known issue #96**: MSI "Launch after Finish" checkbox does not start the app — do not re-attempt without new information; use the EXE installer as the primary download for now
+- **UI customisations go inside `<Package>`** (#96): a `<Fragment>` holding only an anonymous `<UI>`/`<Publish>` has no referenced symbol, so the linker silently drops it (build still passes). Verify a dialog change landed by querying the built MSI's `ControlEvent` table.
 - WiX Toolset v4.0.5 (pinned — do not upgrade to v5+ without testing)
 - `wix harvest` does not exist in v4.0.5 — components are generated via PowerShell in CI
 - `Condition` in `<Custom>` elements uses attribute syntax, not inner text

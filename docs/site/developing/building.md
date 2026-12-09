@@ -32,8 +32,6 @@ Release builds are signed with `android/release.jks` and `android/key.properties
 ## Windows
 
 `release.yml` builds an MSI (WiX v4.0.5) and an EXE installer (Inno Setup).
-The EXE is the recommended download: the MSI's "Launch after Finish" checkbox
-doesn't start the app (#96).
 
 ## Linux: tar.gz, AppImage, Flatpak
 
