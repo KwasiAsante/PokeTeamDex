@@ -151,7 +151,7 @@
 ### Desktop Platform
 
 - [x] **System tray** — minimize or close the app to the system tray on Windows/macOS/Linux; tray icon with quick-sync and quit actions (`tray_manager` package). The 15-min periodic Timer continues running while minimized to tray, giving near-WorkManager behaviour without needing a closed-app scheduler.
-- [ ] **Installer version checks** — on an existing install, block if the installed version is newer ("uninstall first") and pre-fill the existing install folder if it's older; block on an architecture mismatch (32/64-bit), naming both versions. No MSI↔EXE cross-detection; EXE keeps its upgrade prompt. MSI currently allows silent downgrades and its folder pre-fill never matches; EXE allows a downgrade with a data wipe; Linux `install.sh` has no version check; macOS has no release build yet *(#551)*
+- [x] **Installer version checks** — on an existing install, block if the installed version is newer ("uninstall first") and pre-fill the existing install folder if it's older; block on an architecture mismatch (32/64-bit), naming both versions. No MSI↔EXE cross-detection; EXE keeps its upgrade prompt. MSI currently allows silent downgrades and its folder pre-fill never matches; EXE allows a downgrade with a data wipe; Linux `install.sh` has no version check; macOS has no release build yet *(#551)*
 
 ### Navigation & Shell
 
