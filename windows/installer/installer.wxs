@@ -1,6 +1,25 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
+  <!--
+    This package's architecture (set by `wix build -arch`, x86 by default).
+    ArchLabel is shown in messages and stored in the install record; OwnView
+    and OwnBitness pick the registry view this package writes its record to.
+  -->
+  <?if $(sys.BUILDARCH) = "x86" ?>
+    <?define ArchLabel = "32-bit" ?>
+    <?define OwnView = "32" ?>
+    <?define OwnBitness = "always32" ?>
+  <?elseif $(sys.BUILDARCH) = "x64" ?>
+    <?define ArchLabel = "64-bit" ?>
+    <?define OwnView = "64" ?>
+    <?define OwnBitness = "always64" ?>
+  <?else?>
+    <?define ArchLabel = "ARM64" ?>
+    <?define OwnView = "64" ?>
+    <?define OwnBitness = "always64" ?>
+  <?endif?>
+
   <Package Name="PokeTeamDex"
            Manufacturer="Asante"
            Version="$(Version)"
@@ -8,10 +27,12 @@
            Scope="perMachine">
 
     <!--
-      Version detection using the shared UpgradeCode.
-        UPGRADE_FOUND      — older version installed (we are newer)
-        SAME_VERSION_FOUND — identical version already installed
-        DOWNGRADE_FOUND    — newer version installed (we are older)
+      Version detection using the shared UpgradeCode (#551).
+        UPGRADE_FOUND      — older version installed (we are newer): upgrade it
+        SAME_VERSION_FOUND — identical version installed: blocked below
+        DOWNGRADE_FOUND    — newer version installed: blocked below
+      OnlyDetect keeps RemoveExistingProducts away from the same/newer
+      product; without it an older MSI silently removed a newer install.
     -->
     <Upgrade Id="E3A7F1B2-4C5D-4E6F-8A9B-0C1D2E3F4A5B">
       <UpgradeVersion
@@ -22,22 +43,112 @@
       <UpgradeVersion
         Minimum="$(Version)" IncludeMinimum="yes"
         Maximum="$(Version)" IncludeMaximum="yes"
+        OnlyDetect="yes"
         Property="SAME_VERSION_FOUND" />
       <UpgradeVersion
         Minimum="$(Version)" IncludeMinimum="no"
+        OnlyDetect="yes"
         Property="DOWNGRADE_FOUND" />
     </Upgrade>
 
-    <!-- Block reinstall of identical version -->
-    <Launch Condition="NOT SAME_VERSION_FOUND"
-            Message="PokeTeamDex $(Version) is already installed on this computer.&#13;&#10;To reinstall, please uninstall the current version first." />
+    <!--
+      Install record (#551): every install writes Version, Architecture and
+      InstallDir to HKLM\Software\Asante\PokeTeamDex\MSI (InstallInfoComp
+      below). A 32-bit package writes to the 32-bit registry view, a 64-bit
+      one to the 64-bit view, so both views are searched. Installs from
+      1.3.1 and earlier have no record: they are all 32-bit and older than
+      any installer that has this check.
+    -->
+    <Property Id="MSI_REC_ARCH_32">
+      <RegistrySearch Id="MsiRecArch32" Root="HKLM" Key="Software\Asante\PokeTeamDex\MSI"
+                      Name="Architecture" Type="raw" Bitness="always32" />
+    </Property>
+    <Property Id="MSI_REC_ARCH_64">
+      <RegistrySearch Id="MsiRecArch64" Root="HKLM" Key="Software\Asante\PokeTeamDex\MSI"
+                      Name="Architecture" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="MSI_REC_VER_32">
+      <RegistrySearch Id="MsiRecVer32" Root="HKLM" Key="Software\Asante\PokeTeamDex\MSI"
+                      Name="Version" Type="raw" Bitness="always32" />
+    </Property>
+    <Property Id="MSI_REC_VER_64">
+      <RegistrySearch Id="MsiRecVer64" Root="HKLM" Key="Software\Asante\PokeTeamDex\MSI"
+                      Name="Version" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="MSI_REC_DIR">
+      <RegistrySearch Id="MsiRecDir" Root="HKLM" Key="Software\Asante\PokeTeamDex\MSI"
+                      Name="InstallDir" Type="raw" Bitness="$(OwnBitness)" />
+    </Property>
 
     <!--
-      Upgrade indication: when UPGRADE_FOUND is set the install directory is
-      pre-filled from the registry (INSTALLFOLDER RegistrySearch above), giving
-      the user a clear visual cue that an existing installation was detected.
-      The ARPCOMMENTS property records version info in Windows Apps & Features.
+      Older installs: read InstallLocation from the older product's own
+      uninstall entry. The key is named after its ProductCode, which
+      FindRelatedProducts (sequenced before AppSearch) puts in UPGRADE_FOUND;
+      RegLocator keys are RegPath, which expands [Property] references.
     -->
+    <Property Id="ARP_DIR_32">
+      <RegistrySearch Id="ArpDir32" Root="HKLM"
+                      Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\[UPGRADE_FOUND]"
+                      Name="InstallLocation" Type="raw" Bitness="always32" />
+    </Property>
+    <Property Id="ARP_DIR_64">
+      <RegistrySearch Id="ArpDir64" Root="HKLM"
+                      Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\[UPGRADE_FOUND]"
+                      Name="InstallLocation" Type="raw" Bitness="always64" />
+    </Property>
+
+    <!--
+      An install of another architecture: a record whose Architecture isn't
+      ours. Sets OTHER_ARCH / OTHER_ARCH_VERSION for the message below.
+    -->
+    <SetProperty Id="OTHER_ARCH" Action="SetOtherArch32" Value="[MSI_REC_ARCH_32]"
+      After="AppSearch" Sequence="both"
+      Condition="MSI_REC_ARCH_32 AND MSI_REC_ARCH_32 &lt;&gt; &quot;$(ArchLabel)&quot;" />
+    <SetProperty Id="OTHER_ARCH_VERSION" Action="SetOtherArchVersion32" Value="[MSI_REC_VER_32]"
+      After="SetOtherArch32" Sequence="both"
+      Condition="MSI_REC_ARCH_32 AND MSI_REC_ARCH_32 &lt;&gt; &quot;$(ArchLabel)&quot;" />
+    <SetProperty Id="OTHER_ARCH" Action="SetOtherArch64" Value="[MSI_REC_ARCH_64]"
+      After="SetOtherArchVersion32" Sequence="both"
+      Condition="MSI_REC_ARCH_64 AND MSI_REC_ARCH_64 &lt;&gt; &quot;$(ArchLabel)&quot;" />
+    <SetProperty Id="OTHER_ARCH_VERSION" Action="SetOtherArchVersion64" Value="[MSI_REC_VER_64]"
+      After="SetOtherArch64" Sequence="both"
+      Condition="MSI_REC_ARCH_64 AND MSI_REC_ARCH_64 &lt;&gt; &quot;$(ArchLabel)&quot;" />
+
+    <!-- Version of the newer install, for the downgrade message -->
+    <SetProperty Id="NEWER_VERSION" Action="SetNewerVersion" Value="[MSI_REC_VER_$(OwnView)]"
+      After="SetOtherArchVersion64" Sequence="both"
+      Condition="DOWNGRADE_FOUND AND MSI_REC_VER_$(OwnView)" />
+
+    <!--
+      Launch conditions. Only one can fail: the architecture check comes
+      first, so the version checks stand down when it fails.
+    -->
+    <Launch Condition="NOT OTHER_ARCH"
+            Message="PokeTeamDex [OTHER_ARCH_VERSION] ([OTHER_ARCH]) is installed on this computer. This installer is PokeTeamDex $(Version) ($(ArchLabel)).&#13;&#10;&#13;&#10;Download a [OTHER_ARCH] installer newer than [OTHER_ARCH_VERSION], or uninstall PokeTeamDex [OTHER_ARCH_VERSION] first and make sure the version you want to install is compatible with your system." />
+    <Launch Condition="NOT SAME_VERSION_FOUND OR OTHER_ARCH"
+            Message="PokeTeamDex $(Version) is already installed on this computer.&#13;&#10;To reinstall, please uninstall the current version first." />
+    <Launch Condition="NOT DOWNGRADE_FOUND OR OTHER_ARCH"
+            Message="PokeTeamDex [NEWER_VERSION] is already installed on this computer, which is newer than this installer (PokeTeamDex $(Version)).&#13;&#10;&#13;&#10;To install $(Version), please uninstall the existing version first." />
+
+    <!--
+      Upgrade: pre-fill the install directory step with the older install's
+      folder (the user can still change it). The install record wins; the
+      uninstall entry covers 1.3.1 and earlier. Sequence="first" runs it in
+      the UI sequence only (or the execute sequence for a silent install),
+      so it never overrides the folder the user picked. NOT INSTALLFOLDER
+      leaves a folder given on the command line alone.
+    -->
+    <SetProperty Id="INSTALLFOLDER" Action="SetInstallFolderFromRecord" Value="[MSI_REC_DIR]"
+      After="SetNewerVersion" Sequence="first"
+      Condition="UPGRADE_FOUND AND MSI_REC_DIR AND NOT INSTALLFOLDER" />
+    <SetProperty Id="INSTALLFOLDER" Action="SetInstallFolderFromArp32" Value="[ARP_DIR_32]"
+      After="SetInstallFolderFromRecord" Sequence="first"
+      Condition="UPGRADE_FOUND AND ARP_DIR_32 AND NOT INSTALLFOLDER" />
+    <SetProperty Id="INSTALLFOLDER" Action="SetInstallFolderFromArp64" Value="[ARP_DIR_64]"
+      After="SetInstallFolderFromArp32" Sequence="first"
+      Condition="UPGRADE_FOUND AND ARP_DIR_64 AND NOT INSTALLFOLDER" />
+
+    <!-- The ARPCOMMENTS property records version info in Windows Apps & Features. -->
     <SetProperty Id="ARPCOMMENTS"
       Value="Upgrading to $(Version)"
       Before="InstallInitialize"
@@ -54,19 +165,6 @@
 
     <!-- Required by WixUI_InstallDir to know which property holds the install path -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-
-    <!--
-      Pre-fill install path from previous installation.
-      ARPINSTALLLOCATION is set during install (see below) so Windows records it.
-      On the next install/upgrade that registry value is read back as the default.
-    -->
-    <Property Id="INSTALLFOLDER">
-      <RegistrySearch Id="PreviousInstallDir"
-        Root="HKLM"
-        Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{E3A7F1B2-4C5D-4E6F-8A9B-0C1D2E3F4A5B}"
-        Name="InstallLocation"
-        Type="raw" />
-    </Property>
 
     <!-- Tell Windows Add/Remove Programs where the app is installed.
          SetProperty is required because [INSTALLFOLDER] is a property reference
@@ -112,8 +210,21 @@
       <ComponentGroupRef Id="ProductComponents" />
       <ComponentRef Id="StartMenuShortcutComp" />
       <ComponentRef Id="DesktopShortcutComp" />
+      <ComponentRef Id="InstallInfoComp" />
     </Feature>
   </Package>
+
+  <!-- ── Install record (#551): read back by the searches in <Package> ── -->
+
+  <Fragment>
+    <Component Id="InstallInfoComp" Directory="INSTALLFOLDER">
+      <RegistryKey Root="HKLM" Key="Software\Asante\PokeTeamDex\MSI">
+        <RegistryValue Name="Version" Type="string" Value="$(Version)" KeyPath="yes" />
+        <RegistryValue Name="Architecture" Type="string" Value="$(ArchLabel)" />
+        <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" />
+      </RegistryKey>
+    </Component>
+  </Fragment>
 
   <!-- ── Directory layout ─────────────────────────────────────────── -->
 

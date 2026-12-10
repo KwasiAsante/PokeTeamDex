@@ -67,10 +67,14 @@ cp linux/flatpak/io.github.KwasiAsante.PokeTeamDex.desktop "$BUNDLE/"
 cp assets/images/app_icon.png "$BUNDLE/io.github.KwasiAsante.PokeTeamDex.png"
 cp linux/install.sh "$BUNDLE/install.sh"
 chmod +x "$BUNDLE/install.sh"
+printf 'VERSION=%s\nARCH=%s\n' "${TAG#v}" "$(uname -m)" > "$BUNDLE/release-info"
 cd "$BUNDLE" && tar -czf ~/PokeTeamDex-$TAG-linux-x64.tar.gz . && cd -
 ```
 
 After extracting, users run `./install.sh` once to register the app in their launcher.
+`install.sh` compares `release-info` against an existing setup (see
+[Installing over an existing version](../using/install.md#installing-over-an-existing-version));
+without the file it skips those checks.
 
 ### 3. Build AppImage
 
