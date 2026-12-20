@@ -53,6 +53,8 @@
 - [x] `GET /sync/pull?since=` endpoint (returns folders + teams + slots updated after timestamp)
 - [x] **`POST /sync/push` batch endpoint** — PRD §9 specifies a single batch-push; current client calls individual CRUD endpoints per queued op instead *(no `/sync/push` route exists)*
 - [x] **Replace python-jose with PyJWT** — critical Dependabot alert (GHSA-3qf3-8w2g-rqmx, python-jose ≤ 3.5.0, no patched release); low practical exposure (HS256 + restricted algorithms) but the library is unmaintained *(#340)*
+- [ ] **Pokémon endpoints read whole cached rows from Neon on every request** — each `/pokemon/*` endpoint loads the full `pokemon_resolved` row (~165 KB) even when it needs one field, with no in-memory copy; the main cause of going over Neon's 5 GB/month data-transfer quota on 2026-12-20. Add a small in-memory LRU and read only the needed JSON keys *(#553)*
+- [ ] **Neon backup copies the cache tables' data** — `backup.sh` dumps `pokemon_resolved` and `catalog_cache` (~31 MB of the 44 MB) every run, ~1 GB/month of Neon's transfer quota; dump their schema only and leave them out of the row-count check *(#554)*
 
 ---
 
