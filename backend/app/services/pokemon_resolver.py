@@ -13,7 +13,9 @@ import json
 import logging
 import os
 import re
-from datetime import datetime, timezone
+from collections import OrderedDict
+from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import HTTPException
@@ -366,8 +368,70 @@ async def _probe_url(client: httpx.AsyncClient, url: str) -> str | None:
         return None
 
 
+# How many pokemon_resolved rows to keep in memory (#553). A detail screen
+# asks for several sub-resources of one Pokémon at once, each needing the
+# same row (~165 KB of JSON): keeping recent rows saves reading it again from
+# the database, whose plan may cap data transfer (Neon free: 5 GB a month).
+ROW_MEMO_SIZE = 32
+
+
+def _fresh_row(pokemon_id: int, gen: int) -> tuple:
+    """WHERE clauses for the unexpired pokemon_resolved row of (id, gen)."""
+    return (
+        PokemonResolved.pokemon_id == pokemon_id,
+        PokemonResolved.gen == gen,
+        PokemonResolved.resolved_at + text("(ttl_days * interval '1 day')") > func.now(),
+    )
+
+
+class _RowMemo:
+    """Recently read pokemon_resolved rows by (pokemon_id, gen), each kept
+    until its own TTL runs out, least recently used dropped first. Kept in
+    step with the table by the upsert in ``_resolve_data`` and by
+    ``forget_cached_rows`` (``DELETE /admin/cache/pokemon``); the API runs one
+    worker, so this process holds the only copy. Callers must not change the
+    dicts it returns."""
+
+    def __init__(self, size: int = ROW_MEMO_SIZE) -> None:
+        self._size = size
+        self._rows: OrderedDict[tuple[int, int], tuple[dict, datetime, datetime]] = OrderedDict()
+
+    def get(self, pokemon_id: int, gen: int) -> tuple[dict, datetime] | None:
+        key = (pokemon_id, gen)
+        hit = self._rows.get(key)
+        if hit is None:
+            return None
+        data, resolved_at, expires_at = hit
+        if expires_at <= datetime.now(timezone.utc):
+            del self._rows[key]
+            return None
+        self._rows.move_to_end(key)
+        return data, resolved_at
+
+    def put(
+        self, pokemon_id: int, gen: int, data: dict, resolved_at: datetime, ttl_days: int
+    ) -> None:
+        if resolved_at.tzinfo is None:
+            resolved_at = resolved_at.replace(tzinfo=timezone.utc)
+        key = (pokemon_id, gen)
+        self._rows[key] = (data, resolved_at, resolved_at + timedelta(days=ttl_days))
+        self._rows.move_to_end(key)
+        while len(self._rows) > self._size:
+            self._rows.popitem(last=False)
+
+    def forget(self, ids: Iterable[int] | None = None) -> None:
+        """Drop the rows of ``ids`` (every gen), or all rows when None."""
+        if ids is None:
+            self._rows.clear()
+            return
+        drop = set(ids)
+        for key in [k for k in self._rows if k[0] in drop]:
+            del self._rows[key]
+
+
 class PokemonResolverService:
     def __init__(self) -> None:
+        self._row_memo = _RowMemo()
         self._learnset_service = LearnsetService()
         self._moves_index: dict[str, dict] = {}
         self._ps_pokedex: dict[str, dict] = {}
@@ -1238,6 +1302,40 @@ class PokemonResolverService:
         response = await self._resolve_data(pokemon_id, gen, includes, db, base_url)
         return await self._with_sprite_service(response, gen)
 
+    async def _cached_row(
+        self, db: AsyncSession, pokemon_id: int, gen: int
+    ) -> tuple[dict, datetime] | None:
+        """The unexpired cache row's (data, resolved_at): from memory, else
+        the database (then remembered). None when there's no such row."""
+        hit = self._row_memo.get(pokemon_id, gen)
+        if hit is not None:
+            return hit
+        result = await db.execute(select(PokemonResolved).where(*_fresh_row(pokemon_id, gen)))
+        row = result.scalar_one_or_none()
+        if row is None:
+            return None
+        self._row_memo.put(pokemon_id, gen, row.data, row.resolved_at, row.ttl_days)
+        return row.data, row.resolved_at
+
+    async def _cached_fields(
+        self, db: AsyncSession, pokemon_id: int, gen: int, keys: list[str]
+    ) -> dict | None:
+        """Only ``keys`` of the unexpired cache row's data (a missing key is
+        None), for endpoints that need a field or two: from memory, else just
+        those JSON keys from the database, not the whole row (#553)."""
+        hit = self._row_memo.get(pokemon_id, gen)
+        if hit is not None:
+            return {k: hit[0].get(k) for k in keys}
+        columns = [PokemonResolved.data[k].label(k) for k in keys]
+        result = await db.execute(select(*columns).where(*_fresh_row(pokemon_id, gen)))
+        row = result.mappings().one_or_none()
+        return dict(row) if row is not None else None
+
+    def forget_cached_rows(self, ids: Iterable[int] | None = None) -> None:
+        """Drop remembered rows after their table rows are deleted: ``ids``
+        (every gen), or all when None."""
+        self._row_memo.forget(ids)
+
     async def _resolve_data(
         self, pokemon_id: int, gen: int | None, includes: list[str], db: AsyncSession,
         base_url: str = "",
@@ -1250,18 +1348,9 @@ class PokemonResolverService:
         data_gen = gen if gen is not None else 9
 
         # 1. Cache hit (full data always stored)
-        result = await db.execute(
-            select(PokemonResolved).where(
-                PokemonResolved.pokemon_id == pokemon_id,
-                PokemonResolved.gen == data_gen,
-                PokemonResolved.resolved_at
-                + text("(ttl_days * interval '1 day')")
-                > func.now(),
-            )
-        )
-        row = result.scalar_one_or_none()
-        if row:
-            response = _cached_response(row.data, row.resolved_at, gen)
+        cached = await self._cached_row(db, pokemon_id, data_gen)
+        if cached:
+            response = _cached_response(cached[0], cached[1], gen)
             if response is not None:
                 return self._trim_response(response, includes, data_gen, filter_to_gen=gen)
             # else: stale cache format or a pre-#376 gen-9 row; re-fetch
@@ -1527,6 +1616,7 @@ class PokemonResolverService:
         )
         await db.execute(stmt)
         await db.commit()
+        self._row_memo.put(pokemon_id, data_gen, data_dict, now, 7)
 
         # 12. Trim and return, with the request's sprites
         if gen is None and no_gen_sprite_urls is not None:
@@ -1577,22 +1667,13 @@ class PokemonResolverService:
         from app.schemas.pokemon_resolved import VarietiesResponse
         pokemon_id = await self._resolve_name_or_id(name_or_id)
 
-        result = await db.execute(
-            select(PokemonResolved).where(
-                PokemonResolved.pokemon_id == pokemon_id,
-                PokemonResolved.gen == gen,
-                PokemonResolved.resolved_at
-                + text("(ttl_days * interval '1 day')")
-                > func.now(),
-            )
-        )
-        row = result.scalar_one_or_none()
-        if row:
+        fields = await self._cached_fields(db, pokemon_id, gen, ["name", "varieties"])
+        if fields:
             response = VarietiesResponse(
                 pokemon_id=pokemon_id,
                 gen=gen,
-                name=row.data.get("name", ""),
-                varieties=row.data.get("varieties", []),
+                name=fields["name"] or "",
+                varieties=fields["varieties"] or [],
             )
         else:
             full = await self._resolve_data(pokemon_id, gen, ["varieties", "forms"], db, base_url)
@@ -1622,23 +1703,14 @@ class PokemonResolverService:
         db_gen = gen if gen is not None else 9
         pokemon_id = await self._resolve_name_or_id(name_or_id)
 
-        result = await db.execute(
-            select(PokemonResolved).where(
-                PokemonResolved.pokemon_id == pokemon_id,
-                PokemonResolved.gen == db_gen,
-                PokemonResolved.resolved_at
-                + text("(ttl_days * interval '1 day')")
-                > func.now(),
-            )
-        )
-        row = result.scalar_one_or_none()
-        if row:
-            all_analyses = row.data.get("smogon_analyses")
+        fields = await self._cached_fields(db, pokemon_id, db_gen, ["name", "smogon_analyses"])
+        if fields:
+            all_analyses = fields["smogon_analyses"]
             filtered = self._filter_smogon_by_gen(all_analyses, gen)
             return SmogonResponse(
                 pokemon_id=pokemon_id,
                 gen=gen,
-                name=row.data.get("name", ""),
+                name=fields["name"] or "",
                 smogon_analyses=filtered,
             )
 
@@ -1657,22 +1729,13 @@ class PokemonResolverService:
         from app.schemas.pokemon_resolved import FormsResponse
         pokemon_id = await self._resolve_name_or_id(name_or_id)
 
-        result = await db.execute(
-            select(PokemonResolved).where(
-                PokemonResolved.pokemon_id == pokemon_id,
-                PokemonResolved.gen == gen,
-                PokemonResolved.resolved_at
-                + text("(ttl_days * interval '1 day')")
-                > func.now(),
-            )
-        )
-        row = result.scalar_one_or_none()
-        if row:
+        fields = await self._cached_fields(db, pokemon_id, gen, ["name", "forms"])
+        if fields:
             response = FormsResponse(
                 pokemon_id=pokemon_id,
                 gen=gen,
-                name=row.data.get("name", ""),
-                forms=row.data.get("forms", []),
+                name=fields["name"] or "",
+                forms=fields["forms"] or [],
             )
         else:
             full = await self._resolve_data(pokemon_id, gen, ["varieties", "forms"], db, base_url)
@@ -1724,23 +1787,14 @@ class PokemonResolverService:
         from app.schemas.pokemon_resolved import FlavorTextResponse
         pokemon_id = await self._resolve_name_or_id(name_or_id)
 
-        result = await db.execute(
-            select(PokemonResolved).where(
-                PokemonResolved.pokemon_id == pokemon_id,
-                PokemonResolved.gen == 9,
-                PokemonResolved.resolved_at
-                + text("(ttl_days * interval '1 day')")
-                > func.now(),
-            )
-        )
-        row = result.scalar_one_or_none()
-        if row and row.data.get("flavor_text_entries"):
-            entries = row.data["flavor_text_entries"]
+        fields = await self._cached_fields(db, pokemon_id, 9, ["name", "flavor_text_entries"])
+        if fields and fields["flavor_text_entries"]:
+            entries = fields["flavor_text_entries"]
             if lang:
                 entries = [e for e in entries if e.get("language") == lang]
             return FlavorTextResponse(
                 pokemon_id=pokemon_id,
-                name=row.data.get("name", ""),
+                name=fields["name"] or "",
                 flavor_text_entries=entries,
             )
 

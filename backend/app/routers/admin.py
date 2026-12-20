@@ -204,11 +204,15 @@ async def clear_pokemon_cache(
             detail="Provide ?ids=<id> (repeatable) or ?all=true",
         )
 
+    from app.services.pokemon_resolver import pokemon_resolver_service
+
     stmt = delete(PokemonResolved)
     if ids:
         stmt = stmt.where(PokemonResolved.pokemon_id.in_(ids))
     result = await db.execute(stmt)
     await db.commit()
+    # The resolver keeps recent rows in memory (#553): drop those too.
+    pokemon_resolver_service.forget_cached_rows(ids or None)
     return {"status": "ok", "deleted": result.rowcount}
 
 

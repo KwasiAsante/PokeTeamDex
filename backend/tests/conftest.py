@@ -13,6 +13,16 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-used-in-unit-tests")
 
 
+@pytest.fixture(autouse=True)
+def _forget_cached_pokemon_rows():
+    """The shared resolver keeps recent pokemon_resolved rows in memory
+    (#553): start each test without the rows an earlier test left."""
+    from app.services.pokemon_resolver import pokemon_resolver_service
+
+    pokemon_resolver_service.forget_cached_rows()
+    yield
+
+
 @pytest.fixture
 def async_db_session():
     """A mock AsyncSession for unit tests that don't need a real database.
