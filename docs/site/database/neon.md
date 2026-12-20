@@ -57,7 +57,17 @@ alembic heads                                                              # the
 
 ## Free plan limits
 
-1 GB storage per project, 100 CU-hours a month, scale-to-zero after 5 minutes
-(can't be disabled), 6 hours of point-in-time restore history (hence the
-[daily backups](../operations/backups.md)). Source:
+1 GB storage per project, 100 CU-hours a month, 5 GB of data transfer out a
+month, scale-to-zero after 5 minutes (can't be disabled), 6 hours of
+point-in-time restore history (hence the
+[daily backups](../operations/backups.md)).
+
+Going over a monthly limit suspends the project until the next billing month:
+every connection fails with `Your account or project has exceeded the quota`,
+so the API can't start. Neon's console shows each limit's use under the
+project's usage page. Data transfer is the one to watch: the API keeps recent
+Pokémon cache rows in memory and reads only the JSON keys an endpoint needs,
+and the backup copies the cache tables as schema only, to stay under it. If
+the project is suspended, the [backups page](../operations/backups.md#restore)
+covers pointing the API at the local copy. Source:
 [Neon plans](https://neon.com/docs/introduction/plans).

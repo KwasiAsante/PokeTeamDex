@@ -88,7 +88,7 @@ backend/
 ├── backup/               # Neon → local Postgres daily backup stack (see the docs site: Server operations → Backups)
 │   ├── docker-compose.yml  # backup-db (postgres:18, no published port) + backup-runner
 │   ├── Dockerfile          # postgres:18 client tools + curl
-│   ├── backup.sh           # dump → restore → verify row counts → rotate; daily loop
+│   ├── backup.sh           # dump (cache tables schema-only, #554) → restore → verify row counts → rotate; daily loop
 │   └── .env.example
 ├── Dockerfile
 ├── docker-compose.yml       # Local: Postgres + API (:8009) + sprite service (:8010)

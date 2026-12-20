@@ -9,6 +9,12 @@ hours), so `backend/backup/` runs a daily off-site copy on your server. It is a
 | `poketeamdex_backup_db` | `postgres:18` holding the latest restored copy; no published port |
 | `poketeamdex_backup_runner` | At start, then daily at `BACKUP_HOUR_UTC`: `pg_dump` from your database → restore into `backup-db` → exact per-table row-count check → keep the newest `KEEP_DUMPS` dump files in `./dumps`. Retries once after 60 s. |
 
+The [cache tables](caches.md) `pokemon_resolved` and `catalog_cache` are
+copied as **schema only**: the API rebuilds their rows from PokéAPI, Showdown
+and the sprite service, and they're most of the database, so copying them
+would use up a hosted plan's data-transfer allowance (Neon free: 5 GB a month).
+The row-count check skips them.
+
 ## Install
 
 The runner image is `ghcr.io/kwasiasante/poketeamdex-backup:latest`. The
@@ -47,6 +53,11 @@ docker exec poketeamdex_backup_db psql -U backup poketeamdex -c 'SELECT count(*)
 
 **Stop the runner first** so a scheduled run can't overwrite the copy:
 `docker compose stop backup-runner`.
+
+A restored database starts with **empty caches**. The API refills them as
+it's used: the first look at each Pokémon is slower, and the moves, items and
+abilities lists answer `503` until the catalog reload that runs at start
+finishes.
 
 ### Option 1: into a new database (preferred)
 

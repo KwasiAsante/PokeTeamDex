@@ -17,6 +17,10 @@ curl -X DELETE -H "$H" "$A/admin/cache/pokemon?all=true"        # everything
 curl -X DELETE -H "$H" "$A/admin/cache/pokemon?ids=6&ids=10034"  # specific Pokémon or variety ids
 ```
 
+The API also keeps the 32 most recently used rows in memory, so one detail
+screen's requests read the row once. A flush drops them too; after editing
+the table by hand (SQL), restart the API instead.
+
 Flush after: changing `PUBLIC_BASE_URL`, changing the icon map or a pinned
 icon SHA, fixing a registry override, or deploying a change to how
 `/resolved` builds its data. Sprite service changes need **no** flush: the API

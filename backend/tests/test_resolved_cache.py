@@ -39,8 +39,8 @@ SPECIES_INFO = {"english_name": "Venusaur", "gen": 1, "species_name": "venusaur"
 
 
 class _Row:
-    def __init__(self, data: dict, resolved_at: datetime):
-        self.data, self.resolved_at = data, resolved_at
+    def __init__(self, data: dict, resolved_at: datetime, ttl_days: int = 7):
+        self.data, self.resolved_at, self.ttl_days = data, resolved_at, ttl_days
 
 
 class _Result:
@@ -105,6 +105,7 @@ async def test_a_gen_9_row_from_before_the_fix_is_fetched_again(service):
     old.pop(NO_GEN_SPRITES_KEY)
     old["sprite_urls"] = SpriteUrlsFull(game_front=ROOT_FRONT).model_dump(mode="json")
     db.rows[9] = _Row(old, db.rows[9].resolved_at)
+    service.forget_cached_rows()        # read it from the table, as a fresh start would
     assert await _front(service, db, 9) == SV_FRONT
     assert service._fetch_pokeapi.await_count == 2
     assert NO_GEN_SPRITES_KEY in db.rows[9].data

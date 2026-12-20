@@ -202,7 +202,9 @@ async def get_resolved_pokemon(
     **Cache.** One `pokemon_resolved` row per Pokémon and gen (no `gen` uses the
     gen-9 row). The row stores the built URLs and links, so after changing the
     icon map or logic, how links are built, or `PUBLIC_BASE_URL`, flush it:
-    `DELETE /admin/cache/pokemon?all=true`.
+    `DELETE /admin/cache/pokemon?all=true`. The 32 most recently used rows are
+    also kept in memory, so this endpoint and its sub-resources read a row from
+    the database once (#553); the flush drops those too.
 
     **Sprites (#358).** With `SPRITE_SERVICE_URL` set, every response's
     `sprite_urls` (the Pokémon's, its varieties' and its forms') and forms'

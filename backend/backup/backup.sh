@@ -2,9 +2,11 @@
 # Daily Neon → local Postgres backup (#323).
 #
 # Each run:
-#   1. pg_dump the public schema from Neon (direct endpoint) to a timestamped file
+#   1. pg_dump the public schema from Neon (direct endpoint) to a timestamped file;
+#      cache tables are dumped as schema only (#554)
 #   2. restore it into the local backup Postgres (fresh public schema every time)
 #   3. verify per-table row counts match exactly between Neon and the local copy
+#      (cache tables excluded: the copy holds none of their rows)
 #      (one retry after 60s on any failure)
 #   4. rotate dump files, keeping the newest $KEEP_DUMPS
 #   5. record success time (read by the container healthcheck)
@@ -22,6 +24,14 @@ BACKUP_HOUR_UTC="${BACKUP_HOUR_UTC:-8}"
 LOKI_URL="${LOKI_URL:-}"
 LOCAL_URL="postgresql://backup:${BACKUP_DB_PASSWORD}@backup-db:5432/poketeamdex"
 
+# Cache tables (#554): the API rebuilds their rows from PokéAPI, Showdown and
+# the sprite service, so only their schema is copied. Their data is most of
+# the database, and Neon's free plan caps data transfer at 5 GB a month.
+CACHE_TABLES="pokemon_resolved catalog_cache"
+EXCLUDE_CACHE_DATA=""
+for t in $CACHE_TABLES; do EXCLUDE_CACHE_DATA="$EXCLUDE_CACHE_DATA --exclude-table-data=public.$t"; done
+CACHE_TABLES_SQL=$(printf "'%s'," $CACHE_TABLES | sed 's/,$//')
+
 log() {
   level="$1"; shift
   line="ts=$(date -u +%Y-%m-%dT%H:%M:%SZ) level=$level job=neon-backup msg=\"$*\""
@@ -36,7 +46,7 @@ log() {
   fi
 }
 
-COUNT_SQL="SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]::text::int FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY 1;"
+COUNT_SQL="SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]::text::int FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name NOT IN ($CACHE_TABLES_SQL) ORDER BY 1;"
 
 run_once() {
   ts=$(date -u +%Y%m%dT%H%M%SZ)
@@ -44,7 +54,8 @@ run_once() {
   log INFO "backup started"
 
   # 1. Dump. Write to .partial first so a failed dump never counts as a backup.
-  pg_dump -Fc -n public --no-owner --no-acl -d "$SOURCE_URL" -f "$dump.partial" || { log ERROR "pg_dump from Neon failed"; return 1; }
+  # shellcheck disable=SC2086 # EXCLUDE_CACHE_DATA is a list of options
+  pg_dump -Fc -n public --no-owner --no-acl $EXCLUDE_CACHE_DATA -d "$SOURCE_URL" -f "$dump.partial" || { log ERROR "pg_dump from Neon failed"; return 1; }
   mv "$dump.partial" "$dump" || return 1
 
   # 2. Restore into a fresh public schema (the dump recreates it).

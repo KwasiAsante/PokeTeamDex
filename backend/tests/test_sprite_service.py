@@ -205,10 +205,13 @@ async def test_resolve_without_a_configured_service_is_unchanged(fake):
 
 
 def _cached_session(data: dict):
+    """A session whose cache row holds ``data``: the whole row, or (for the
+    endpoints that read only some JSON keys) a mapping with those keys."""
     row = MagicMock()
     row.data = data
     result = MagicMock()
     result.scalar_one_or_none.return_value = row
+    result.mappings.return_value.one_or_none.return_value = data
     session = MagicMock()
     session.execute = AsyncMock(return_value=result)
     return session
