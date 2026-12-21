@@ -447,7 +447,7 @@
 
 - [ ] **Import / read Pokémon save files** — read a game save, load its teams and boxes as read-only teams synced to the backend, which can be copied to normal teams; PKHeX as reference *(#176)*
 - [ ] **Handle the Neon free-plan quota** — the project went over on 2026-12-20 and the API was down until it was moved to the local backup copy by hand. Investigate: usage alerts at ~50% / ~90–95% plus detecting the reset; switching the API to local Postgres before the limit (fresh dump first, so nothing is lost) and back after the reset, copying the local data back to Neon; where it runs (API vs backup runner / db-manager); alternatives: alerts only, local Postgres as the main database, or a paid plan *(#556, investigation: `docs/investigation/556-neon-quota-failover.md`, PR #557)*
-  - [ ] Neon usage monitor + Discord alerts at 50%/90%, reset detection, `GET /admin/database` *(#558)*
+  - [x] Neon usage monitor + Discord alerts at 50%/90%, reset detection, `GET /admin/database` *(#558, PR #564)*
   - [ ] Switchable database: state file, runtime engine swap, write pause, `POST /admin/database/switch?copy=false`, compose network/volume *(#559)*
   - [ ] Copy-then-switch between Neon and local (`postgresql-client-18` in the image, dump/restore/row-count check) *(#560)*
   - [ ] Automatic failover at 90%, sync back on reset, emergency path with manual reconciliation *(#561)*
