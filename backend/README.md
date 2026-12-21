@@ -35,7 +35,7 @@ backend/
 │   │   ├── instances.py  # Pokémon instance CRUD
 │   │   ├── sync.py       # GET /sync/pull, POST /sync/push
 │   │   ├── ps_data.py    # GET /ps-data/version, GET /ps-data/file/:name
-│   │   ├── admin.py      # POST /admin/notify-update, GET /admin/version, DELETE /admin/cache/pokemon, /catalog, /misc
+│   │   ├── admin.py      # POST /admin/notify-update, GET /admin/version, DELETE /admin/cache/pokemon, /catalog, /misc, GET /admin/database (#558)
 │   │   ├── logs.py       # POST /logs/device — forwards Flutter device logs to Loki
 │   │   ├── pokemon.py    # GET /pokemon/{id}/resolved, /varieties, /forms, /smogon, /moves, /flavor-text
 │   │   ├── catalog.py    # GET /moves, /items, /abilities (list + single-entry)
@@ -53,7 +53,8 @@ backend/
 │   │   │   # SmogonResponse, MovesResponse, FlavorTextResponse, SmogonSet, EventMove, SpriteUrls
 │   │   ├── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
 │   │   ├── misc.py       # MiscEntry, MiscCategoryResponse, MiscCategoriesResponse (#424)
-│   │   └── meta.py       # HealthResponse, AppVersionResponse, PsDataVersionResponse (#405)
+│   │   ├── meta.py       # HealthResponse, AppVersionResponse, PsDataVersionResponse (#405)
+│   │   └── database.py   # DatabaseStatusResponse for GET /admin/database (#558)
 │   ├── services/
 │   │   ├── pokemon_resolver.py  # PokemonResolverService — PS data loader + aggregation logic
 │   │   ├── sprite_service.py    # SpriteServiceClient — Pokémon (#358) and item (#420) sprite URLs, misc (#424) from the sprite service
@@ -61,6 +62,9 @@ backend/
 │   │   ├── catalog_service.py   # CatalogService — moves/items/abilities PokéAPI+PS consolidation
 │   │   ├── machine_data.py      # MachineData — TMs/HMs/TRs per game from shared/machines.json (#522), for the catalog and learnsets
 │   │   ├── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
+│   │   ├── neon_monitor.py      # NeonMonitor — Neon usage for the billing period, Discord alerts at 50%/90%, reset detection (#558)
+│   │   ├── db_state.py          # DatabaseState — JSON file at DB_STATE_PATH remembered across restarts (#556)
+│   │   ├── notify.py            # Notifier — optional Discord webhook alerts (DISCORD_WEBHOOK_URL)
 │   │   └── ribbon_ids.py        # normalize_ribbons — maps pre-#490 ribbon IDs (shared/ribbons.json) on every incoming slot/instance ribbon list (#491)
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
 │   └── core/

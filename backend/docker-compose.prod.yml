@@ -11,6 +11,10 @@ services:
     ports:
       - "8000:8000"
     command: sh /app/start.sh
+    volumes:
+      # What the API remembers across restarts (DB_STATE_PATH): Neon usage
+      # alerts already sent this billing period (#558).
+      - ./state:/state
 
   # Self-hosted sprite service (#244). Serves /files/... itself; point any
   # reverse proxy at port 8010 (see https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/).

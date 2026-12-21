@@ -36,5 +36,28 @@ class Settings(BaseSettings):
     sprite_service_url: str = ""
     sprite_service_timeout: float = 2.0
 
+    # Neon usage monitor (#558): checks the project's usage for the billing
+    # period through Neon's API and alerts on Discord as it nears the free
+    # plan's limits. Off unless both the key (scoped to the project) and the
+    # project ID are set. The API's calls don't wake the database.
+    neon_api_key: str = ""
+    neon_project_id: str = ""
+    neon_api_url: str = "https://console.neon.tech/api/v2"
+    neon_check_interval_s: int = 900
+    neon_alert_pct: float = 50
+    neon_switch_pct: float = 90
+    # Free plan: 5 GB of data transfer out a month. Compute is compared with
+    # Neon's compute_time_seconds in its own unit; 0 = don't check compute.
+    neon_transfer_limit_bytes: int = 5_000_000_000
+    neon_compute_limit_seconds: int = 360_000
+
+    # Discord webhook for the API's own alerts (Neon usage, #558). Empty =
+    # alerts are only logged. May be the same webhook as the sprite service's.
+    discord_webhook_url: str = ""
+
+    # Where the API keeps what it must remember across restarts about its
+    # database: billing period, alerts sent (#558). Mount a volume here.
+    db_state_path: str = "/state/database.json"
+
 
 settings = Settings()
