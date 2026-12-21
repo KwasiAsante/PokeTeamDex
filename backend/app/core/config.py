@@ -56,8 +56,13 @@ class Settings(BaseSettings):
     discord_webhook_url: str = ""
 
     # Where the API keeps what it must remember across restarts about its
-    # database: billing period, alerts sent (#558). Mount a volume here.
+    # database: which one is active (#559), billing period, alerts sent
+    # (#558). Mount a volume here.
     db_state_path: str = "/state/database.json"
+
+    # The local Postgres (the backup stack's backup-db, asyncpg form) the API
+    # can switch to when Neon is unavailable (#559). Empty = switching off.
+    local_database_url: str = ""
 
 
 settings = Settings()

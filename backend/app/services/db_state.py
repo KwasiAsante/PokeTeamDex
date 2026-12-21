@@ -1,11 +1,12 @@
 """What the API remembers about its database across restarts (#556), in a
 small JSON file at ``DB_STATE_PATH`` (mount a volume there).
 
-Today (#558) it holds the Neon usage monitor's billing period, last usage
-seen and alerts sent, so a restart doesn't repeat an alert. The database
-switch (#559) adds which database is active. A missing or unreadable file is
-a fresh state; writes are atomic (temporary file, then rename) and never
-raise: a state that can't be saved is logged, and the API carries on.
+It holds which database is active (#559: ``neon`` = ``DATABASE_URL``,
+``local`` = ``LOCAL_DATABASE_URL``), and the Neon usage monitor's billing
+period, last usage seen and alerts sent (#558), so a restart neither changes
+database nor repeats an alert. A missing or unreadable file is a fresh state
+(Neon); writes are atomic (temporary file, then rename) and never raise: a
+state that can't be saved is logged, and the caller decides what that means.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class DatabaseState:
     active: str = "neon"                       # "neon" | "local" (#559)
+    switched_at: str | None = None             # last switch, ISO 8601
     period_start: str | None = None            # Neon's consumption_period_start
     last_transfer_bytes: int | None = None     # last usage seen, to spot a reset
     last_compute_seconds: int | None = None
@@ -47,6 +49,26 @@ def load_state(path: str) -> DatabaseState:
     if not isinstance(state.alerts_sent, list):
         state.alerts_sent = []
     return state
+
+
+DATABASES = ("neon", "local")
+
+
+def database_url(cfg, name: str) -> str:
+    """The asyncpg URL of database ``name``: ``neon`` is ``DATABASE_URL``,
+    ``local`` is ``LOCAL_DATABASE_URL``."""
+    return cfg.local_database_url if name == "local" else cfg.database_url
+
+
+def active_database_url(cfg) -> str:
+    """The URL the API should use: the state file's active database. Local
+    with no ``LOCAL_DATABASE_URL`` falls back to ``DATABASE_URL`` (logged)."""
+    state = load_state(cfg.db_state_path)
+    if state.active == "local":
+        if cfg.local_database_url:
+            return cfg.local_database_url
+        logger.warning("state says the local database is active but LOCAL_DATABASE_URL is unset; using DATABASE_URL")
+    return cfg.database_url
 
 
 def save_state(path: str, state: DatabaseState) -> bool:

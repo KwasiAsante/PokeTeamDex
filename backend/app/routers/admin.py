@@ -11,7 +11,13 @@ from sqlalchemy import delete
 from app.core.config import settings
 from app.core.deps import DB
 from app.core.openapi import enum_list_schema
-from app.schemas.database import DatabaseStatusResponse, MonitorInfo, NeonUsageInfo, UsageLimit
+from app.schemas.database import (
+    DatabaseStatusResponse,
+    DatabaseSwitchResponse,
+    MonitorInfo,
+    NeonUsageInfo,
+    UsageLimit,
+)
 from app.schemas.meta import AppVersionResponse
 from app.models.catalog_cache import CatalogCache
 from app.models.pokemon_resolved import PokemonResolved
@@ -253,6 +259,8 @@ async def database_status(
         )
     return DatabaseStatusResponse(
         active=state.active,
+        local_configured=bool(monitor.cfg.local_database_url),
+        switched_at=state.switched_at,
         monitor=MonitorInfo(
             enabled=monitor.enabled, discord=monitor.notifier.enabled,
             interval_s=monitor.cfg.neon_check_interval_s,
@@ -263,6 +271,54 @@ async def database_status(
         usage=usage,
         alerts_sent=state.alerts_sent,
     )
+
+
+@router.post("/database/switch", response_model=DatabaseSwitchResponse, summary="Switch database")
+async def switch_database(
+    x_admin_secret: AdminSecret,
+    to: str = Query(description="`neon` (DATABASE_URL) or `local` (LOCAL_DATABASE_URL).",
+                    json_schema_extra={"enum": ["neon", "local"]}),
+    copy: bool = Query(default=True, description="Copy the data to the target first. Not available yet (#560)."),
+    force: bool = Query(default=False, description="Required with `copy=false`: the target must already hold the data."),
+) -> DatabaseSwitchResponse:
+    """Move the API to the other database without a restart (#559).
+    Requires the `X-Admin-Secret` header (`NOTIFY_UPDATE_SECRET`).
+
+    Writes are paused (other requests that would write get `503` with
+    `Retry-After`; the app retries them) and the running ones finish, the
+    target is migrated (`alembic upgrade head`), every new session moves to
+    it, and the state file records it, so a restart stays on it. Anything
+    failing leaves the API where it was (`409`). Posts to
+    `DISCORD_WEBHOOK_URL` either way.
+
+    Copying the data first arrives with #560. Until then pass
+    `copy=false&force=true`, and only when the target already holds the
+    data, e.g. moving to the local backup copy while Neon is unavailable.
+    Switching without copying from a database that took writes since the
+    target's copy leaves those writes behind.
+    """
+    from app.services.db_switch import SwitchError
+    from app.services.db_switch import switch_database as do_switch
+
+    _require_admin_secret(x_admin_secret)
+    if copy:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Copying before a switch arrives with #560; pass copy=false&force=true "
+                   "if the target already holds the data.",
+        )
+    if not force:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A switch without copying needs force=true: the target must already hold the data.",
+        )
+    try:
+        message = await do_switch(to)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except SwitchError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{exc}; still on the same database")
+    return DatabaseSwitchResponse(message=message, active=to)
 
 
 def _send_fcm_notification(version: str, release_url: str) -> None:

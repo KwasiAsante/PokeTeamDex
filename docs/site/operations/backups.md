@@ -75,34 +75,76 @@ Then set the API's `DATABASE_URL` to the new database (asyncpg form,
 [see Neon](../database/neon.md#connection-string)), run `docker compose up -d` in
 `<your-dir>`, and update `SOURCE_URL` before restarting the runner.
 
-### Option 2: emergency, point the API at the local copy
+### Option 2: emergency, switch the API to the local copy
 
 Only if the database is down and you can't wait. Data is as of the last
 successful backup, and writes made in this mode exist only locally.
 
+**Set up once, ahead of time.** In the API's `.env` (no SSL inside Docker):
+
 ```bash
-cd <your-dir>
-cp .env .env.db.bak
-# In .env (no SSL inside Docker):
-# DATABASE_URL=postgresql+asyncpg://backup:<backup-db-password>@backup-db:5432/poketeamdex
-docker compose up -d                                          # recreates the API container
-docker network connect poketeamdex-backup_default poketeamdex_api   # join the backup stack's network
-docker restart poketeamdex_api
-docker logs -f --tail=50 poketeamdex_api
+LOCAL_DATABASE_URL=postgresql+asyncpg://backup:<backup-db-password>@backup-db:5432/poketeamdex
 ```
 
-The backup stack's compose file fixes its project name (`poketeamdex-backup`),
-so its network is always `poketeamdex-backup_default`, whatever its folder. To
-go back, dump `backup-db` from inside its network and restore
-it into your real database (wipe its `public` schema first), then restore
-`.env.db.bak` and `docker compose up -d`:
+In whichever compose file defines the API, put it on the backup stack's
+network and give it a state folder. The backup stack's compose file fixes its
+project name (`poketeamdex-backup`), so its network is always
+`poketeamdex-backup_default`, whatever its folder:
+
+```yaml
+services:
+  <api-service>:
+    networks:
+      - <its existing networks>
+      - poketeamdex-backup_default
+    volumes:
+      - ./state:/state          # DB_STATE_PATH: remembers which database is active
+
+networks:
+  poketeamdex-backup_default:
+    external: true
+```
+
+Then `docker compose up -d`. The backup stack must be running first (it
+creates the network).
+
+**Switch.** Stop the runner so a scheduled run can't overwrite the now-live
+copy, then switch:
+
+```bash
+cd <backup-dir> && docker compose stop backup-runner
+curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
+  "https://<api-host>/admin/database/switch?to=local&copy=false&force=true"
+```
+
+The API pauses writes for a moment (the app retries them), migrates the local
+copy, moves to it without a restart, and records it in the state file, so a
+restart stays there. `GET /admin/database` shows which database is active.
+
+If the API can't start at all (its migration fails because the database
+refuses connections), write the state file by hand and restart it:
+
+```bash
+echo '{"active": "local"}' > <your-dir>/state/database.json
+docker restart <api-container>
+```
+
+**Go back.** Dump `backup-db` from inside its network and restore it into your
+real database (wipe its `public` schema first, as in Option 1), then switch
+back and restart the runner:
 
 ```bash
 cd <backup-dir>
 docker run --rm --network poketeamdex-backup_default -v "$PWD/dumps":/dump postgres:18 \
   pg_dump -Fc -n public --no-owner --no-acl \
   -d "postgresql://backup:<backup-db-password>@backup-db:5432/poketeamdex" -f /dump/failback.dump
+# … restore failback.dump into your database, then:
+curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
+  "https://<api-host>/admin/database/switch?to=neon&copy=false&force=true"
+docker compose start backup-runner
 ```
+
+Copying as part of the switch, in both directions, is coming (#560).
 
 !!! example "The owner's setup"
     `<backup-dir>` is `~/docker/services/poketeamdex-backup`.

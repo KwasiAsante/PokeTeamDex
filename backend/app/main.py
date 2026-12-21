@@ -17,6 +17,7 @@ from app.routers.pokemon import router as pokemon_router
 from app.routers.teams import slots_router
 from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
+from app.core.write_gate import write_gate
 from app.services.machine_data import machine_data
 from app.services.neon_monitor import neon_monitor
 from app.services.pokemon_resolver import pokemon_resolver_service
@@ -135,6 +136,13 @@ app.include_router(logs.router)
 app.include_router(pokemon_router)
 app.include_router(catalog_router)
 app.include_router(misc_router)
+
+
+@app.middleware("http")
+async def _write_gate(request: Request, call_next):
+    # Pauses writes during a database switch (#559). Registered before
+    # _log_requests, so it runs inside it and its 503s are logged.
+    return await write_gate.middleware(request, call_next)
 
 
 @app.middleware("http")
