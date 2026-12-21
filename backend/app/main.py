@@ -18,6 +18,7 @@ from app.routers.teams import slots_router
 from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
 from app.services.machine_data import machine_data
+from app.services.neon_monitor import neon_monitor
 from app.services.pokemon_resolver import pokemon_resolver_service
 
 setup_logging(settings.loki_url)
@@ -160,11 +161,13 @@ async def _on_startup():
         loaded = await catalog_service.load_from_db(db)
     if not loaded:
         asyncio.create_task(catalog_service.preload_and_persist())
+    neon_monitor.start()  # Neon usage alerts (#558); off without NEON_API_KEY
 
 
 @app.on_event("shutdown")
 async def _on_shutdown():
     logger.info("PokeTeamDex backend shutting down")
+    await neon_monitor.stop()
 
 
 # Ensure CORS headers are present on all error responses.

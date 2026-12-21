@@ -1,0 +1,41 @@
+"""Response of ``GET /admin/database`` (#558)."""
+
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class UsageLimit(BaseModel):
+    used: int = Field(description="Usage this billing period, in the limit's unit.")
+    limit: int = Field(description="The configured limit (NEON_TRANSFER_LIMIT_BYTES / NEON_COMPUTE_LIMIT_SECONDS).")
+    percent: float
+
+
+class NeonUsageInfo(BaseModel):
+    fetched_at: datetime
+    period_start: str | None = Field(description="Neon's consumption_period_start.")
+    period_end: str | None = Field(description="Neon's consumption_period_end.")
+    transfer: UsageLimit = Field(description="Data transfer out of Neon, in bytes.")
+    compute: UsageLimit | None = Field(description="Neon's compute_time_seconds; null when NEON_COMPUTE_LIMIT_SECONDS=0.")
+    raw: dict[str, Any] = Field(
+        description="The project's usage fields exactly as Neon sent them, to check their names and units.",
+    )
+
+
+class MonitorInfo(BaseModel):
+    enabled: bool = Field(description="False unless NEON_API_KEY and NEON_PROJECT_ID are set.")
+    discord: bool = Field(description="Whether DISCORD_WEBHOOK_URL is set; without it alerts are only logged.")
+    interval_s: int
+    alert_pct: float
+    switch_pct: float
+    last_check_at: datetime | None
+    last_error: str | None
+    consecutive_failures: int
+
+
+class DatabaseStatusResponse(BaseModel):
+    active: str = Field(description="The database in use: `neon` (switching to `local` arrives with #559).")
+    monitor: MonitorInfo
+    usage: NeonUsageInfo | None = Field(description="The last successful check; null before the first.")
+    alerts_sent: list[str] = Field(description="Alerts already sent this billing period, e.g. `transfer:50`.")

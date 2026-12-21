@@ -1,0 +1,68 @@
+"""What the API remembers about its database across restarts (#556), in a
+small JSON file at ``DB_STATE_PATH`` (mount a volume there).
+
+Today (#558) it holds the Neon usage monitor's billing period, last usage
+seen and alerts sent, so a restart doesn't repeat an alert. The database
+switch (#559) adds which database is active. A missing or unreadable file is
+a fresh state; writes are atomic (temporary file, then rename) and never
+raise: a state that can't be saved is logged, and the API carries on.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class DatabaseState:
+    active: str = "neon"                       # "neon" | "local" (#559)
+    period_start: str | None = None            # Neon's consumption_period_start
+    last_transfer_bytes: int | None = None     # last usage seen, to spot a reset
+    last_compute_seconds: int | None = None
+    alerts_sent: list[str] = field(default_factory=list)   # "transfer:50", "compute:90", …
+
+
+def load_state(path: str) -> DatabaseState:
+    try:
+        raw = json.loads(Path(path).read_text())
+    except FileNotFoundError:
+        return DatabaseState()
+    except (OSError, ValueError) as exc:
+        logger.warning("database state %s unreadable (%s); starting fresh", path, exc)
+        return DatabaseState()
+    if not isinstance(raw, dict):
+        return DatabaseState()
+    known = {k: v for k, v in raw.items() if k in DatabaseState.__dataclass_fields__}
+    try:
+        state = DatabaseState(**known)
+    except TypeError:
+        return DatabaseState()
+    if not isinstance(state.alerts_sent, list):
+        state.alerts_sent = []
+    return state
+
+
+def save_state(path: str, state: DatabaseState) -> bool:
+    """Write ``state`` atomically. False (logged) when it couldn't."""
+    target = Path(path)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".database-", suffix=".json")
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump(asdict(state), f, indent=2)
+            os.replace(tmp, target)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+    except OSError as exc:
+        logger.warning("couldn't save database state to %s: %s", path, exc)
+        return False
+    return True

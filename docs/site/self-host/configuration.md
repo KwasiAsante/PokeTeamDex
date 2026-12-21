@@ -22,6 +22,15 @@ file. Names only here; never paste real values into docs, issues or chats.
 | `LOG_DIR` | `./logs` | Folder for the rotating log file. |
 | `SHARED_DIR` | `/app/shared` in the image | Game data folder (Showdown data, form registry, TM data, ribbons). The image sets it; leave it unless you run the API outside Docker (code default `../shared`). |
 | `PS_DATA_DIR` | `/app/shared/ps_data` in the image | Showdown data folder. The image sets it; outside Docker the code default is `../shared/ps_data`. |
+| `NEON_API_KEY` | empty | Neon API key for [usage alerts](../database/neon.md#usage-alerts); a key scoped to the project. Empty = monitor off. |
+| `NEON_PROJECT_ID` | empty | The Neon project to watch (Project settings). Empty = monitor off. |
+| `NEON_CHECK_INTERVAL_S` | `900` | Seconds between usage checks. |
+| `NEON_ALERT_PCT` / `NEON_SWITCH_PCT` | `50` / `90` | Usage percentages that alert, once each per billing period. |
+| `NEON_TRANSFER_LIMIT_BYTES` | `5000000000` | Monthly data-transfer limit (free plan: 5 GB). |
+| `NEON_COMPUTE_LIMIT_SECONDS` | `360000` | Monthly compute limit, in the unit of Neon's `compute_time_seconds`. `0` = don't check compute. |
+| `NEON_API_URL` | `https://console.neon.tech/api/v2` | Neon API base URL. |
+| `DISCORD_WEBHOOK_URL` | empty | Discord webhook for the API's alerts. May be the sprite service's webhook. Empty = alerts are only logged. |
+| `DB_STATE_PATH` | `/state/database.json` | What the API remembers across restarts (alerts sent this period). Mount a volume at `/state`, or alerts repeat after the container is recreated. |
 
 ## Sprite service
 

@@ -14,3 +14,6 @@ backup/dumps/
 
 # Local sprite service data (#353)
 sprites-data/
+
+# API state folder mounted by docker-compose.prod.yml (DB_STATE_PATH, #558)
+state/

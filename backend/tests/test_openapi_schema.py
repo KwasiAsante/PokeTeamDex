@@ -64,6 +64,7 @@ KEY_ENDPOINTS = [
     ("get", "/misc/{category}/{name}"),
     ("delete", "/admin/cache/misc"),
     ("get", "/admin/version"),
+    ("get", "/admin/database"),
 ]
 
 
@@ -85,6 +86,7 @@ KEY_FACTS = {
     ("get", "/misc/{category}"): ["`q`"],
     ("get", "/misc/{category}/{name}"): ["404"],
     ("delete", "/admin/cache/misc"): ["X-Admin-Secret"],
+    ("get", "/admin/database"): ["X-Admin-Secret", "NEON_API_KEY", "DISCORD_WEBHOOK_URL", "refresh=true"],
 }
 
 

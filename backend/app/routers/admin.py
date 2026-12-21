@@ -11,6 +11,7 @@ from sqlalchemy import delete
 from app.core.config import settings
 from app.core.deps import DB
 from app.core.openapi import enum_list_schema
+from app.schemas.database import DatabaseStatusResponse, MonitorInfo, NeonUsageInfo, UsageLimit
 from app.schemas.meta import AppVersionResponse
 from app.models.catalog_cache import CatalogCache
 from app.models.pokemon_resolved import PokemonResolved
@@ -214,6 +215,54 @@ async def clear_pokemon_cache(
     # The resolver keeps recent rows in memory (#553): drop those too.
     pokemon_resolver_service.forget_cached_rows(ids or None)
     return {"status": "ok", "deleted": result.rowcount}
+
+
+@router.get("/database", response_model=DatabaseStatusResponse, summary="Database and Neon usage")
+async def database_status(
+    x_admin_secret: AdminSecret,
+    refresh: bool = Query(default=False, description="Check Neon's usage now instead of showing the last check."),
+) -> DatabaseStatusResponse:
+    """The database the API uses and the Neon usage monitor's view of it
+    (#558). Requires the `X-Admin-Secret` header (`NOTIFY_UPDATE_SECRET`).
+
+    With `NEON_API_KEY` and `NEON_PROJECT_ID` set, the API reads the Neon
+    project's usage for the billing period every `NEON_CHECK_INTERVAL_S`
+    (Neon's API, so the database isn't woken) and posts to
+    `DISCORD_WEBHOOK_URL` once per period when data transfer or compute
+    reaches `NEON_ALERT_PCT` (50) and `NEON_SWITCH_PCT` (90) of the limits.
+    A reset of the totals (a new billing period) is announced too.
+
+    `?refresh=true` runs a check now (alerts included). `usage.raw` holds
+    Neon's usage fields as sent, to check their names and units.
+    """
+    from app.services.db_state import load_state
+    from app.services.neon_monitor import neon_monitor as monitor
+
+    _require_admin_secret(x_admin_secret)
+    if refresh and monitor.enabled:
+        await monitor.check()
+    state = load_state(monitor.cfg.db_state_path)
+    usage = None
+    if monitor.last_usage is not None:
+        u = monitor.last_usage
+        limits = {lim.key: UsageLimit(used=lim.used, limit=lim.limit, percent=round(lim.percent, 2))
+                  for lim in monitor.limits(u)}
+        usage = NeonUsageInfo(
+            fetched_at=u.fetched_at, period_start=u.period_start, period_end=u.period_end,
+            transfer=limits["transfer"], compute=limits.get("compute"), raw=u.raw,
+        )
+    return DatabaseStatusResponse(
+        active=state.active,
+        monitor=MonitorInfo(
+            enabled=monitor.enabled, discord=monitor.notifier.enabled,
+            interval_s=monitor.cfg.neon_check_interval_s,
+            alert_pct=monitor.cfg.neon_alert_pct, switch_pct=monitor.cfg.neon_switch_pct,
+            last_check_at=monitor.last_check_at, last_error=monitor.last_error,
+            consecutive_failures=monitor.consecutive_failures,
+        ),
+        usage=usage,
+        alerts_sent=state.alerts_sent,
+    )
 
 
 def _send_fcm_notification(version: str, release_url: str) -> None:
