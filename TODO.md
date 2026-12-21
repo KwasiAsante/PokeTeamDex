@@ -446,6 +446,7 @@
 
 
 - [ ] **Import / read Pokémon save files** — read a game save, load its teams and boxes as read-only teams synced to the backend, which can be copied to normal teams; PKHeX as reference *(#176)*
+- [ ] **Handle the Neon free-plan quota** — the project went over on 2026-12-20 and the API was down until it was moved to the local backup copy by hand. Investigate: usage alerts at ~50% / ~90–95% plus detecting the reset; switching the API to local Postgres before the limit (fresh dump first, so nothing is lost) and back after the reset, copying the local data back to Neon; where it runs (API vs backup runner / db-manager); alternatives: alerts only, local Postgres as the main database, or a paid plan *(#556)*
 ---
 
 ## Deferred / Post-release
