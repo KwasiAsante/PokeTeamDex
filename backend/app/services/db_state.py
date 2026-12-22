@@ -33,11 +33,15 @@ class DatabaseState:
     alerts_sent: list[str] = field(default_factory=list)   # "transfer:50", "compute:90", …
     # On local without a copy (#561): when the local data dates from (the last
     # backup, ISO 8601, or "unknown"). Neon may hold later writes, so there is
-    # no automatic switch back; switch?to=neon&force=true clears it.
+    # no automatic switch back; a merge (POST /admin/database/reconcile, #569)
+    # or switch?to=neon&force=true clears it.
     stale_since: str | None = None
     # Set at a reset while on (fresh) local: the monitor switches back to Neon
     # at its next checks until that succeeds (#561).
     sync_back_pending: bool = False
+    # The stale copy's id sequences were moved ahead (#569), so its new rows
+    # can't take ids Neon used after the backup.
+    id_gap_opened: bool = False
 
 
 def load_state(path: str) -> DatabaseState:
@@ -81,16 +85,22 @@ def active_database_url(cfg) -> str:
 
 
 def last_backup_time(backup_dir: str) -> str | None:
-    """When the backup runner last refreshed the local copy (ISO 8601): its
-    ``.last_success`` (epoch seconds), else the newest dump's mtime. None
-    when ``backup_dir`` is unset or holds neither."""
+    """When the local copy's data dates from (ISO 8601): the start of the
+    backup run that last restored it (``.last_copy_started``, #569), else the
+    end of the last successful run (``.last_success``), else the newest
+    dump's mtime (all epoch seconds). None when ``backup_dir`` is unset or
+    holds none of them."""
     if not backup_dir:
         return None
     folder = Path(backup_dir)
     epoch: float | None = None
-    try:
-        epoch = float((folder / ".last_success").read_text().strip())
-    except (OSError, ValueError):
+    for marker in (".last_copy_started", ".last_success"):
+        try:
+            epoch = float((folder / marker).read_text().strip())
+            break
+        except (OSError, ValueError):
+            continue
+    if epoch is None:
         try:
             dumps = [p.stat().st_mtime for p in folder.glob("poketeamdex-*.dump")]
         except OSError:

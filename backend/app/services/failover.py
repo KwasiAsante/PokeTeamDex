@@ -5,7 +5,7 @@ monitor's 90% switch was missed: approximate figures, a spike between checks,
 or no monitor), the API moves to the local copy **as it is**, without copying
 (Neon can't be read). The local data then dates from the last backup, so the
 state records ``stale_since`` and there is no automatic switch back: Neon may
-hold writes made after that backup, which have to be reconciled by hand.
+hold writes made after that backup: ``db_reconcile`` merges them back.
 
 Triggered by a quota error:
 - at startup, before migrations (``python -m app.services.failover``, run by
@@ -66,8 +66,9 @@ def _alert(stale_since: str) -> tuple[str, str]:
     return (
         "Neon refused connections (over quota): API moved to the backup copy",
         f"The API now runs on the local copy from {when}. Changes made after that are in Neon. "
-        "There is no automatic switch back: after Neon's reset, reconcile those changes by hand, "
-        "then POST /admin/database/switch?to=neon&force=true.",
+        "There is no automatic switch back: after Neon's reset, merge them with "
+        "POST /admin/database/reconcile (a preview; apply=true merges), then "
+        "POST /admin/database/switch?to=neon.",
     )
 
 

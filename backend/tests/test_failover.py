@@ -118,7 +118,7 @@ async def test_emergency_moves_to_the_local_copy_without_copying_and_alerts(tmp_
     assert load_state(cfg.db_state_path).stale_since == "2026-12-18T00:00:00+00:00"
     [(title, description, color)] = notes.sent
     assert color == RED and "backup copy" in title
-    assert "2026-12-18T00:00:00+00:00" in description and "force=true" in description
+    assert "2026-12-18T00:00:00+00:00" in description and "database/reconcile" in description
 
 
 @pytest.mark.asyncio
@@ -327,7 +327,7 @@ async def test_after_the_reset_a_stale_copy_only_alerts(tmp_path, switches):
     assert switches == []
     assert not load_state(mon.cfg.db_state_path).sync_back_pending
     reconcile = [n for n in notes.sent if "reconciling" in n[0]]
-    assert len(reconcile) == 1 and reconcile[0][2] == RED and "force=true" in reconcile[0][1]
+    assert len(reconcile) == 1 and reconcile[0][2] == RED and "database/reconcile" in reconcile[0][1]
 
 
 @pytest.mark.asyncio

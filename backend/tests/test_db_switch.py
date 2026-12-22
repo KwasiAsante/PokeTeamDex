@@ -133,7 +133,7 @@ def test_the_state_file_picks_the_database(tmp_path):
 
 @pytest.fixture
 def fakes(monkeypatch):
-    calls = {"copy": [], "migrate": [], "swap": []}
+    calls = {"copy": [], "migrate": [], "swap": [], "gap": []}
     order = []
 
     async def copy(src, dst):
@@ -152,6 +152,11 @@ def fakes(monkeypatch):
     async def no_catalog():
         order.append("catalog")
 
+    async def gap(url):
+        calls["gap"].append(url)
+        return {"teams": 1_000_001}
+
+    monkeypatch.setattr(db_switch, "open_id_gap_at", gap)
     monkeypatch.setattr(db_switch, "copy_database", copy)
     monkeypatch.setattr(db_switch, "migrate", migrate)
     monkeypatch.setattr(db_switch, "_persist_catalog", no_catalog)
@@ -184,9 +189,27 @@ async def test_switch_migrates_swaps_saves_and_notifies(tmp_path, fakes):
 
 @pytest.mark.asyncio
 async def test_switch_without_copy_skips_it(tmp_path, fakes):
-    msg = await db_switch.switch_database("local", copy=False, cfg=_settings(tmp_path), notifier=FakeNotifier())
+    cfg = _settings(tmp_path)
+    msg = await db_switch.switch_database("local", copy=False, cfg=cfg, notifier=FakeNotifier())
     assert msg == "switched from neon to local (no copy); the local data dates from unknown"
     assert fakes["copy"] == [] and fakes["swap"] == [LOCAL]
+    assert fakes["gap"] == [LOCAL] and load_state(cfg.db_state_path).id_gap_opened      # #569
+
+
+@pytest.mark.asyncio
+async def test_a_copied_switch_opens_no_id_gap_and_a_failed_gap_does_not_stop_the_switch(tmp_path, fakes, monkeypatch):
+    cfg = _settings(tmp_path)
+    await db_switch.switch_database("local", cfg=cfg, notifier=FakeNotifier())
+    assert fakes["gap"] == [] and not load_state(cfg.db_state_path).id_gap_opened
+
+    async def broken(url):
+        raise OSError("refused")
+
+    monkeypatch.setattr(db_switch, "open_id_gap_at", broken)
+    cfg = _settings(tmp_path / "other")
+    await db_switch.switch_database("local", copy=False, cfg=cfg, notifier=FakeNotifier())
+    state = load_state(cfg.db_state_path)
+    assert state.active == "local" and not state.id_gap_opened         # the next start retries
 
 
 @pytest.mark.asyncio
@@ -238,6 +261,11 @@ async def test_a_failed_copy_changes_nothing(tmp_path, fakes, monkeypatch):
     async def copy(src, dst):
         raise CopyError("row counts differ: source=[teams|2] target=[teams|1]")
 
+    async def gap(url):
+        calls["gap"].append(url)
+        return {"teams": 1_000_001}
+
+    monkeypatch.setattr(db_switch, "open_id_gap_at", gap)
     monkeypatch.setattr(db_switch, "copy_database", copy)
     cfg, notes = _settings(tmp_path), FakeNotifier()
     with pytest.raises(db_switch.SwitchError, match="copying neon to local: row counts differ"):

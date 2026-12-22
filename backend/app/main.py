@@ -18,6 +18,7 @@ from app.routers.teams import slots_router
 from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
 from app.core.write_gate import write_gate
+from app.services.db_reconcile import ensure_id_gap
 from app.services.failover import report_quota_error
 from app.services.machine_data import machine_data
 from app.services.neon_monitor import neon_monitor
@@ -179,6 +180,7 @@ async def _log_requests(request: Request, call_next):
 @app.on_event("startup")
 async def _on_startup():
     logger.info("PokeTeamDex backend started (version=%s)", settings.app_version)
+    await ensure_id_gap()  # a stale local copy's id gap, if startup moved the API there (#569)
     machine_data.load()  # shared/machines.json: TMs/HMs/TRs for the catalog and learnsets (#522)
     pokemon_resolver_service.load_ps_data()
     asyncio.create_task(pokemon_resolver_service.load_smogon_data())
