@@ -43,7 +43,7 @@ class FakeNotifier:
 @pytest.fixture(autouse=True)
 def _fresh_failover(monkeypatch):
     monkeypatch.setattr(failover, "_task", None)
-    monkeypatch.setattr(failover, "_last_failure", 0.0)
+    monkeypatch.setattr(failover, "_last_failure", None)
 
 
 @pytest.fixture
@@ -146,7 +146,8 @@ async def test_a_failed_emergency_alerts_and_waits_before_trying_again(tmp_path,
 
 
 @pytest.mark.asyncio
-async def test_report_starts_one_emergency_switch(tmp_path, switches):
+async def test_report_starts_one_emergency_switch(tmp_path, switches, monkeypatch):
+    monkeypatch.setattr(failover.time, "monotonic", lambda: 5.0)     # a host booted 5 s ago
     cfg = _settings(tmp_path)
     assert not failover.report_quota_error(OSError("connection refused"), cfg)
     assert failover._task is None

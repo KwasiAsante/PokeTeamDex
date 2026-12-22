@@ -37,7 +37,7 @@ RETRY_AFTER_FAILURE_S = 60
 STARTUP_CONNECT_TIMEOUT_S = 20
 
 _task: asyncio.Task | None = None
-_last_failure = 0.0
+_last_failure: float | None = None     # time.monotonic() of the last failed move
 
 
 def is_quota_error(exc: BaseException | str | None) -> bool:
@@ -103,7 +103,7 @@ def report_quota_error(exc: BaseException, cfg: Settings = settings) -> bool:
     if not is_quota_error(exc):
         return False
     running = _task is not None and not _task.done()
-    recently_failed = time.monotonic() - _last_failure < RETRY_AFTER_FAILURE_S
+    recently_failed = _last_failure is not None and time.monotonic() - _last_failure < RETRY_AFTER_FAILURE_S
     if not running and not recently_failed and _can_fail_over(cfg):
         _task = asyncio.create_task(emergency_switch(cfg))
     return True
