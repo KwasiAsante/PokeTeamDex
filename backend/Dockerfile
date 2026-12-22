@@ -2,6 +2,17 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# Postgres 18 client tools (pg_dump, pg_restore, psql): a database switch
+# copies the data first (#560). They must be Neon's major version (18) or
+# newer; Debian's own are older, so they come from the PostgreSQL apt
+# repository (PGDG), set up by Debian's postgresql-common.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-common ca-certificates \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-18 \
+ && apt-get purge -y --auto-remove postgresql-common \
+ && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies first for better layer caching.
 # Build context is the project root (see docker-compose.yml).
 COPY backend/requirements.txt .

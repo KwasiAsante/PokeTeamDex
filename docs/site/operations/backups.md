@@ -117,9 +117,10 @@ curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
   "https://<api-host>/admin/database/switch?to=local&copy=false&force=true"
 ```
 
-The API pauses writes for a moment (the app retries them), migrates the local
-copy, moves to it without a restart, and records it in the state file, so a
-restart stays there. `GET /admin/database` shows which database is active.
+`copy=false&force=true` skips copying, because the database being left is
+down. The API pauses writes for a moment (the app retries them), migrates the
+local copy, moves to it without a restart, and records it in the state file, so
+a restart stays there. `GET /admin/database` shows which database is active.
 
 If the API can't start at all (its migration fails because the database
 refuses connections), write the state file by hand and restart it:
@@ -129,22 +130,31 @@ echo '{"active": "local"}' > <your-dir>/state/database.json
 docker restart <api-container>
 ```
 
-**Go back.** Dump `backup-db` from inside its network and restore it into your
-real database (wipe its `public` schema first, as in Option 1), then switch
-back and restart the runner:
+**Go back** once the database accepts connections again. A plain switch
+copies the local data into it first: the same dump as the runner, restored
+over its `public` schema, with an exact row-count check. Writes are paused for
+the copy, so nothing made in the meantime is lost. Then restart the runner:
 
 ```bash
-cd <backup-dir>
-docker run --rm --network poketeamdex-backup_default -v "$PWD/dumps":/dump postgres:18 \
-  pg_dump -Fc -n public --no-owner --no-acl \
-  -d "postgresql://backup:<backup-db-password>@backup-db:5432/poketeamdex" -f /dump/failback.dump
-# … restore failback.dump into your database, then:
 curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
-  "https://<api-host>/admin/database/switch?to=neon&copy=false&force=true"
-docker compose start backup-runner
+  "https://<api-host>/admin/database/switch?to=neon"
+cd <backup-dir> && docker compose start backup-runner
 ```
 
-Copying as part of the switch, in both directions, is coming (#560).
+If anything fails (a step, or the row counts), the API stays on the local copy
+and the response says why.
+
+### Planned switch (database still up)
+
+While the database still accepts connections, for example when a usage alert
+warns that a [Neon limit](../database/neon.md#usage-alerts) is close, switch
+with a copy instead: nothing is lost, unlike Option 2's backup copy.
+
+```bash
+cd <backup-dir> && docker compose stop backup-runner
+curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
+  "https://<api-host>/admin/database/switch?to=local"
+```
 
 !!! example "The owner's setup"
     `<backup-dir>` is `~/docker/services/poketeamdex-backup`.

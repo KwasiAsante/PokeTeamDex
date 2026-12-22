@@ -10,10 +10,14 @@ A switch:
 4. saves the target as active in the state file, so a restart stays there;
 5. resumes writes and posts to Discord.
 
-A step that fails leaves the API on the database it was using. This module
-switches without copying data; copying first (#560) is what makes a switch
-lossless, so until then a switch needs ``force``: the target must already
-hold the data (today's manual recovery).
+With ``copy`` (the default, #560) step 2 starts by copying the data from the
+database being left (``db_copy``: dump, restore, exact row-count check), so
+nothing is lost: writes are paused, so the copy has every one. Without it the
+target must already hold the data (the emergency move to the backup copy).
+After a switch the in-memory catalog is written to the target's (empty)
+catalog_cache.
+
+A step that fails leaves the API on the database it was using.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from pathlib import Path
 
 from app.core.config import Settings, settings
 from app.core.write_gate import write_gate
+from app.services.db_copy import CopyError, copy_database
 from app.services.db_state import DATABASES, database_url, load_state, save_state
 from app.services.notify import GREEN, RED, Notifier
 
@@ -71,10 +76,25 @@ async def migrate(url: str) -> None:
         raise SwitchError(f"migrating the target database failed: {tail[0]}")
 
 
-async def switch_database(to: str, *, cfg: Settings = settings,
+def _row_summary(counts: str) -> str:
+    rows = [line.split("|") for line in counts.splitlines() if "|" in line]
+    return f"{sum(int(n) for _, n in rows)} rows in {len(rows)} tables"
+
+
+async def _persist_catalog() -> None:
+    from app.services.catalog_service import catalog_service
+
+    try:
+        await catalog_service.persist_loaded()
+    except Exception:
+        logger.exception("writing the catalog to the new database failed; it refills on the next preload")
+
+
+async def switch_database(to: str, *, copy: bool = True, cfg: Settings = settings,
                           notifier: Notifier | None = None) -> str:
-    """Switch to ``to`` ('neon' | 'local'). Returns a short message; raises
-    SwitchError (nothing changed) or ValueError (bad request)."""
+    """Switch to ``to`` ('neon' | 'local'), copying the data there first
+    unless ``copy`` is False. Returns a short message; raises SwitchError
+    (still on the same database) or ValueError (bad request)."""
     from app.database import swap_engine
 
     if to not in DATABASES:
@@ -90,7 +110,14 @@ async def switch_database(to: str, *, cfg: Settings = settings,
         url = database_url(cfg, to)
         if not await write_gate.pause(DRAIN_TIMEOUT_S):
             raise SwitchError(f"writes were still running after {DRAIN_TIMEOUT_S} s; nothing changed")
+        copied = ""
         try:
+            if copy:
+                try:
+                    counts = await copy_database(database_url(cfg, state.active), url)
+                except CopyError as exc:
+                    raise SwitchError(f"copying {state.active} to {to}: {exc}") from exc
+                copied = f" Copied {_row_summary(counts)} first."
             await migrate(url)
             try:
                 await swap_engine(url)
@@ -111,7 +138,8 @@ async def switch_database(to: str, *, cfg: Settings = settings,
         finally:
             write_gate.resume()
 
-    message = f"switched from {previous} to {to}"
+    message = f"switched from {previous} to {to}" + (" (data copied)" if copy else " (no copy)")
     logger.info("database %s", message)
-    await notifier.send(f"API now on the {to} database", f"Switched from {previous}.", color=GREEN)
+    asyncio.create_task(_persist_catalog())
+    await notifier.send(f"API now on the {to} database", f"Switched from {previous}.{copied}", color=GREEN)
     return message
