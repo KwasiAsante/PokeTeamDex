@@ -1,13 +1,14 @@
 # Backups
 
 A hosted database's own restore window can be short (Neon's free plan keeps 6
-hours), so `backend/backup/` runs a daily off-site copy on your server. It is a
-**backup target only**: the API never reads from or writes to it.
+hours), so `backend/backup/` runs a daily off-site copy on your server. The
+API uses that copy only when it [switches to it](#option-2-emergency-switch-the-api-to-the-local-copy)
+while the hosted database is unavailable.
 
 | Container | What it does |
 |---|---|
 | `poketeamdex_backup_db` | `postgres:18` holding the latest restored copy; no published port |
-| `poketeamdex_backup_runner` | At start, then daily at `BACKUP_HOUR_UTC`: `pg_dump` from your database → restore into `backup-db` → exact per-table row-count check → keep the newest `KEEP_DUMPS` dump files in `./dumps`. Retries once after 60 s. |
+| `poketeamdex_backup_runner` | At start, then daily at `BACKUP_HOUR_UTC`: `pg_dump` from your database → restore into `backup-db` → exact per-table row-count check → keep the newest `KEEP_DUMPS` dump files in `./dumps`. Retries once after 60 s. While the API runs on `backup-db`, it only dumps `backup-db` instead (see below). |
 
 The [cache tables](caches.md) `pokemon_resolved` and `catalog_cache` are
 copied as **schema only**: the API rebuilds their rows from PokéAPI, Showdown
@@ -37,6 +38,17 @@ docker compose logs -f backup-runner     # expect "backup succeeded … tables=[
 | `KEEP_DUMPS` | How many dump files to keep; default `14` |
 | `BACKUP_IMAGE_TAG` | A branch name (`/` → `-`) to test a branch build |
 | `LOKI_URL` | Optional, see [Logs](logs.md) |
+| `API_STATE_DIR` | The API's state folder (the host folder mounted at the API's `/state`); default `../state`. Mounted read-only so the runner follows the API's database. |
+
+**While the API runs on `backup-db`** (the state file says `"active": "local"`),
+each run dumps `backup-db` with the same flags into `./dumps`, checks the dump
+reads back, and rotates as usual. It doesn't restore (that would replace the
+live data) and doesn't connect to your hosted database. Log lines say
+`mode=local` or `mode=neon`; the health check is the same in both. If the API
+switches during a run, the run keeps its dump and skips the restore. A state
+file that exists but can't be read fails the run. Without `API_STATE_DIR`
+pointing at the right folder the runner always restores, so set it before
+relying on a switch.
 
 **Update** (after a `backup.sh` change is released): `docker compose pull &&
 docker compose up -d`. Re-copy `docker-compose.yml` only if it changed.
@@ -114,11 +126,10 @@ networks:
 Then `docker compose up -d`. The backup stack must be running first (it
 creates the network).
 
-**Switch.** Stop the runner so a scheduled run can't overwrite the now-live
-copy, then switch:
+**Switch.** The runner sees the switch in the API's state file and stops
+restoring (see above):
 
 ```bash
-cd <backup-dir> && docker compose stop backup-runner
 curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
   "https://<api-host>/admin/database/switch?to=local&copy=false&force=true"
 ```
@@ -140,12 +151,12 @@ docker restart <api-container>
 **Go back** once the database accepts connections again. A plain switch
 copies the local data into it first: the same dump as the runner, restored
 over its `public` schema, with an exact row-count check. Writes are paused for
-the copy, so nothing made in the meantime is lost. Then restart the runner:
+the copy, so nothing made in the meantime is lost. The runner's next run
+backs up the hosted database again:
 
 ```bash
 curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
   "https://<api-host>/admin/database/switch?to=neon"
-cd <backup-dir> && docker compose start backup-runner
 ```
 
 If anything fails (a step, or the row counts), the API stays on the local copy
@@ -163,10 +174,9 @@ with a copy instead: nothing is lost, unlike Option 2's backup copy.
 With `LOCAL_DATABASE_URL` set, the API makes this switch by itself at 90%.
 
 ```bash
-cd <backup-dir> && docker compose stop backup-runner
 curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
   "https://<api-host>/admin/database/switch?to=local"
 ```
 
 !!! example "The owner's setup"
-    `<backup-dir>` is `~/docker/services/poketeamdex-backup`.
+    `<backup-dir>` is `~/docker/services/poketeamdex/backup`, beside the API's `state/` folder, so the default `API_STATE_DIR` fits.

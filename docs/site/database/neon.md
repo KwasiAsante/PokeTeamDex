@@ -88,9 +88,9 @@ is posted to Discord:
 | Neon refuses a connection over its quota (the 90% switch was missed) | Moves to the local copy **as it is** (Neon can't be read), at startup or on the first failed request. The copy dates from the last backup, so it's marked stale. |
 | The quota resets while on a stale copy | Only alerts. Neon may hold writes made after the backup: reconcile them by hand, then `POST /admin/database/switch?to=neon&force=true`. |
 
-While the API is on the local database, stop the backup runner
-(`docker compose stop backup-runner`): its daily run would restore Neon over
-the local data. Start it again after the switch back.
+While the API is on the local database, the [backup runner](../operations/backups.md)
+only dumps it, as long as it can read the API's state folder (`API_STATE_DIR`).
+Without that, its daily run would restore Neon over the local data.
 
 `GET /admin/database` shows `stale_since` (when the stale copy dates from) and
 `sync_back_pending`. To show the right date, mount the runner's dump folder
