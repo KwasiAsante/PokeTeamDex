@@ -453,7 +453,7 @@
   - [x] Automatic failover at 90%, sync back on reset, emergency path with manual reconciliation *(#561, PR #567)*
   - [x] Backup runner follows the active database (dumps local to files while local is live) *(#562, PR #568)*
   - [x] Docs: database failover page, backups page update *(#563, PR #570)*
-- [ ] **Reconcile after an emergency database switch** — merge Neon's rows changed after `stale_since` into the live data (fresh ids for colliding new rows, references updated, review list for rows edited on both sides), and a way to make devices fully resync (e.g. a data epoch in `/sync/pull`) since they track rows by server id *(#569)*
+- [x] **Reconcile after an emergency database switch** — merge Neon's rows changed after `stale_since` into the live data (fresh ids for colliding new rows, references updated, review list for rows edited on both sides), and a way to make devices fully resync (e.g. a data epoch in `/sync/pull`) since they track rows by server id *(#569, PR #571: id gap + `POST /admin/database/reconcile`; no device resync needed)*
 ---
 
 ## Deferred / Post-release
