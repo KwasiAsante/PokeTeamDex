@@ -19,19 +19,13 @@ jobs:
       - uses: actions/checkout@v4
 
       # action-hosting-deploy shells out to `npx firebase-tools@latest deploy`,
-      # which resolves node/npx from the runner's system default (now Node 24)
-      # regardless of which Node version the Actions runtime itself uses to
-      # execute the action's own entrypoint. Node 24 has a node-fetch/http.Agent
-      # regression (nodejs/node#63989) that throws a false-positive "Premature
-      # close" on keep-alive socket reuse; firebase-tools retries on that error,
-      # but the retried call is the non-idempotent "create release" request, so
-      # it fails with FAILED_PRECONDITION ("... is the current active version")
-      # even though the original call already succeeded. Put Node 20 ahead of
-      # the system default on PATH so the npx-spawned firebase-tools process
-      # avoids the regression. Remove once firebase-tools/Node fix this upstream.
+      # which runs on whatever node/npx is first on PATH. firebase-tools v16+
+      # needs Node >= 22. Pin the latest Node 24, which carries the fix
+      # (nodejs/node#64004, 24.18.0+) for the keep-alive "Premature close"
+      # regression (nodejs/node#63989) that made 24.17.0 fail deploys.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - uses: subosito/flutter-action@v2
         with:
