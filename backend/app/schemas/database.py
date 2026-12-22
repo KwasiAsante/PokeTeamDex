@@ -45,6 +45,10 @@ class DatabaseStatusResponse(BaseModel):
         "Set while on a local copy moved to without copying: the last backup's time "
         "(or `unknown`). Neon may hold later writes; no automatic switch back."
     ))
+    id_gap_opened: bool = Field(
+        default=False,
+        description="The stale copy's id sequences were moved ahead, so Neon's later rows can be merged under their own ids.",
+    )
     sync_back_pending: bool = Field(
         description="Neon's quota has reset and the API is switching back to it at each check until that works.",
     )
@@ -57,3 +61,21 @@ class DatabaseSwitchResponse(BaseModel):
     status: str = "ok"
     message: str = Field(examples=["switched from neon to local", "already on local"])
     active: str
+
+
+class ReconcileTableCounts(BaseModel):
+    inserted: int = Field(description="Rows the local data didn't have.")
+    updated: int = Field(description="Rows where Neon's version is newer.")
+    kept_local: int = Field(description="Rows edited on both sides after T where the local edit is newer.")
+    unchanged: int = Field(description="Rows already the same on both sides.")
+    skipped: int = Field(description="Rows not merged; `notes` says why.")
+
+
+class ReconcileResponse(BaseModel):
+    """Response of ``POST /admin/database/reconcile`` (#569)."""
+
+    applied: bool = Field(description="False for a preview: nothing was written.")
+    since: datetime = Field(description="T: Neon's rows changed after this were read.")
+    tables: dict[str, ReconcileTableCounts]
+    notes: list[str] = Field(description="Rows skipped or adjusted, with the reason. Ids only, no account details.")
+    message: str

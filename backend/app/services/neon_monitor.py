@@ -205,7 +205,8 @@ class NeonMonitor:
                     "Staying on the local copy: Neon's changes need reconciling",
                     f"The local data dates from {state.stale_since} (the API moved to it when Neon "
                     "refused connections). Writes made on Neon after that are only in Neon. "
-                    "Reconcile them by hand, then POST /admin/database/switch?to=neon&force=true.",
+                    "Preview the merge with POST /admin/database/reconcile, merge with apply=true, "
+                    "then POST /admin/database/switch?to=neon.",
                     color=RED,
                 )
             elif state.active == "local" and self.auto_switch:

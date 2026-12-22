@@ -66,6 +66,7 @@ KEY_ENDPOINTS = [
     ("get", "/admin/version"),
     ("get", "/admin/database"),
     ("post", "/admin/database/switch"),
+    ("post", "/admin/database/reconcile"),
 ]
 
 
@@ -89,6 +90,7 @@ KEY_FACTS = {
     ("delete", "/admin/cache/misc"): ["X-Admin-Secret"],
     ("get", "/admin/database"): ["X-Admin-Secret", "NEON_API_KEY", "DISCORD_WEBHOOK_URL", "refresh=true"],
     ("post", "/admin/database/switch"): ["X-Admin-Secret", "copy=false&force=true", "Retry-After", "row-count", "stale"],
+    ("post", "/admin/database/reconcile"): ["X-Admin-Secret", "apply=true", "updated_at", "switch?to=neon"],
 }
 
 

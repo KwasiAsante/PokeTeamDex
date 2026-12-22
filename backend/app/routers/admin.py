@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Security, status
@@ -12,6 +13,7 @@ from app.core.config import settings
 from app.core.deps import DB
 from app.core.openapi import enum_list_schema
 from app.schemas.database import (
+    ReconcileResponse,
     DatabaseStatusResponse,
     DatabaseSwitchResponse,
     MonitorInfo,
@@ -264,6 +266,7 @@ async def database_status(
         auto_switch=monitor.auto_switch,
         stale_since=state.stale_since,
         sync_back_pending=state.sync_back_pending,
+        id_gap_opened=state.id_gap_opened,
         monitor=MonitorInfo(
             enabled=monitor.enabled, discord=monitor.notifier.enabled,
             interval_s=monitor.cfg.neon_check_interval_s,
@@ -331,6 +334,49 @@ async def switch_database(
     except SwitchError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{exc}; still on the same database")
     return DatabaseSwitchResponse(message=message, active=to)
+
+
+@router.post("/database/reconcile", response_model=ReconcileResponse, summary="Merge Neon's changes into a stale local copy")
+async def reconcile_database(
+    x_admin_secret: AdminSecret,
+    apply: bool = Query(default=False, description="Write the merge. Without it, a preview that changes nothing."),
+    since: datetime | None = Query(
+        default=None,
+        description="T, when `stale_since` is `unknown`: the start of the backup the local copy came from.",
+    ),
+) -> ReconcileResponse:
+    """After an emergency switch (#569). Requires the `X-Admin-Secret` header
+    (`NOTIFY_UPDATE_SECRET`).
+
+    The API is on a **stale** local copy (`stale_since` in
+    `GET /admin/database`, T), and Neon may hold writes made after T. This
+    reads Neon's rows changed after T (accounts created after T) and, with
+    `apply=true`, writes them into the live local data under their own ids,
+    which the emergency switch kept free by moving the local id sequences
+    ahead:
+
+    - a row the local data doesn't have is inserted;
+    - a row both sides have takes Neon's version only if it is newer;
+    - a new account whose email exists locally is skipped, with its rows;
+    - a new tag whose name the user already has locally is replaced by the
+      local tag;
+    - a missing optional reference (folder, instance) becomes null; a row
+      whose account or team is missing is skipped.
+
+    Merged rows get a new `updated_at`, so devices pull them at their next
+    sync. Writes are paused while it runs. Afterwards the copy is no longer
+    stale: `POST /admin/database/switch?to=neon` copies everything back to
+    Neon. Needs Neon to accept connections again (after the quota reset);
+    `409` otherwise, or when there is nothing to reconcile.
+    """
+    from app.services.db_reconcile import ReconcileError, reconcile
+
+    _require_admin_secret(x_admin_secret)
+    try:
+        report = await reconcile(apply=apply, since=since)
+    except ReconcileError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    return ReconcileResponse(**report)
 
 
 def _send_fcm_notification(version: str, release_url: str) -> None:

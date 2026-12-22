@@ -20,8 +20,9 @@ catalog_cache.
 A step that fails leaves the API on the database it was using.
 
 A move to local without a copy marks the local data stale (#561):
-``stale_since`` is the last backup's time. Neon may then hold later writes,
-so a switch back needs ``force`` (after reconciling by hand), and clears it.
+``stale_since`` is the last backup's time, and the local id sequences jump
+ahead (#569, ``db_reconcile``). Neon may then hold later writes: merge them
+(``db_reconcile.reconcile``), or switch back with ``force``, which drops them.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from pathlib import Path
 from app.core.config import Settings, settings
 from app.core.write_gate import write_gate
 from app.services.db_copy import CopyError, copy_database
+from app.services.db_reconcile import open_id_gap_at
 from app.services.db_state import DATABASES, database_url, last_backup_time, load_state, save_state
 from app.services.notify import GREEN, RED, Notifier
 
@@ -119,8 +121,9 @@ async def switch_database(to: str, *, copy: bool = True, force: bool = False,
         if to == "neon" and state.stale_since and not force:
             raise ValueError(
                 f"the local data dates from {state.stale_since} and Neon may hold later writes: "
-                "reconcile them by hand, then switch with force=true (it replaces Neon's data "
-                "with the local data unless copy=false)"
+                "merge them first with POST /admin/database/reconcile?apply=true, or switch "
+                "with force=true, which replaces Neon's data with the local data (unless "
+                "copy=false) and drops them"
             )
         url = database_url(cfg, to)
         if not await write_gate.pause(DRAIN_TIMEOUT_S):
@@ -134,6 +137,14 @@ async def switch_database(to: str, *, copy: bool = True, force: bool = False,
                     raise SwitchError(f"copying {state.active} to {to}: {exc}") from exc
                 copied = f" Copied {_row_summary(counts)} first."
             await migrate(url)
+            gap_opened = False
+            if to == "local" and not copy:
+                # A stale copy: keep its new ids clear of Neon's (#569).
+                try:
+                    await open_id_gap_at(url)
+                    gap_opened = True
+                except Exception:
+                    logger.exception("couldn't open the id gap on the local copy; the next start retries")
             try:
                 await swap_engine(url)
             except Exception as exc:
@@ -142,6 +153,7 @@ async def switch_database(to: str, *, copy: bool = True, force: bool = False,
             state.active = to
             state.switched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             state.sync_back_pending = False
+            state.id_gap_opened = gap_opened
             state.stale_since = None if (copy or to == "neon") else (
                 last_backup_time(cfg.backup_dir) or "unknown")
             if not save_state(cfg.db_state_path, state):

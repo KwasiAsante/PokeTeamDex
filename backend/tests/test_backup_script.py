@@ -76,6 +76,8 @@ def test_on_neon_it_dumps_neon_and_restores_into_backup_db(env, state):
     assert any("DROP SCHEMA" in c and LOCAL in c for c in calls)
     assert any(c.startswith("pg_restore --no-owner") and LOCAL in c for c in calls)
     assert len(_dumps(env)) == 1 and (Path(env["BACKUP_DIR"]) / ".last_success").exists()
+    started = int((Path(env["BACKUP_DIR"]) / ".last_copy_started").read_text())        # #569
+    assert started <= int((Path(env["BACKUP_DIR"]) / ".last_success").read_text())
 
 
 @pytest.mark.parametrize("state", [
@@ -94,6 +96,7 @@ def test_on_local_it_only_dumps_backup_db_and_never_touches_neon(env, state):
     assert "--exclude-table-data=public.pokemon_resolved" in calls[0]
     assert any(c.startswith("pg_restore -l") for c in calls)            # the dump reads back
     assert len(_dumps(env)) == 1 and (Path(env["BACKUP_DIR"]) / ".last_success").exists()
+    assert not (Path(env["BACKUP_DIR"]) / ".last_copy_started").exists()   # backup-db wasn't restored
 
 
 def test_local_dumps_are_rotated(env):

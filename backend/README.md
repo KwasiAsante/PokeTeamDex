@@ -67,6 +67,7 @@ backend/
 │   │   ├── db_switch.py         # switch_database — pause writes, copy, migrate, swap the engine, save, notify (#559, #560)
 │   │   ├── db_copy.py           # copy_database — pg_dump / pg_restore / exact row-count check between the two databases (#560)
 │   │   ├── failover.py          # Neon quota error → move to the (stale) local copy: on a request, or before migrations at startup (#561)
+│   │   ├── db_reconcile.py      # stale copy: id gap at the emergency switch, merge of Neon's later changes (POST /admin/database/reconcile, #569)
 │   │   ├── notify.py            # Notifier — optional Discord webhook alerts (DISCORD_WEBHOOK_URL)
 │   │   └── ribbon_ids.py        # normalize_ribbons — maps pre-#490 ribbon IDs (shared/ribbons.json) on every incoming slot/instance ribbon list (#491)
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore

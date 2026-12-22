@@ -93,6 +93,7 @@ run_once() {
     local) run_local; return $? ;;
     unknown) log ERROR "can't read the API's state file $STATE_FILE: not backing up"; return 1 ;;
   esac
+  started=$(date +%s)
   ts=$(date -u +%Y%m%dT%H%M%SZ)
   dump="$BACKUP_DIR/poketeamdex-$ts.dump"
   log INFO "backup started mode=neon"
@@ -123,8 +124,10 @@ run_once() {
     return 1
   fi
 
-  # 4. Rotate. 5. Record success.
+  # 4. Rotate. 5. Record success, and when the restored data dates from (the
+  #    dump's start): the API's stale_since after an emergency switch (#569).
   rotate_and_record || return 1
+  echo "$started" > "$BACKUP_DIR/.last_copy_started" || return 1
   size=$(du -h "$dump" | cut -f1)
   log INFO "backup succeeded mode=neon file=$(basename "$dump") size=$size tables=[$(tr '\n' ' ' < /tmp/dst_counts)]"
 }
