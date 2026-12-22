@@ -12,4 +12,5 @@ Day-to-day running of a PokeTeamDex server. Commands use the placeholders from
 | Refresh Showdown data, TM/HM data | [Game data updates](game-data.md) |
 | Release notifications to the app | [App releases](app-releases.md) |
 | Daily off-site database backups, restoring | [Backups](backups.md) |
+| Neon quota failover to the local copy, switching by hand, reconciling | [Database failover](database-failover.md) |
 | Sprite service layouts, networking, the API link | [Running the sprite service](sprite-service.md) |
