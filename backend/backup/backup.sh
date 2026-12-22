@@ -1,7 +1,14 @@
 #!/bin/sh
 # Daily Neon → local Postgres backup (#323).
 #
-# Each run:
+# Follows the API's active database (#562), read from its state file (the API's
+# state folder, mounted read-only at /state):
+#   - neon (or no state file): the steps below;
+#   - local (the API runs on backup-db, #559): pg_dump backup-db to a dump file,
+#     check it reads back, rotate, record success. No restore (backup-db is the
+#     live database) and no connection to Neon.
+#
+# Each run in neon mode:
 #   1. pg_dump the public schema from Neon (direct endpoint) to a timestamped file;
 #      cache tables are dumped as schema only (#554)
 #   2. restore it into the local backup Postgres (fresh public schema every time)
@@ -18,11 +25,13 @@ set -u
 
 : "${SOURCE_URL:?SOURCE_URL must be set (Neon direct endpoint, postgresql://...?sslmode=require)}"
 : "${BACKUP_DB_PASSWORD:?BACKUP_DB_PASSWORD must be set}"
-BACKUP_DIR=/backups
+BACKUP_DIR="${BACKUP_DIR:-/backups}"
+STATE_FILE="${STATE_FILE:-/state/database.json}"
+RETRY_DELAY_S="${RETRY_DELAY_S:-60}"
 KEEP_DUMPS="${KEEP_DUMPS:-14}"
 BACKUP_HOUR_UTC="${BACKUP_HOUR_UTC:-8}"
 LOKI_URL="${LOKI_URL:-}"
-LOCAL_URL="postgresql://backup:${BACKUP_DB_PASSWORD}@backup-db:5432/poketeamdex"
+LOCAL_URL="${LOCAL_URL:-postgresql://backup:${BACKUP_DB_PASSWORD}@backup-db:5432/poketeamdex}"
 
 # Cache tables (#554): the API rebuilds their rows from PokéAPI, Showdown and
 # the sprite service, so only their schema is copied. Their data is most of
@@ -48,15 +57,58 @@ log() {
 
 COUNT_SQL="SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]::text::int FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name NOT IN ($CACHE_TABLES_SQL) ORDER BY 1;"
 
-run_once() {
+# The API's active database: "local", "neon", or "unknown" when the state file
+# exists but can't be read (a run then fails rather than risk restoring over a
+# live backup-db). No state file means Neon, as it does for the API.
+active_database() {
+  [ -e "$STATE_FILE" ] || { echo neon; return; }
+  [ -r "$STATE_FILE" ] || { echo unknown; return; }
+  active=$(tr -d '\n' < "$STATE_FILE" | sed -n 's/.*"active"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p')
+  [ "$active" = local ] && echo local || echo neon
+}
+
+rotate_and_record() {
+  ls -1t "$BACKUP_DIR"/poketeamdex-*.dump | tail -n +"$((KEEP_DUMPS + 1))" | xargs -r rm --
+  rm -f "$BACKUP_DIR"/*.partial
+  date +%s > "$BACKUP_DIR/.last_success" || return 1
+}
+
+# The API runs on backup-db: dump it (same flags), don't touch it, skip Neon.
+run_local() {
   ts=$(date -u +%Y%m%dT%H%M%SZ)
   dump="$BACKUP_DIR/poketeamdex-$ts.dump"
-  log INFO "backup started"
+  log INFO "backup started mode=local (the API runs on backup-db: dump only, no restore)"
+  # shellcheck disable=SC2086
+  pg_dump -Fc -n public --no-owner --no-acl $EXCLUDE_CACHE_DATA -d "$LOCAL_URL" -f "$dump.partial" || { log ERROR "pg_dump from local Postgres failed"; return 1; }
+  pg_restore -l "$dump.partial" > /dev/null || { log ERROR "dump from local Postgres is unreadable"; return 1; }
+  mv "$dump.partial" "$dump" || return 1
+  psql -At -v ON_ERROR_STOP=1 -d "$LOCAL_URL" -c "$COUNT_SQL" > /tmp/dst_counts || { log ERROR "row count on local failed"; return 1; }
+  rotate_and_record || return 1
+  size=$(du -h "$dump" | cut -f1)
+  log INFO "backup succeeded mode=local file=$(basename "$dump") size=$size tables=[$(tr '\n' ' ' < /tmp/dst_counts)]"
+}
+
+run_once() {
+  case "$(active_database)" in
+    local) run_local; return $? ;;
+    unknown) log ERROR "can't read the API's state file $STATE_FILE: not backing up"; return 1 ;;
+  esac
+  ts=$(date -u +%Y%m%dT%H%M%SZ)
+  dump="$BACKUP_DIR/poketeamdex-$ts.dump"
+  log INFO "backup started mode=neon"
 
   # 1. Dump. Write to .partial first so a failed dump never counts as a backup.
   # shellcheck disable=SC2086 # EXCLUDE_CACHE_DATA is a list of options
   pg_dump -Fc -n public --no-owner --no-acl $EXCLUDE_CACHE_DATA -d "$SOURCE_URL" -f "$dump.partial" || { log ERROR "pg_dump from Neon failed"; return 1; }
   mv "$dump.partial" "$dump" || return 1
+
+  # The API may have switched to backup-db while the dump ran: then it is the
+  # live database and must not be replaced. Keep the dump, skip the rest.
+  if [ "$(active_database)" != neon ]; then
+    log WARN "the API switched to backup-db during the run (or its state became unreadable): kept the dump, not restoring"
+    rotate_and_record
+    return $?
+  fi
 
   # 2. Restore into a fresh public schema (the dump recreates it).
   PGOPTIONS='-c client_min_messages=warning' psql -q -v ON_ERROR_STOP=1 -d "$LOCAL_URL" -c 'DROP SCHEMA IF EXISTS public CASCADE;' || { log ERROR "could not reset local schema"; return 1; }
@@ -71,14 +123,10 @@ run_once() {
     return 1
   fi
 
-  # 4. Rotate.
-  ls -1t "$BACKUP_DIR"/poketeamdex-*.dump | tail -n +"$((KEEP_DUMPS + 1))" | xargs -r rm --
-  rm -f "$BACKUP_DIR"/*.partial
-
-  # 5. Record success.
-  date +%s > "$BACKUP_DIR/.last_success" || return 1
+  # 4. Rotate. 5. Record success.
+  rotate_and_record || return 1
   size=$(du -h "$dump" | cut -f1)
-  log INFO "backup succeeded file=$(basename "$dump") size=$size tables=[$(tr '\n' ' ' < /tmp/dst_counts)]"
+  log INFO "backup succeeded mode=neon file=$(basename "$dump") size=$size tables=[$(tr '\n' ' ' < /tmp/dst_counts)]"
 }
 
 seconds_until_next_run() {
@@ -92,8 +140,8 @@ attempt() {
   # Every step in run_once checks its own exit status: `set -e` is ignored inside
   # functions called from `||`/`if`, so it can't be relied on here.
   run_once && return 0
-  log WARN "backup attempt failed; retrying in 60s"
-  sleep 60
+  log WARN "backup attempt failed; retrying in ${RETRY_DELAY_S}s"
+  sleep "$RETRY_DELAY_S"
   run_once || { log ERROR "backup failed after retry"; return 1; }
 }
 

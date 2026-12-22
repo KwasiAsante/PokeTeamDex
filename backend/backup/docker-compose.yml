@@ -1,4 +1,5 @@
-# Neon → local Postgres backup stack (#323). Backup target ONLY: the API never connects here.
+# Neon → local Postgres backup stack (#323). backup-db is the backup copy, and the
+# database the API switches to when Neon is unavailable (#559–#562).
 # Runs as its own stack, separate from the API's docker-compose.prod.yml. See the docs site: https://kwasiasante.github.io/PokeTeamDex/operations/backups/
 name: poketeamdex-backup
 
@@ -31,6 +32,11 @@ services:
     env_file: .env
     volumes:
       - ./dumps:/backups
+      # The API's state folder (its DB_STATE_PATH folder), read-only (#562): while
+      # the API runs on backup-db the runner dumps it instead of restoring Neon
+      # over it. Point API_STATE_DIR at that folder; without it (an empty folder)
+      # the runner always backs up Neon.
+      - ${API_STATE_DIR:-../state}:/state:ro
     # Unhealthy if there has been no successful backup in the last 26h.
     healthcheck:
       test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /backups/.last_success 2>/dev/null || echo 0) )) -lt 93600"]

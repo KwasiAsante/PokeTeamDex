@@ -94,9 +94,9 @@ backend/
 │       ├── 0011_add_tags.py  # tags table; tag_ids INTEGER[] on teams + team_folders (#462)
 │       └── 0012_ribbon_ids.py  # data: pre-#490 ribbon IDs → today's, retired ones dropped (#491)
 ├── backup/               # Neon → local Postgres daily backup stack (see the docs site: Server operations → Backups)
-│   ├── docker-compose.yml  # backup-db (postgres:18, no published port) + backup-runner
+│   ├── docker-compose.yml  # backup-db (postgres:18, no published port) + backup-runner (mounts the API state folder read-only)
 │   ├── Dockerfile          # postgres:18 client tools + curl
-│   ├── backup.sh           # dump (cache tables schema-only, #554) → restore → verify row counts → rotate; daily loop
+│   ├── backup.sh           # dump (cache tables schema-only, #554) → restore → verify row counts → rotate; daily loop. While the API runs on backup-db (its state file, #562): dump backup-db only
 │   └── .env.example
 ├── Dockerfile               # API image; includes the Postgres 18 client tools (PGDG) for database switches (#560)
 ├── docker-compose.yml       # Local: Postgres + API (:8009) + sprite service (:8010)

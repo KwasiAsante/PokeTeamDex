@@ -273,14 +273,7 @@ class NeonMonitor:
             logger.error("automatic switch to %s refused: %s", to, exc)
             return
         self.switch_failures = 0
-        note = f"{reason}: {message}."
-        if to == "local":
-            # Until the runner follows the active database (#562) its next run
-            # would restore Neon over the live local database.
-            note += " Stop the backup runner until the switch back: `docker compose stop backup-runner`."
-        else:
-            note += " Start the backup runner again: `docker compose start backup-runner`."
-        await self.notifier.send(f"API now on the {to} database", note, color=GREEN)
+        await self.notifier.send(f"API now on the {to} database", f"{reason}: {message}.", color=GREEN)
 
     @staticmethod
     def _is_reset(state, usage: NeonUsage) -> bool:
