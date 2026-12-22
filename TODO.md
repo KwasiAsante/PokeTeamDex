@@ -446,13 +446,13 @@
 
 
 - [ ] **Import / read Pokémon save files** — read a game save, load its teams and boxes as read-only teams synced to the backend, which can be copied to normal teams; PKHeX as reference *(#176)*
-- [ ] **Handle the Neon free-plan quota** — the project went over on 2026-12-20 and the API was down until it was moved to the local backup copy by hand. Investigate: usage alerts at ~50% / ~90–95% plus detecting the reset; switching the API to local Postgres before the limit (fresh dump first, so nothing is lost) and back after the reset, copying the local data back to Neon; where it runs (API vs backup runner / db-manager); alternatives: alerts only, local Postgres as the main database, or a paid plan *(#556, investigation: `docs/investigation/556-neon-quota-failover.md`, PR #557)*
+- [x] **Handle the Neon free-plan quota** — the project went over on 2026-12-20 and the API was down until it was moved to the local backup copy by hand. Investigate: usage alerts at ~50% / ~90–95% plus detecting the reset; switching the API to local Postgres before the limit (fresh dump first, so nothing is lost) and back after the reset, copying the local data back to Neon; where it runs (API vs backup runner / db-manager); alternatives: alerts only, local Postgres as the main database, or a paid plan *(#556, investigation: `docs/investigation/556-neon-quota-failover.md`, PR #557)*
   - [x] Neon usage monitor + Discord alerts at 50%/90%, reset detection, `GET /admin/database` *(#558, PR #564)*
   - [x] Switchable database: state file, runtime engine swap, write pause, `POST /admin/database/switch?copy=false`, compose network/volume *(#559, PR #565)*
   - [x] Copy-then-switch between Neon and local (`postgresql-client-18` in the image, dump/restore/row-count check) *(#560, PR #566)*
   - [x] Automatic failover at 90%, sync back on reset, emergency path with manual reconciliation *(#561, PR #567)*
   - [x] Backup runner follows the active database (dumps local to files while local is live) *(#562, PR #568)*
-  - [ ] Docs: database failover page, backups page update *(#563)*
+  - [x] Docs: database failover page, backups page update *(#563, PR #570)*
 - [ ] **Reconcile after an emergency database switch** — merge Neon's rows changed after `stale_since` into the live data (fresh ids for colliding new rows, references updated, review list for rows edited on both sides), and a way to make devices fully resync (e.g. a data epoch in `/sync/pull`) since they track rows by server id *(#569)*
 ---
 
