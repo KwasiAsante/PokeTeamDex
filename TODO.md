@@ -451,7 +451,7 @@
   - [x] Switchable database: state file, runtime engine swap, write pause, `POST /admin/database/switch?copy=false`, compose network/volume *(#559, PR #565)*
   - [x] Copy-then-switch between Neon and local (`postgresql-client-18` in the image, dump/restore/row-count check) *(#560, PR #566)*
   - [x] Automatic failover at 90%, sync back on reset, emergency path with manual reconciliation *(#561, PR #567)*
-  - [ ] Backup runner follows the active database (dumps local to files while local is live) *(#562)*
+  - [x] Backup runner follows the active database (dumps local to files while local is live) *(#562, PR #568)*
   - [ ] Docs: database failover page, backups page update *(#563)*
 ---
 
