@@ -80,6 +80,11 @@ Then set the API's `DATABASE_URL` to the new database (asyncpg form,
 Only if the database is down and you can't wait. Data is as of the last
 successful backup, and writes made in this mode exist only locally.
 
+With `LOCAL_DATABASE_URL` set (below), the API does this by itself when Neon
+refuses connections over its quota, and copies before switching when a usage
+limit reaches 90%: see [Automatic switching](../database/neon.md#automatic-switching).
+The steps below are for any other outage, or with `DB_AUTO_SWITCH=false`.
+
 **Set up once, ahead of time.** In the API's `.env` (no SSL inside Docker):
 
 ```bash
@@ -99,6 +104,7 @@ services:
       - poketeamdex-backup_default
     volumes:
       - ./state:/state          # DB_STATE_PATH: remembers which database is active
+      - <backup-dir>/dumps:/backups:ro   # optional, with BACKUP_DIR=/backups: the copy's date
 
 networks:
   poketeamdex-backup_default:
@@ -123,7 +129,8 @@ local copy, moves to it without a restart, and records it in the state file, so
 a restart stays there. `GET /admin/database` shows which database is active.
 
 If the API can't start at all (its migration fails because the database
-refuses connections), write the state file by hand and restart it:
+refuses connections for a reason other than Neon's quota, which the API
+handles at startup), write the state file by hand and restart it:
 
 ```bash
 echo '{"active": "local"}' > <your-dir>/state/database.json
@@ -144,11 +151,16 @@ cd <backup-dir> && docker compose start backup-runner
 If anything fails (a step, or the row counts), the API stays on the local copy
 and the response says why.
 
+A move without copying marks the local copy **stale**: the database being left
+may hold writes made after the last backup. Switching back then needs
+`force=true`, because the copy replaces those writes. Reconcile them first.
+
 ### Planned switch (database still up)
 
 While the database still accepts connections, for example when a usage alert
 warns that a [Neon limit](../database/neon.md#usage-alerts) is close, switch
 with a copy instead: nothing is lost, unlike Option 2's backup copy.
+With `LOCAL_DATABASE_URL` set, the API makes this switch by itself at 90%.
 
 ```bash
 cd <backup-dir> && docker compose stop backup-runner

@@ -13,6 +13,14 @@ fields only by example, so the drop is the signal that doesn't depend on
 what the period means. Neon calls the figures approximate (not for billing),
 which is why the switch threshold sits below 100%.
 
+With ``DB_AUTO_SWITCH`` (default) and ``LOCAL_DATABASE_URL`` set it also acts
+(#561): at ``NEON_SWITCH_PCT`` on Neon it copies Neon to the local database and
+switches; at a reset while on local it switches back with a copy, retrying at
+each check until that works. A local copy that is stale (the emergency path,
+``failover.py``) is never switched back automatically: the reset only alerts.
+A copy that fails because Neon already refuses connections over the quota
+takes the emergency path.
+
 Off unless ``NEON_API_KEY`` and ``NEON_PROJECT_ID`` are set.
 """
 
@@ -126,6 +134,7 @@ class NeonMonitor:
         self.last_check_at: datetime | None = None
         self.last_error: str | None = None
         self.consecutive_failures = 0
+        self.switch_failures = 0      # automatic switches failed in a row (#561)
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
 
@@ -159,6 +168,7 @@ class NeonMonitor:
             self.last_error = None
             self.last_usage = usage
             await self._apply(usage)
+            await self._maybe_switch(usage)
             return usage
 
     async def _failed(self, error: str) -> None:
@@ -174,16 +184,32 @@ class NeonMonitor:
             )
 
     async def _apply(self, usage: NeonUsage) -> None:
+        from app.services.db_switch import state_lock
+
+        async with state_lock:
+            await self._apply_locked(usage)
+
+    async def _apply_locked(self, usage: NeonUsage) -> None:
         path = self.cfg.db_state_path
         state = load_state(path)
         if self._is_reset(state, usage):
             logger.info("Neon usage reset: new billing period (%s)", usage.period_start)
             await self.notifier.send(
                 "Neon quota reset",
-                "A new billing period has started: usage is back near zero.",
+                "A new billing period has started: usage is back near zero." + self._reset_note(state),
                 color=GREEN,
                 fields={"Data transfer": _gb(usage.transfer_bytes)},
             )
+            if state.active == "local" and state.stale_since:
+                await self.notifier.send(
+                    "Staying on the local copy: Neon's changes need reconciling",
+                    f"The local data dates from {state.stale_since} (the API moved to it when Neon "
+                    "refused connections). Writes made on Neon after that are only in Neon. "
+                    "Reconcile them by hand, then POST /admin/database/switch?to=neon&force=true.",
+                    color=RED,
+                )
+            elif state.active == "local" and self.auto_switch:
+                state.sync_back_pending = True
             state.alerts_sent = []
         state.period_start = usage.period_start
         state.last_transfer_bytes = usage.transfer_bytes
@@ -198,6 +224,63 @@ class NeonMonitor:
             await self._alert(limit, max(new))
             state.alerts_sent += [f"{limit.key}:{t:g}" for t in new]
         save_state(path, state)
+
+    @property
+    def auto_switch(self) -> bool:
+        return bool(self.cfg.db_auto_switch and self.cfg.local_database_url)
+
+    def _reset_note(self, state) -> str:
+        if state.active != "local":
+            return ""
+        if state.stale_since:
+            return ""
+        return " Copying the local data back to Neon and switching to it." if self.auto_switch else ""
+
+    # -- automatic switches (#561) ---------------------------------------------------
+
+    async def _maybe_switch(self, usage: NeonUsage) -> None:
+        if not self.auto_switch:
+            return
+        state = load_state(self.cfg.db_state_path)
+        if state.active == "neon":
+            over = [lim for lim in self.limits(usage) if lim.percent >= self.cfg.neon_switch_pct]
+            if over:
+                await self._switch("local", f"Neon {over[0].label} at {over[0].percent:.0f}% of the limit")
+        elif state.sync_back_pending and not state.stale_since:
+            await self._switch("neon", "Neon's quota has reset")
+
+    async def _switch(self, to: str, reason: str) -> None:
+        from app.services.db_switch import SwitchError, switch_database
+        from app.services.failover import emergency_switch, is_quota_error
+
+        try:
+            message = await switch_database(to, copy=True, cfg=self.cfg, notifier=self.notifier, notify=False)
+        except SwitchError as exc:
+            if to == "local" and is_quota_error(exc):
+                await emergency_switch(self.cfg, self.notifier)
+                return
+            self.switch_failures += 1
+            logger.error("automatic switch to %s failed (%d in a row): %s", to, self.switch_failures, exc)
+            if self.switch_failures == 1:
+                await self.notifier.send(
+                    f"Automatic switch to {to} failed",
+                    f"{reason}. {exc}. Still on the same database; retrying at every check "
+                    f"(every {self.cfg.neon_check_interval_s // 60} min). Only the first failure is posted.",
+                    color=RED,
+                )
+            return
+        except ValueError as exc:
+            logger.error("automatic switch to %s refused: %s", to, exc)
+            return
+        self.switch_failures = 0
+        note = f"{reason}: {message}."
+        if to == "local":
+            # Until the runner follows the active database (#562) its next run
+            # would restore Neon over the live local database.
+            note += " Stop the backup runner until the switch back: `docker compose stop backup-runner`."
+        else:
+            note += " Start the backup runner again: `docker compose start backup-runner`."
+        await self.notifier.send(f"API now on the {to} database", note, color=GREEN)
 
     @staticmethod
     def _is_reset(state, usage: NeonUsage) -> bool:
@@ -220,11 +303,11 @@ class NeonMonitor:
         title = f"Neon {limit.label} at {limit.percent:.0f}% of the monthly limit"
         description = f"{self._describe(limit)} this billing period."
         if at_switch:
-            description += (
-                " At 100% Neon refuses every connection until the next billing period."
-                " Automatic switching to the local database isn't available yet (#559–#561);"
-                f" to switch by hand see {BACKUPS_RESTORE_URL}"
-            )
+            description += " At 100% Neon refuses every connection until the next billing period."
+            if self.auto_switch and load_state(self.cfg.db_state_path).active == "neon":
+                description += " Copying Neon to the local database and switching to it now."
+            elif not self.auto_switch:
+                description += f" Automatic switching is off; to switch by hand see {BACKUPS_RESTORE_URL}"
         await self.notifier.send(title, description, color=RED if at_switch else ORANGE)
 
     # -- background task ---------------------------------------------------------

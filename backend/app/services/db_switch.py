@@ -18,6 +18,10 @@ After a switch the in-memory catalog is written to the target's (empty)
 catalog_cache.
 
 A step that fails leaves the API on the database it was using.
+
+A move to local without a copy marks the local data stale (#561):
+``stale_since`` is the last backup's time. Neon may then hold later writes,
+so a switch back needs ``force`` (after reconciling by hand), and clears it.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ from pathlib import Path
 from app.core.config import Settings, settings
 from app.core.write_gate import write_gate
 from app.services.db_copy import CopyError, copy_database
-from app.services.db_state import DATABASES, database_url, load_state, save_state
+from app.services.db_state import DATABASES, database_url, last_backup_time, load_state, save_state
 from app.services.notify import GREEN, RED, Notifier
 
 logger = logging.getLogger(__name__)
@@ -42,7 +46,9 @@ DRAIN_TIMEOUT_S = 30
 MIGRATE_TIMEOUT_S = 120
 BACKEND_DIR = Path(__file__).resolve().parents[2]      # where alembic.ini lives
 
-_lock = asyncio.Lock()
+# Held by a switch, and by the monitor while it updates the state file, so
+# neither overwrites the other's change (#561).
+state_lock = asyncio.Lock()
 
 
 class SwitchError(Exception):
@@ -90,11 +96,14 @@ async def _persist_catalog() -> None:
         logger.exception("writing the catalog to the new database failed; it refills on the next preload")
 
 
-async def switch_database(to: str, *, copy: bool = True, cfg: Settings = settings,
-                          notifier: Notifier | None = None) -> str:
+async def switch_database(to: str, *, copy: bool = True, force: bool = False,
+                          cfg: Settings = settings, notifier: Notifier | None = None,
+                          notify: bool = True) -> str:
     """Switch to ``to`` ('neon' | 'local'), copying the data there first
     unless ``copy`` is False. Returns a short message; raises SwitchError
-    (still on the same database) or ValueError (bad request)."""
+    (still on the same database) or ValueError (bad request, or Neon while
+    the local copy is stale and not ``force``). ``notify=False`` leaves the
+    Discord messages to the caller (the automation, #561)."""
     from app.database import swap_engine
 
     if to not in DATABASES:
@@ -103,10 +112,16 @@ async def switch_database(to: str, *, copy: bool = True, cfg: Settings = setting
         raise ValueError("LOCAL_DATABASE_URL isn't set")
     notifier = notifier or Notifier(cfg.discord_webhook_url)
 
-    async with _lock:
+    async with state_lock:
         state = load_state(cfg.db_state_path)
         if state.active == to:
             return f"already on {to}"
+        if to == "neon" and state.stale_since and not force:
+            raise ValueError(
+                f"the local data dates from {state.stale_since} and Neon may hold later writes: "
+                "reconcile them by hand, then switch with force=true (it replaces Neon's data "
+                "with the local data unless copy=false)"
+            )
         url = database_url(cfg, to)
         if not await write_gate.pause(DRAIN_TIMEOUT_S):
             raise SwitchError(f"writes were still running after {DRAIN_TIMEOUT_S} s; nothing changed")
@@ -126,6 +141,9 @@ async def switch_database(to: str, *, copy: bool = True, cfg: Settings = setting
             previous = state.active
             state.active = to
             state.switched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            state.sync_back_pending = False
+            state.stale_since = None if (copy or to == "neon") else (
+                last_backup_time(cfg.backup_dir) or "unknown")
             if not save_state(cfg.db_state_path, state):
                 # Running on `to` but a restart would go back: undo.
                 await swap_engine(database_url(cfg, previous))
@@ -133,13 +151,19 @@ async def switch_database(to: str, *, copy: bool = True, cfg: Settings = setting
         except Exception as exc:
             err = exc if isinstance(exc, SwitchError) else SwitchError(f"{exc.__class__.__name__}: {exc}")
             logger.error("database switch to %s failed: %s", to, err)
-            await notifier.send(f"Database switch to {to} failed", str(err), color=RED)
+            if notify:
+                await notifier.send(f"Database switch to {to} failed", str(err), color=RED)
             raise err from exc
         finally:
             write_gate.resume()
 
     message = f"switched from {previous} to {to}" + (" (data copied)" if copy else " (no copy)")
+    if state.stale_since:
+        message += f"; the local data dates from {state.stale_since}"
     logger.info("database %s", message)
     asyncio.create_task(_persist_catalog())
-    await notifier.send(f"API now on the {to} database", f"Switched from {previous}.{copied}", color=GREEN)
+    if notify:
+        stale = f" The local data dates from {state.stale_since}." if state.stale_since else ""
+        await notifier.send(f"API now on the {to} database", f"Switched from {previous}.{copied}{stale}",
+                            color=GREEN)
     return message

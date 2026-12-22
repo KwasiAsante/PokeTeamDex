@@ -185,8 +185,50 @@ async def test_switch_migrates_swaps_saves_and_notifies(tmp_path, fakes):
 @pytest.mark.asyncio
 async def test_switch_without_copy_skips_it(tmp_path, fakes):
     msg = await db_switch.switch_database("local", copy=False, cfg=_settings(tmp_path), notifier=FakeNotifier())
-    assert msg == "switched from neon to local (no copy)"
+    assert msg == "switched from neon to local (no copy); the local data dates from unknown"
     assert fakes["copy"] == [] and fakes["swap"] == [LOCAL]
+
+
+@pytest.mark.asyncio
+async def test_a_stale_local_copy_needs_force_to_go_back_and_force_clears_it(tmp_path, fakes):
+    backups = tmp_path / "dumps"
+    backups.mkdir()
+    (backups / ".last_success").write_text("1797552000\n")          # 2026-12-18T00:00:00Z
+    cfg, notes = _settings(tmp_path, backup_dir=str(backups)), FakeNotifier()
+    await db_switch.switch_database("local", copy=False, cfg=cfg, notifier=notes)
+    assert load_state(cfg.db_state_path).stale_since == "2026-12-18T00:00:00+00:00"
+
+    with pytest.raises(ValueError, match="force=true"):
+        await db_switch.switch_database("neon", cfg=cfg, notifier=notes)
+    assert load_state(cfg.db_state_path).active == "local"
+
+    await db_switch.switch_database("neon", force=True, cfg=cfg, notifier=notes)
+    state = load_state(cfg.db_state_path)
+    assert state.active == "neon" and state.stale_since is None
+    assert fakes["copy"] == [(LOCAL, NEON)]
+
+
+@pytest.mark.asyncio
+async def test_a_copied_switch_is_never_stale_and_clears_a_pending_sync_back(tmp_path, fakes):
+    cfg = _settings(tmp_path)
+    save_state(cfg.db_state_path, DatabaseState(active="local", sync_back_pending=True))
+    await db_switch.switch_database("neon", cfg=cfg, notifier=FakeNotifier())
+    state = load_state(cfg.db_state_path)
+    assert state.stale_since is None and state.sync_back_pending is False
+
+
+@pytest.mark.asyncio
+async def test_notify_false_leaves_the_messages_to_the_caller(tmp_path, fakes, monkeypatch):
+    notes = FakeNotifier()
+    await db_switch.switch_database("local", cfg=_settings(tmp_path), notifier=notes, notify=False)
+
+    async def migrate(url):
+        raise db_switch.SwitchError("boom")
+
+    monkeypatch.setattr(db_switch, "migrate", migrate)
+    with pytest.raises(db_switch.SwitchError):
+        await db_switch.switch_database("neon", cfg=_settings(tmp_path), notifier=notes, notify=False)
+    assert notes.sent == []
 
 
 @pytest.mark.asyncio
@@ -352,8 +394,12 @@ async def test_switch_endpoint(monkeypatch):
     monkeypatch.setattr(admin.settings, "notify_update_secret", "s3cret")
     seen = []
 
-    async def fake_switch(to, *, copy):
+    async def fake_switch(to, *, copy, force):
         seen.append(copy)
+        if to == "local" and copy and force is None:
+            raise AssertionError
+        if to == "stale":
+            raise ValueError("the local data dates from unknown … force=true")
         if to == "bad":
             raise ValueError("unknown database 'bad'")
         if to == "neon":
@@ -375,6 +421,7 @@ async def test_switch_endpoint(monkeypatch):
     assert await status_of(force=False) == 400          # copy=false needs force
     assert await status_of(to="bad") == 400
     assert await status_of(to="neon") == 409
+    assert await status_of(to="stale", copy=True, force=False) == 400
     ok = await call()
     assert (ok.message, ok.active) == ("switched from neon to local (no copy)", "local")
     copied = await call(copy=True, force=False)         # the default: copy, no force needed

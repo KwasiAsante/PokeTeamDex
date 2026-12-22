@@ -62,10 +62,11 @@ backend/
 │   │   ├── catalog_service.py   # CatalogService — moves/items/abilities PokéAPI+PS consolidation
 │   │   ├── machine_data.py      # MachineData — TMs/HMs/TRs per game from shared/machines.json (#522), for the catalog and learnsets
 │   │   ├── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
-│   │   ├── neon_monitor.py      # NeonMonitor — Neon usage for the billing period, Discord alerts at 50%/90%, reset detection (#558)
+│   │   ├── neon_monitor.py      # NeonMonitor — Neon usage for the billing period, Discord alerts at 50%/90%, reset detection (#558); switches at 90% and back after the reset (#561)
 │   │   ├── db_state.py          # DatabaseState — JSON file at DB_STATE_PATH: active database, alerts sent (#556); active_database_url()
 │   │   ├── db_switch.py         # switch_database — pause writes, copy, migrate, swap the engine, save, notify (#559, #560)
 │   │   ├── db_copy.py           # copy_database — pg_dump / pg_restore / exact row-count check between the two databases (#560)
+│   │   ├── failover.py          # Neon quota error → move to the (stale) local copy: on a request, or before migrations at startup (#561)
 │   │   ├── notify.py            # Notifier — optional Discord webhook alerts (DISCORD_WEBHOOK_URL)
 │   │   └── ribbon_ids.py        # normalize_ribbons — maps pre-#490 ribbon IDs (shared/ribbons.json) on every incoming slot/instance ribbon list (#491)
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
@@ -101,7 +102,7 @@ backend/
 ├── docker-compose.yml       # Local: Postgres + API (:8009) + sprite service (:8010)
 ├── docker-compose.prod.yml  # Prod: API (:8000) + sprite service; Neon via DATABASE_URL
 ├── requirements.txt
-└── start.sh              # alembic upgrade head → uvicorn
+└── start.sh              # failover check (#561) → alembic upgrade head → uvicorn
 ```
 
 ---

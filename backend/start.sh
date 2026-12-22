@@ -1,6 +1,10 @@
 #!/bin/sh
 set -e
 
+# Neon over its quota refuses every connection: move to the local copy first,
+# so the migrations below don't fail and crash-loop the container (#561).
+python -m app.services.failover || true
+
 echo "Running migrations..."
 alembic upgrade head
 

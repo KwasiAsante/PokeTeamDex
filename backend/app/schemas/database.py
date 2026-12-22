@@ -38,6 +38,16 @@ class DatabaseStatusResponse(BaseModel):
     active: str = Field(description="The database in use: `neon` (DATABASE_URL) or `local` (LOCAL_DATABASE_URL).")
     local_configured: bool = Field(description="Whether LOCAL_DATABASE_URL is set, so the API can switch to it.")
     switched_at: str | None = Field(description="When the last switch happened.")
+    auto_switch: bool = Field(
+        description="Whether the API switches by itself (DB_AUTO_SWITCH and LOCAL_DATABASE_URL set).",
+    )
+    stale_since: str | None = Field(description=(
+        "Set while on a local copy moved to without copying: the last backup's time "
+        "(or `unknown`). Neon may hold later writes; no automatic switch back."
+    ))
+    sync_back_pending: bool = Field(
+        description="Neon's quota has reset and the API is switching back to it at each check until that works.",
+    )
     monitor: MonitorInfo
     usage: NeonUsageInfo | None = Field(description="The last successful check; null before the first.")
     alerts_sent: list[str] = Field(description="Alerts already sent this billing period, e.g. `transfer:50`.")

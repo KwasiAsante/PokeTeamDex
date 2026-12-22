@@ -64,5 +64,15 @@ class Settings(BaseSettings):
     # can switch to when Neon is unavailable (#559). Empty = switching off.
     local_database_url: str = ""
 
+    # Automatic failover (#561): at NEON_SWITCH_PCT the monitor copies Neon
+    # to the local database and switches; after the reset it copies back.
+    # A quota error from Neon moves the API to the local copy as it is.
+    db_auto_switch: bool = True
+
+    # The backup runner's dump folder (mount it read-only), to tell how old
+    # the local copy is when the API moves to it without copying (#561):
+    # its .last_success file, else the newest dump. Empty = unknown.
+    backup_dir: str = ""
+
 
 settings = Settings()

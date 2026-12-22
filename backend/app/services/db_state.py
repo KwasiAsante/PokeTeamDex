@@ -1,7 +1,8 @@
 """What the API remembers about its database across restarts (#556), in a
 small JSON file at ``DB_STATE_PATH`` (mount a volume there).
 
-It holds which database is active (#559: ``neon`` = ``DATABASE_URL``,
+It holds which database is active (#559; whether the local copy is stale
+and whether a switch back is due, #561: ``neon`` = ``DATABASE_URL``,
 ``local`` = ``LOCAL_DATABASE_URL``), and the Neon usage monitor's billing
 period, last usage seen and alerts sent (#558), so a restart neither changes
 database nor repeats an alert. A missing or unreadable file is a fresh state
@@ -16,6 +17,7 @@ import logging
 import os
 import tempfile
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,13 @@ class DatabaseState:
     last_transfer_bytes: int | None = None     # last usage seen, to spot a reset
     last_compute_seconds: int | None = None
     alerts_sent: list[str] = field(default_factory=list)   # "transfer:50", "compute:90", …
+    # On local without a copy (#561): when the local data dates from (the last
+    # backup, ISO 8601, or "unknown"). Neon may hold later writes, so there is
+    # no automatic switch back; switch?to=neon&force=true clears it.
+    stale_since: str | None = None
+    # Set at a reset while on (fresh) local: the monitor switches back to Neon
+    # at its next checks until that succeeds (#561).
+    sync_back_pending: bool = False
 
 
 def load_state(path: str) -> DatabaseState:
@@ -69,6 +78,27 @@ def active_database_url(cfg) -> str:
             return cfg.local_database_url
         logger.warning("state says the local database is active but LOCAL_DATABASE_URL is unset; using DATABASE_URL")
     return cfg.database_url
+
+
+def last_backup_time(backup_dir: str) -> str | None:
+    """When the backup runner last refreshed the local copy (ISO 8601): its
+    ``.last_success`` (epoch seconds), else the newest dump's mtime. None
+    when ``backup_dir`` is unset or holds neither."""
+    if not backup_dir:
+        return None
+    folder = Path(backup_dir)
+    epoch: float | None = None
+    try:
+        epoch = float((folder / ".last_success").read_text().strip())
+    except (OSError, ValueError):
+        try:
+            dumps = [p.stat().st_mtime for p in folder.glob("poketeamdex-*.dump")]
+        except OSError:
+            dumps = []
+        epoch = max(dumps) if dumps else None
+    if epoch is None:
+        return None
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat(timespec="seconds")
 
 
 def save_state(path: str, state: DatabaseState) -> bool:

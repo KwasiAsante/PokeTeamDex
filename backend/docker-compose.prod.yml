@@ -15,6 +15,9 @@ services:
       # What the API remembers across restarts (DB_STATE_PATH): which database
       # is active (#559), Neon usage alerts already sent this period (#558).
       - ./state:/state
+      # With BACKUP_DIR=/backups: the backup runner's dumps, read-only, so the
+      # API knows how old the local copy is (#561).
+      # - ./backup/dumps:/backups:ro
     # To let the API switch to the local backup copy (LOCAL_DATABASE_URL, #559),
     # put it on the backup stack's network too (the backup stack must be up):
     # networks:
