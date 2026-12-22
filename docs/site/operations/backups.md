@@ -2,7 +2,7 @@
 
 A hosted database's own restore window can be short (Neon's free plan keeps 6
 hours), so `backend/backup/` runs a daily off-site copy on your server. The
-API uses that copy only when it [switches to it](#option-2-emergency-switch-the-api-to-the-local-copy)
+API uses that copy only when it [switches to it](database-failover.md)
 while the hosted database is unavailable.
 
 | Container | What it does |
@@ -87,96 +87,13 @@ Then set the API's `DATABASE_URL` to the new database (asyncpg form,
 [see Neon](../database/neon.md#connection-string)), run `docker compose up -d` in
 `<your-dir>`, and update `SOURCE_URL` before restarting the runner.
 
-### Option 2: emergency, switch the API to the local copy
+### Option 2: switch the API to the local copy
 
-Only if the database is down and you can't wait. Data is as of the last
-successful backup, and writes made in this mode exist only locally.
-
-With `LOCAL_DATABASE_URL` set (below), the API does this by itself when Neon
-refuses connections over its quota, and copies before switching when a usage
-limit reaches 90%: see [Automatic switching](../database/neon.md#automatic-switching).
-The steps below are for any other outage, or with `DB_AUTO_SWITCH=false`.
-
-**Set up once, ahead of time.** In the API's `.env` (no SSL inside Docker):
-
-```bash
-LOCAL_DATABASE_URL=postgresql+asyncpg://backup:<backup-db-password>@backup-db:5432/poketeamdex
-```
-
-In whichever compose file defines the API, put it on the backup stack's
-network and give it a state folder. The backup stack's compose file fixes its
-project name (`poketeamdex-backup`), so its network is always
-`poketeamdex-backup_default`, whatever its folder:
-
-```yaml
-services:
-  <api-service>:
-    networks:
-      - <its existing networks>
-      - poketeamdex-backup_default
-    volumes:
-      - ./state:/state          # DB_STATE_PATH: remembers which database is active
-      - <backup-dir>/dumps:/backups:ro   # optional, with BACKUP_DIR=/backups: the copy's date
-
-networks:
-  poketeamdex-backup_default:
-    external: true
-```
-
-Then `docker compose up -d`. The backup stack must be running first (it
-creates the network).
-
-**Switch.** The runner sees the switch in the API's state file and stops
-restoring (see above):
-
-```bash
-curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
-  "https://<api-host>/admin/database/switch?to=local&copy=false&force=true"
-```
-
-`copy=false&force=true` skips copying, because the database being left is
-down. The API pauses writes for a moment (the app retries them), migrates the
-local copy, moves to it without a restart, and records it in the state file, so
-a restart stays there. `GET /admin/database` shows which database is active.
-
-If the API can't start at all (its migration fails because the database
-refuses connections for a reason other than Neon's quota, which the API
-handles at startup), write the state file by hand and restart it:
-
-```bash
-echo '{"active": "local"}' > <your-dir>/state/database.json
-docker restart <api-container>
-```
-
-**Go back** once the database accepts connections again. A plain switch
-copies the local data into it first: the same dump as the runner, restored
-over its `public` schema, with an exact row-count check. Writes are paused for
-the copy, so nothing made in the meantime is lost. The runner's next run
-backs up the hosted database again:
-
-```bash
-curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
-  "https://<api-host>/admin/database/switch?to=neon"
-```
-
-If anything fails (a step, or the row counts), the API stays on the local copy
-and the response says why.
-
-A move without copying marks the local copy **stale**: the database being left
-may hold writes made after the last backup. Switching back then needs
-`force=true`, because the copy replaces those writes. Reconcile them first.
-
-### Planned switch (database still up)
-
-While the database still accepts connections, for example when a usage alert
-warns that a [Neon limit](../database/neon.md#usage-alerts) is close, switch
-with a copy instead: nothing is lost, unlike Option 2's backup copy.
-With `LOCAL_DATABASE_URL` set, the API makes this switch by itself at 90%.
-
-```bash
-curl -X POST -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" \
-  "https://<api-host>/admin/database/switch?to=local"
-```
+The API can run on `backup-db` itself, with no restore: it
+[switches by itself](database-failover.md) when Neon's quota runs out, or with
+`POST /admin/database/switch`. While it does, the runner only dumps `backup-db`
+(see [Install](#install)). Setup, the switch calls and reconciling afterwards
+are on [Database failover](database-failover.md).
 
 !!! example "The owner's setup"
     `<backup-dir>` is `~/docker/services/poketeamdex/backup`, beside the API's `state/` folder, so the default `API_STATE_DIR` fits.

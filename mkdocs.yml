@@ -70,6 +70,7 @@ nav:
       - Game data updates: operations/game-data.md
       - App releases: operations/app-releases.md
       - Backups: operations/backups.md
+      - Database failover: operations/database-failover.md
       - Running the sprite service: operations/sprite-service.md
   - Sprite service:
       - sprites/index.md
