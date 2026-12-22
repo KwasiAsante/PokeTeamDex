@@ -12,9 +12,14 @@ services:
       - "8000:8000"
     command: sh /app/start.sh
     volumes:
-      # What the API remembers across restarts (DB_STATE_PATH): Neon usage
-      # alerts already sent this billing period (#558).
+      # What the API remembers across restarts (DB_STATE_PATH): which database
+      # is active (#559), Neon usage alerts already sent this period (#558).
       - ./state:/state
+    # To let the API switch to the local backup copy (LOCAL_DATABASE_URL, #559),
+    # put it on the backup stack's network too (the backup stack must be up):
+    # networks:
+    #   - default
+    #   - poketeamdex-backup_default
 
   # Self-hosted sprite service (#244). Serves /files/... itself; point any
   # reverse proxy at port 8010 (see https://kwasiasante.github.io/PokeTeamDex/operations/sprite-service/).
@@ -47,3 +52,8 @@ services:
       # Host folder holding the images. Move the data to another drive by
       # changing SPRITES_DATA_DIR; the container always sees it at /data.
       - ${SPRITES_DATA_DIR:-./sprites-data}:/data
+
+# Uncomment with the API's networks above.
+# networks:
+#   poketeamdex-backup_default:
+#     external: true

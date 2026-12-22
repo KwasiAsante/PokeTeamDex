@@ -30,7 +30,8 @@ file. Names only here; never paste real values into docs, issues or chats.
 | `NEON_COMPUTE_LIMIT_SECONDS` | `360000` | Monthly compute limit, in the unit of Neon's `compute_time_seconds`. `0` = don't check compute. |
 | `NEON_API_URL` | `https://console.neon.tech/api/v2` | Neon API base URL. |
 | `DISCORD_WEBHOOK_URL` | empty | Discord webhook for the API's alerts. May be the sprite service's webhook. Empty = alerts are only logged. |
-| `DB_STATE_PATH` | `/state/database.json` | What the API remembers across restarts (alerts sent this period). Mount a volume at `/state`, or alerts repeat after the container is recreated. |
+| `DB_STATE_PATH` | `/state/database.json` | What the API remembers across restarts: which database is active, alerts sent this period. Mount a volume at `/state`, or a recreated container goes back to `DATABASE_URL` and repeats alerts. |
+| `LOCAL_DATABASE_URL` | empty | The local backup copy (`backup-db`), asyncpg form, that the API can [switch to](../operations/backups.md#option-2-emergency-switch-the-api-to-the-local-copy). Empty = switching off. |
 
 ## Sprite service
 

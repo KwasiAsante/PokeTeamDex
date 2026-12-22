@@ -27,7 +27,7 @@ Stateless REST API for PokeTeamDex. Stores team data in PostgreSQL and exposes a
 backend/
 ├── app/
 │   ├── main.py           # FastAPI app, CORS, exception handler, GET /health
-│   ├── database.py       # Async engine + session factory
+│   ├── database.py       # Async engine (the state file's active database) + session factory; swap_engine (#559)
 │   ├── routers/
 │   │   ├── auth.py       # POST /auth/register, POST /auth/login
 │   │   ├── teams.py      # Teams CRUD + slot endpoints
@@ -35,7 +35,7 @@ backend/
 │   │   ├── instances.py  # Pokémon instance CRUD
 │   │   ├── sync.py       # GET /sync/pull, POST /sync/push
 │   │   ├── ps_data.py    # GET /ps-data/version, GET /ps-data/file/:name
-│   │   ├── admin.py      # POST /admin/notify-update, GET /admin/version, DELETE /admin/cache/pokemon, /catalog, /misc, GET /admin/database (#558)
+│   │   ├── admin.py      # POST /admin/notify-update, GET /admin/version, DELETE /admin/cache/pokemon, /catalog, /misc, GET /admin/database (#558), POST /admin/database/switch (#559)
 │   │   ├── logs.py       # POST /logs/device — forwards Flutter device logs to Loki
 │   │   ├── pokemon.py    # GET /pokemon/{id}/resolved, /varieties, /forms, /smogon, /moves, /flavor-text
 │   │   ├── catalog.py    # GET /moves, /items, /abilities (list + single-entry)
@@ -54,7 +54,7 @@ backend/
 │   │   ├── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
 │   │   ├── misc.py       # MiscEntry, MiscCategoryResponse, MiscCategoriesResponse (#424)
 │   │   ├── meta.py       # HealthResponse, AppVersionResponse, PsDataVersionResponse (#405)
-│   │   └── database.py   # DatabaseStatusResponse for GET /admin/database (#558)
+│   │   └── database.py   # DatabaseStatusResponse, DatabaseSwitchResponse for /admin/database (#558, #559)
 │   ├── services/
 │   │   ├── pokemon_resolver.py  # PokemonResolverService — PS data loader + aggregation logic
 │   │   ├── sprite_service.py    # SpriteServiceClient — Pokémon (#358) and item (#420) sprite URLs, misc (#424) from the sprite service
@@ -63,7 +63,8 @@ backend/
 │   │   ├── machine_data.py      # MachineData — TMs/HMs/TRs per game from shared/machines.json (#522), for the catalog and learnsets
 │   │   ├── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
 │   │   ├── neon_monitor.py      # NeonMonitor — Neon usage for the billing period, Discord alerts at 50%/90%, reset detection (#558)
-│   │   ├── db_state.py          # DatabaseState — JSON file at DB_STATE_PATH remembered across restarts (#556)
+│   │   ├── db_state.py          # DatabaseState — JSON file at DB_STATE_PATH: active database, alerts sent (#556); active_database_url()
+│   │   ├── db_switch.py         # switch_database — pause writes, migrate, swap the engine, save, notify (#559)
 │   │   ├── notify.py            # Notifier — optional Discord webhook alerts (DISCORD_WEBHOOK_URL)
 │   │   └── ribbon_ids.py        # normalize_ribbons — maps pre-#490 ribbon IDs (shared/ribbons.json) on every incoming slot/instance ribbon list (#491)
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
@@ -71,6 +72,7 @@ backend/
 │       ├── config.py     # Pydantic Settings — reads from .env
 │       ├── security.py   # create_access_token, verify_token, get_password_hash
 │       ├── deps.py       # get_current_user dependency (JWT → User)
+│       ├── write_gate.py # WriteGate — pauses writes (503 + Retry-After) during a database switch (#559)
 │       ├── logging.py    # JSON stdout, rotating file (LOG_DIR), Loki push
 │       ├── loki.py       # Loki push client
 │       └── openapi.py    # /docs helpers: gen / fixed-value dropdowns that don't change validation (#405)

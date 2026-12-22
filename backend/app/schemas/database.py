@@ -35,7 +35,15 @@ class MonitorInfo(BaseModel):
 
 
 class DatabaseStatusResponse(BaseModel):
-    active: str = Field(description="The database in use: `neon` (switching to `local` arrives with #559).")
+    active: str = Field(description="The database in use: `neon` (DATABASE_URL) or `local` (LOCAL_DATABASE_URL).")
+    local_configured: bool = Field(description="Whether LOCAL_DATABASE_URL is set, so the API can switch to it.")
+    switched_at: str | None = Field(description="When the last switch happened.")
     monitor: MonitorInfo
     usage: NeonUsageInfo | None = Field(description="The last successful check; null before the first.")
     alerts_sent: list[str] = Field(description="Alerts already sent this billing period, e.g. `transfer:50`.")
+
+
+class DatabaseSwitchResponse(BaseModel):
+    status: str = "ok"
+    message: str = Field(examples=["switched from neon to local", "already on local"])
+    active: str
