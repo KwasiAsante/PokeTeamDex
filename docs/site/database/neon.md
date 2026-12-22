@@ -75,6 +75,27 @@ curl -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET" "https://<api-host>/admin/databa
 only by example and calls them approximate, which is why alerts start well
 below 100%.
 
+## Automatic switching
+
+With `LOCAL_DATABASE_URL` set (the [local backup copy](../operations/backups.md#option-2-emergency-switch-the-api-to-the-local-copy))
+and `DB_AUTO_SWITCH` left on, the API acts on the usage it reads, and each move
+is posted to Discord:
+
+| When | What the API does |
+|---|---|
+| Data transfer or compute reaches `NEON_SWITCH_PCT` (90%) | Copies Neon to the local database (writes paused, exact row-count check) and switches to it. A failure leaves it on Neon; it retries at every check. |
+| The quota resets (new billing period) while on a copied local database | Copies the local data back to Neon and switches back, retrying at every check until Neon accepts connections. |
+| Neon refuses a connection over its quota (the 90% switch was missed) | Moves to the local copy **as it is** (Neon can't be read), at startup or on the first failed request. The copy dates from the last backup, so it's marked stale. |
+| The quota resets while on a stale copy | Only alerts. Neon may hold writes made after the backup: reconcile them by hand, then `POST /admin/database/switch?to=neon&force=true`. |
+
+While the API is on the local database, stop the backup runner
+(`docker compose stop backup-runner`): its daily run would restore Neon over
+the local data. Start it again after the switch back.
+
+`GET /admin/database` shows `stale_since` (when the stale copy dates from) and
+`sync_back_pending`. To show the right date, mount the runner's dump folder
+read-only on the API and set `BACKUP_DIR` ([Configuration](../self-host/configuration.md#api)).
+
 ## Check the database from a laptop
 
 Alembic loads the API's settings, which require `SECRET_KEY` even though

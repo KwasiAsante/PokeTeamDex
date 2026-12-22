@@ -18,6 +18,7 @@ from app.routers.teams import slots_router
 from app.schemas.meta import HealthResponse
 from app.services.catalog_service import catalog_service
 from app.core.write_gate import write_gate
+from app.services.failover import report_quota_error
 from app.services.machine_data import machine_data
 from app.services.neon_monitor import neon_monitor
 from app.services.pokemon_resolver import pokemon_resolver_service
@@ -139,6 +140,23 @@ app.include_router(misc_router)
 
 
 @app.middleware("http")
+async def _quota_failover(request: Request, call_next):
+    # Neon refusing a connection over its quota starts the move to the local
+    # copy (#561); the request gets 503 + Retry-After, and the app retries.
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        if not report_quota_error(exc):
+            raise
+        logger.error("%s %s: Neon is over its quota", request.method, request.url.path)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "The database is over its quota; moving to the backup copy. Retry shortly."},
+            headers={"Retry-After": "30", "Access-Control-Allow-Origin": "*"},
+        )
+
+
+@app.middleware("http")
 async def _write_gate(request: Request, call_next):
     # Pauses writes during a database switch (#559). Registered before
     # _log_requests, so it runs inside it and its 503s are logged.
@@ -165,8 +183,13 @@ async def _on_startup():
     pokemon_resolver_service.load_ps_data()
     asyncio.create_task(pokemon_resolver_service.load_smogon_data())
     catalog_service.load_ps_data()
-    async with AsyncSessionLocal() as db:
-        loaded = await catalog_service.load_from_db(db)
+    try:
+        async with AsyncSessionLocal() as db:
+            loaded = await catalog_service.load_from_db(db)
+    except Exception as exc:
+        if not report_quota_error(exc):  # Neon over quota: move to the local copy (#561)
+            raise
+        loaded = False
     if not loaded:
         asyncio.create_task(catalog_service.preload_and_persist())
     neon_monitor.start()  # Neon usage alerts (#558); off without NEON_API_KEY

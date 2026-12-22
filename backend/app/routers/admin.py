@@ -261,6 +261,9 @@ async def database_status(
         active=state.active,
         local_configured=bool(monitor.cfg.local_database_url),
         switched_at=state.switched_at,
+        auto_switch=monitor.auto_switch,
+        stale_since=state.stale_since,
+        sync_back_pending=state.sync_back_pending,
         monitor=MonitorInfo(
             enabled=monitor.enabled, discord=monitor.notifier.enabled,
             interval_s=monitor.cfg.neon_check_interval_s,
@@ -279,7 +282,10 @@ async def switch_database(
     to: str = Query(description="`neon` (DATABASE_URL) or `local` (LOCAL_DATABASE_URL).",
                     json_schema_extra={"enum": ["neon", "local"]}),
     copy: bool = Query(default=True, description="Copy the data to the target first (#560)."),
-    force: bool = Query(default=False, description="Required with `copy=false`: the target must already hold the data."),
+    force: bool = Query(default=False, description=(
+        "Required with `copy=false` (the target must already hold the data), and to "
+        "switch to Neon while the local copy is stale (#561)."
+    )),
 ) -> DatabaseSwitchResponse:
     """Move the API to the other database without a restart (#559).
     Requires the `X-Admin-Secret` header (`NOTIFY_UPDATE_SECRET`).
@@ -298,6 +304,16 @@ async def switch_database(
     holds the data, e.g. moving to the local backup copy while Neon refuses
     connections. Switching without copying from a database that took writes
     since the target's copy leaves those writes behind.
+
+    A move to local without copying marks the local data **stale**
+    (`stale_since`, the last backup's time, #561): Neon may hold later
+    writes, so the API never switches back by itself. After reconciling
+    them by hand, `to=neon&force=true` copies the local data to Neon
+    (replacing Neon's) and clears the mark; without `force` it is `400`.
+
+    The API also switches by itself (#561, `DB_AUTO_SWITCH`): to local with
+    a copy at `NEON_SWITCH_PCT`, back to Neon with a copy after the reset,
+    and to the stale local copy when Neon refuses connections over the quota.
     """
     from app.services.db_switch import SwitchError
     from app.services.db_switch import switch_database as do_switch
@@ -309,7 +325,7 @@ async def switch_database(
             detail="A switch without copying needs force=true: the target must already hold the data.",
         )
     try:
-        message = await do_switch(to, copy=copy)
+        message = await do_switch(to, copy=copy, force=force)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except SwitchError as exc:

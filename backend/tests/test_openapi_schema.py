@@ -88,7 +88,7 @@ KEY_FACTS = {
     ("get", "/misc/{category}/{name}"): ["404"],
     ("delete", "/admin/cache/misc"): ["X-Admin-Secret"],
     ("get", "/admin/database"): ["X-Admin-Secret", "NEON_API_KEY", "DISCORD_WEBHOOK_URL", "refresh=true"],
-    ("post", "/admin/database/switch"): ["X-Admin-Secret", "copy=false&force=true", "Retry-After", "row-count"],
+    ("post", "/admin/database/switch"): ["X-Admin-Secret", "copy=false&force=true", "Retry-After", "row-count", "stale"],
 }
 
 
