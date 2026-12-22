@@ -64,7 +64,8 @@ backend/
 │   │   ├── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
 │   │   ├── neon_monitor.py      # NeonMonitor — Neon usage for the billing period, Discord alerts at 50%/90%, reset detection (#558)
 │   │   ├── db_state.py          # DatabaseState — JSON file at DB_STATE_PATH: active database, alerts sent (#556); active_database_url()
-│   │   ├── db_switch.py         # switch_database — pause writes, migrate, swap the engine, save, notify (#559)
+│   │   ├── db_switch.py         # switch_database — pause writes, copy, migrate, swap the engine, save, notify (#559, #560)
+│   │   ├── db_copy.py           # copy_database — pg_dump / pg_restore / exact row-count check between the two databases (#560)
 │   │   ├── notify.py            # Notifier — optional Discord webhook alerts (DISCORD_WEBHOOK_URL)
 │   │   └── ribbon_ids.py        # normalize_ribbons — maps pre-#490 ribbon IDs (shared/ribbons.json) on every incoming slot/instance ribbon list (#491)
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
@@ -96,7 +97,7 @@ backend/
 │   ├── Dockerfile          # postgres:18 client tools + curl
 │   ├── backup.sh           # dump (cache tables schema-only, #554) → restore → verify row counts → rotate; daily loop
 │   └── .env.example
-├── Dockerfile
+├── Dockerfile               # API image; includes the Postgres 18 client tools (PGDG) for database switches (#560)
 ├── docker-compose.yml       # Local: Postgres + API (:8009) + sprite service (:8010)
 ├── docker-compose.prod.yml  # Prod: API (:8000) + sprite service; Neon via DATABASE_URL
 ├── requirements.txt

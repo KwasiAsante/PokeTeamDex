@@ -278,42 +278,38 @@ async def switch_database(
     x_admin_secret: AdminSecret,
     to: str = Query(description="`neon` (DATABASE_URL) or `local` (LOCAL_DATABASE_URL).",
                     json_schema_extra={"enum": ["neon", "local"]}),
-    copy: bool = Query(default=True, description="Copy the data to the target first. Not available yet (#560)."),
+    copy: bool = Query(default=True, description="Copy the data to the target first (#560)."),
     force: bool = Query(default=False, description="Required with `copy=false`: the target must already hold the data."),
 ) -> DatabaseSwitchResponse:
     """Move the API to the other database without a restart (#559).
     Requires the `X-Admin-Secret` header (`NOTIFY_UPDATE_SECRET`).
 
     Writes are paused (other requests that would write get `503` with
-    `Retry-After`; the app retries them) and the running ones finish, the
+    `Retry-After`; the app retries them) and the running ones finish. Then
+    the data is copied to the target (#560): the same dump as the backup
+    runner (cache tables schema only, refilled by the API), restored over the
+    target's `public` schema, with an exact per-table row-count check. The
     target is migrated (`alembic upgrade head`), every new session moves to
     it, and the state file records it, so a restart stays on it. Anything
     failing leaves the API where it was (`409`). Posts to
     `DISCORD_WEBHOOK_URL` either way.
 
-    Copying the data first arrives with #560. Until then pass
-    `copy=false&force=true`, and only when the target already holds the
-    data, e.g. moving to the local backup copy while Neon is unavailable.
-    Switching without copying from a database that took writes since the
-    target's copy leaves those writes behind.
+    `copy=false&force=true` skips the copy: only when the target already
+    holds the data, e.g. moving to the local backup copy while Neon refuses
+    connections. Switching without copying from a database that took writes
+    since the target's copy leaves those writes behind.
     """
     from app.services.db_switch import SwitchError
     from app.services.db_switch import switch_database as do_switch
 
     _require_admin_secret(x_admin_secret)
-    if copy:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="Copying before a switch arrives with #560; pass copy=false&force=true "
-                   "if the target already holds the data.",
-        )
-    if not force:
+    if not copy and not force:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A switch without copying needs force=true: the target must already hold the data.",
         )
     try:
-        message = await do_switch(to)
+        message = await do_switch(to, copy=copy)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except SwitchError as exc:

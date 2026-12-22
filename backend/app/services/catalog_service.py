@@ -925,6 +925,17 @@ class CatalogService:
         async with AsyncSessionLocal() as db:
             await self._persist_to_db(db)
 
+    async def persist_loaded(self) -> bool:
+        """Write the in-memory catalog to the active database's
+        catalog_cache: after a database switch (#560) the target holds the
+        table's schema but no rows. False when nothing is loaded yet (a
+        running preload persists its own result)."""
+        if not self._loaded:
+            return False
+        async with AsyncSessionLocal() as db:
+            await self._persist_to_db(db)
+        return True
+
     def evict(self, kinds: list[str] | None = None) -> None:
         """Clear in-memory catalog for the given kinds (or all if kinds is None).
 

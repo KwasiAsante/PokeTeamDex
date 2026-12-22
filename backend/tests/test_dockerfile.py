@@ -20,3 +20,10 @@ def test_image_sets_shared_data_dirs_to_where_it_copies_them():
     env = _env(text)
     assert env.get("SHARED_DIR") == "/app/shared"
     assert env.get("PS_DATA_DIR") == "/app/shared/ps_data"
+
+
+def test_image_has_postgres_18_client_tools():
+    """A database switch copies the data with pg_dump/pg_restore/psql (#560),
+    which must be Neon's major version (18) or newer."""
+    text = DOCKERFILE.read_text()
+    assert "postgresql-client-18" in text
